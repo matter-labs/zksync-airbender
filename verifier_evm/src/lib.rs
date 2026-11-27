@@ -19,7 +19,9 @@
 pub mod encoding;
 mod flatten;
 pub mod generator;
+pub mod l1_calldata;
 pub mod seed;
 
 pub use generator::{emit_circuit_yul, generate_wrap_verifier, SetupDataContract, WrapContracts};
+pub use l1_calldata::l1_wrap_calldata;
 pub use seed::{commit_seed_preimage, verified_mark, VerifiedMark};
