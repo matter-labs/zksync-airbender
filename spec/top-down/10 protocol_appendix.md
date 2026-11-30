@@ -112,6 +112,8 @@ See **Recursion chain** for how one proof feeds into the next.
 > 6. **Terminal checks:** Verifier reads the previous program-history digest $h_{\mathrm{prev}}=(x_{18},\ldots,x_{25})$ from $\mathrm{fin}$ and requires $h_{\mathrm{prev}}=\mathtt{ExpectedHistoryDigest}$. Verifier also requires $\mathrm{Keccak256}(\mathtt{SetupCaps})=\mathtt{ExpectedSetupCapsDigest}$ (hashing the cap digests in order as big-endian 32-bit words) and $\mathrm{pc}=\mathtt{ExpectedFinalPC}$ to check the feeder’s setup and final $\mathrm{pc}$ from $\mathrm{fin}$.
 > 7. On success, Verifier accepts and returns $\mathbf{y}=(x_{10},\ldots,x_{17})$ from $\mathrm{fin}$ to the caller.
 >
+> *On L1, the EVM verifier checks the exit PC. The consuming contract completes step 6 by comparing the reported history and setup digests with their expected values.*
+>
 > **Soundness — statement composition (conditional)**
 >
 > **Standard path (Algorithm 1a; adapted).** For base/continuation mode, assume commitment binding, Algorithm 2's participant-binding lemma, and Algorithm 9's event-encoding and execution-reconstruction premises. Outside the chunk-verification failure events, all accepted chunks satisfy their local relations and export the correct selected memory-event products. Participant binding fixes the event multisets before memory-challenge sampling; Algorithm 1a, step 4 authenticates the supplied challenges against that transcript. Algorithm 9 then bounds acceptance of unequal read/write multisets by $\varepsilon_{\mathrm{mem}}\le N\mu$. If the multisets are equal, their boundary conditions and the local relations jointly imply an execution ending at $\mathrm{fin}$. Thus false execution acceptance requires a chunk-verification failure or a memory-fingerprint collision, giving
@@ -146,6 +148,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 >       - **Standalone IT circuit:** Verifier requires $1\le n \le 8$.
 >       - **Unified instruction circuit:** Verifier requires $1\le n_{\mathrm{IT}}\le n$.
+>       - **Delegation circuit:** Verifier requires $n=0$ if $C$ is outside the allowed delegation set specified by Algorithm 12 for $(\mathrm{mode},\mathrm{commitment\text{-}config})$.
 >
 >    3. For each chunk, in proof order:
 >
@@ -667,13 +670,15 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > **Other family identifiers:** standalone IT uses 255. Delegation types BLAKE2s, bigint, Keccak special5, theta/rho, column parity and chi5 use their fixed CSR numbers: 0x7c7, 0x7ca, 0x7cb, 0x7cc, 0x7cd and 0x7ce, respectively.
 >
+> For $\mathrm{chunk\text{-}config}=\mathrm{standard}$, Prover sends all six delegation counts in this order. Base mode permits all six types. Continuation mode permits only BLAKE2s when $\mathrm{commitment\text{-}config}=\mathrm{ordinary}$ and none when $\mathrm{commitment\text{-}config}=\mathrm{merged\text{-}feeder}$.
+>
 > In base/continuation mode, `ProgramSetupCaps` contains one cap per selected instruction family, including families with zero chunks. Neither its count nor its family list is sent in the proof. $\mathrm{commitment\text{-}config}$ does not change this selection.
 >
 > 1. For $\mathrm{chunk\text{-}config}=\mathrm{standard}$, select the ordered instruction-family list from the table above and the other families from their fixed identifiers. For $\mathrm{chunk\text{-}config}=\mathrm{terminal\text{-}wrapper}$, use the [Proth120 unified circuit](https://github.com/matter-labs/zksync-airbender/blob/c1a662222cafcd96db4383dce737edb79fa62b09/cs/compiled_circuits/unified_reduced_machine_layout_gkr_proth120.json). From $C$, take the trace dimension $n$, memory/witness/committed-setup widths $(c_M,c_W,c_S)$, output-table count $s$ and order, and GKR layer relations and counts.
 > 2. For $\mathrm{chunk\text{-}config}=\mathrm{standard}$, use BabyBear, $\mathrm{pack}=1$ and shared memory challenges. Select a parameter row:
 >
 >    - **$\mathrm{commitment\text{-}config}=\mathrm{ordinary}$:** select ordinary parameters by $n\in\{20,21,22,23,24\}$.
->    - **$\mathrm{commitment\text{-}config}=\mathrm{merged\text{-}feeder}$:** for the unified instruction circuit, require continuation $\mathrm{mode}$ and $n=23$, then select merged-feeder. Standalone IT and delegation chunks select ordinary parameters by $n\in\{20,21,22,23,24\}$.
+>    - **$\mathrm{commitment\text{-}config}=\mathrm{merged\text{-}feeder}$:** for the unified instruction circuit, require continuation $\mathrm{mode}$ and $n=23$, then select merged-feeder.
 >
 >    For $\mathrm{chunk\text{-}config}=\mathrm{terminal\text{-}wrapper}$, use Proth120 for one chunk without delegation calls, with $n=22$, $\mathrm{pack}=16$ and the terminal wrapper row.
 >
@@ -716,76 +721,104 @@ See **Recursion chain** for how one proof feeds into the next.
 
 > **Recursion chain**
 >
-> **Public input:** base program binary $B$, together with the pre-agreed circuit definitions and their parameters (Algorithm 12). **Witness:** the non-determinism responses $\omega$ consumed by the execution of $B$. This is the only free Prover input: every later program in the chain is a fixed Verifier program, and its non-determinism responses are the previous proof. **Output:** the final proof after $T\ge0$ recursive steps. Its final state carries the application result $\mathbf{y}$ and the program history of all preceding proofs.
->
-> **Notation:**
->
-> - $\mathrm{cfg}=(\mathrm{profile},\mathrm{mode},\mathrm{commitment\text{-}config})$ is a configuration of Algorithm 1a.
-> - $\mathrm{Prove}_{\mathrm{cfg}}(\Pi,\nu)$ executes the RISC-V program $\Pi$ with non-determinism responses $\nu$ and outputs a proof bundle for `FullStatement` under $\mathrm{cfg}$: the `ProgramSetupCaps` of $\Pi$, the final state $\mathrm{fin}$, the chunk proofs and, in continuation mode, the hash-chain preimage of Algorithm 10, step 2 (continuation mode).
-> - $\mathrm{stream}(P)$ is the `ProgramSetupCaps` of proof bundle $P$ followed by its remaining messages, serialized in the order `FullStatement` reads them.
-> - $V[\mathrm{cfg}]$ is the Verifier program matching $\mathrm{cfg}$. It reads $\mathrm{stream}(P)$ as its non-determinism responses and runs `FullStatement` under $\mathrm{cfg}$. It reaches its successful ending PC only if `FullStatement` accepts, with $\mathbf{y}$ in $x_{10},\ldots,x_{17}$ and $h$ in $x_{18},\ldots,x_{25}$. The chain uses $V^{\mathrm{unr}}_{\mathrm{base}}=V[(\mathrm{unrolled},\mathrm{base},\mathrm{ordinary})]$, $V^{\mathrm{unr}}_{\mathrm{cont}}=V[(\mathrm{unrolled},\mathrm{continuation},\mathrm{ordinary})]$, $V^{\mathrm{uni}}_{\mathrm{cont}}=V[(\mathrm{unified},\mathrm{continuation},\mathrm{ordinary})]$ and, on the L1 route, the build of $V^{\mathrm{uni}}_{\mathrm{cont}}$ that computes BLAKE2s directly with RISC-V instructions, and the feeder Verifier $V[(\mathrm{unified},\mathrm{continuation},\mathrm{merged\text{-}feeder})]$, which computes BLAKE2s the same way.
-> - $\mathrm{pc}_{\mathrm{ok}}(\Pi)$ is the successful ending PC of $\Pi$, and $\mathtt{ProgramSetupCaps}(\Pi,\mathrm{cfg})$ are the setup caps of $\Pi$ for the instruction families selected by $\mathrm{cfg}$ (Algorithm 12). The end program parameters of a successful execution of $\Pi$ proved under $\mathrm{cfg}$ are given by Algorithm 10:
->
->    $$
->    e(\Pi,\mathrm{cfg})=\mathrm{BLAKE2s}^{\dagger}\bigl(\mathrm{pc}_{\mathrm{ok}}(\Pi)\mathbin{\|}0^{15}\mathbin{\|}\mathtt{ProgramSetupCaps}(\Pi,\mathrm{cfg})\bigr)
->    $$
+> **Public input:** the base program binary $B$, the agreed circuit definitions and parameters (Algorithm 12), and the expected sequence of changes in binary or proving configuration along the recursion path. **Prover input:** the sequence of 32-bit words Prover supplies to $B$ during execution. **Prover output:** the final proof $\pi_T$. **Verifier output:** the base program's output $\mathbf{y}$ on acceptance.
 >
 > **Protocol**
 >
-> 1. **Base layer.** Prover executes $B$ on $\omega$ and computes $P_0\leftarrow\mathrm{Prove}_{\mathrm{cfg}_0}(B,\omega)$ with $\mathrm{cfg}_0=(\mathrm{unrolled},\mathrm{base},\mathrm{ordinary})$. This chain construction starts only with the unrolled profile. The execution must end at $\mathrm{pc}_{\mathrm{ok}}(B)$ with $\mathbf{y}$ in $x_{10},\ldots,x_{17}$ and zeros in $x_{18},\ldots,x_{25}$.
-> 2. **Recursive steps.** For $t=1,\ldots,T$:
->    1. **Matching Verifier:** set $V_t\leftarrow V[\mathrm{cfg}_{t-1}]$, so $V_1=V^{\mathrm{unr}}_{\mathrm{base}}$ and every later $V_t$ is a continuation Verifier for the profile of $P_{t-1}$.
->    2. **Proving configuration:** choose $\mathrm{cfg}_t=(p_t,\mathrm{continuation},c_t)$ with $p_t\in\{\mathrm{unrolled},\mathrm{unified}\}$. The switch from unrolled to unified is one-way: if $p_{t-1}=\mathrm{unified}$ then $p_t=\mathrm{unified}$. For BabyBear output, $c_t=\mathrm{ordinary}$. On the L1 route, $c_t$ may switch once from $\mathrm{ordinary}$ to $\mathrm{merged\text{-}feeder}$, only with $p_t=\mathrm{unified}$, and remains $\mathrm{merged\text{-}feeder}$ thereafter. At this switch, require $p_{t-1}=\mathrm{unified}$ and set $V_t$ to the L1 build of $V^{\mathrm{uni}}_{\mathrm{cont}}$ defined above.
->    3. **Prove the Verifier's execution:** compute $P_t\leftarrow\mathrm{Prove}_{\mathrm{cfg}_t}(V_t,\mathrm{stream}(P_{t-1}))$. The proved execution runs `FullStatement` on $P_{t-1}$ under $\mathrm{cfg}_{t-1}$, including `UpdateProgramHistory` (Algorithm 10), which computes $e_{t-1}$ and returns $h_{t-1}$. It ends at $\mathrm{pc}_{\mathrm{ok}}(V_t)$ with $\mathbf{y}$ in $x_{10},\ldots,x_{17}$ and $h_{t-1}$ in $x_{18},\ldots,x_{25}$. Prover attaches to $P_t$ the hash-chain preimage of $h_{t-1}$.
-> 3. **Output:**
->    - **BabyBear:** output $P_T$.
->    - **L1 wrapping:** require $T\ge1$, $p_T=\mathrm{unified}$ and $c_T=\mathrm{merged\text{-}feeder}$. Prove the execution of the feeder Verifier $V[\mathrm{cfg}_T]$ on $\mathrm{stream}(P_T)$ with the fixed terminal-wrapper parameters (Algorithm 12), and output the resulting proof for `TerminalStatement` (Algorithm 1b).
+> 1. **Base layer.** Prover runs $B$ on the program input and uses the resulting execution trace to construct the circuit witness. Prover proves this execution using Algorithm 1a with $\mathrm{profile}_0\leftarrow\mathrm{unrolled}$, $\mathrm{mode}_0\leftarrow\mathrm{base}$ and $\mathrm{commitment\text{-}config}_0\leftarrow\mathrm{ordinary}$. The resulting base proof $\pi_0$ contains the setup caps `ProgramSetupCaps` identifying the program's circuit setup, the final Airbender RISC-V machine state $\mathrm{fin}$ (with the PC expected at the unique address where $B$ terminates successfully), and one proof per chunk of the execution. The final registers $x_{10},\ldots,x_{17}$ hold the base program's output $\mathbf{y}$, and the history registers $x_{18},\ldots,x_{25}$ must all be zero because the base proof has no preceding program history.
+> 2. **Recursive steps.** Let $T\ge0$ be the number of recursive steps Prover decides to take. At each step $j=1,\ldots,T$, Prover proves the execution of a Verifier program that checks the preceding proof $\pi_{j-1}$.
+>    1. **Proving configuration.** Prover sets how $\pi_j$ will be verified and which chunk configuration it uses.
 >
-> The identities and history digests along the chain follow Algorithm 10:
+>       $$
+>       \begin{aligned}
+>       \mathrm{verification}_j &\leftarrow
+>       \begin{cases}
+>       \mathrm{terminal}, & \text{if }j=T,\\
+>       \mathrm{recursive}, & \text{otherwise,}
+>       \end{cases}\\
+>       \mathrm{chunk\text{-}config}_j &\leftarrow
+>       \begin{cases}
+>       \mathrm{terminal\text{-}wrapper}, & \text{if }\mathrm{verification}_j=\mathrm{terminal}\land\mathrm{commitment\text{-}config}_{j-1}=\mathrm{merged\text{-}feeder},\\
+>       \mathrm{standard}, & \text{otherwise.}
+>       \end{cases}
+>       \end{aligned}
+>       $$
 >
-> $$
-> e_0=e(B,\mathrm{cfg}_0),\qquad e_t=e(V_t,\mathrm{cfg}_t),\qquad h_0=\mathrm{BLAKE2s}^{\dagger}(0^8\mathbin{\|}e_0),\qquad h_t=
-> \begin{cases}
-> h_{t-1}, & e_t=e_{t-1},\\
-> \mathrm{BLAKE2s}^{\dagger}(h_{t-1}\mathbin{\|}e_t), & \text{otherwise.}
-> \end{cases}
-> $$
+>       If $\mathrm{chunk\text{-}config}_j=\mathrm{standard}$, Prover also sets the mode, profile and commitment configuration:
 >
-> The output proof carries $\mathbf{y}$ in $x_{10},\ldots,x_{17}$ and, in $x_{18},\ldots,x_{25}$, the history digest of all proofs before it: $0^8$ for $P_0$, $h_{T-1}$ for $P_T$ with $T\ge1$, and $h_T$ for the L1 wrapper. The output proof's own program is identified by its setup caps and final PC rather than by the registers. Algorithm 1a, step 7 checks both through the updated history on BabyBear. Algorithm 1b, step 6 checks both explicitly on the L1 wrapper.
+>       $$
+>       \begin{aligned}
+>       \mathrm{mode}_j &\leftarrow \mathrm{continuation},\\
+>       \mathrm{profile}_j &\leftarrow
+>       \begin{cases}
+>       \mathrm{unrolled}\text{ or }\mathrm{unified}, & \text{if }\mathrm{profile}_{j-1}=\mathrm{unrolled},\\
+>       \mathrm{unified}, & \text{if }\mathrm{profile}_{j-1}=\mathrm{unified},
+>       \end{cases}\\
+>       \mathrm{commitment\text{-}config}_j &\leftarrow
+>       \begin{cases}
+>       \mathrm{commitment\text{-}config}_{j-1}\text{ or }\mathrm{merged\text{-}feeder}, & \text{if }j<T\land\mathrm{profile}_{j-1}=\mathrm{unified},\\
+>       \mathrm{commitment\text{-}config}_{j-1}, & \text{otherwise.}
+>       \end{cases}
+>       \end{aligned}
+>       $$
 >
-> **Static identities.** No identity in the chain depends on $\omega$, and only $e_0$ depends on $B$:
+>       *On chunk-config: To produce an L1 wrapper at step $T$, Prover must use shared memory/witness ($\mathrm{merged\text{-}feeder}$) commitments for $\pi_{T-1}$.*
 >
-> - **Base program:** $\mathtt{ProgramSetupCaps}(B,\mathrm{cfg}_0)$ and $\mathrm{pc}_{\mathrm{ok}}(B)$ are computed from the binary $B$ and the circuit definitions alone, so $e_0$ is known before any execution.
-> - **Verifier programs:** each Verifier build is a fixed binary determined by the pre-agreed circuit definitions, proof parameters and BLAKE2s implementation. It receives the child's setup caps through $\mathrm{stream}(P)$ instead of embedding them, so the same binaries verify the chain of any base program. Their identities therefore depend on neither $B$ nor $\omega$ and are precomputed once.
-> - **Non-determinism of recursive steps:** $\mathrm{stream}(P_{t-1})$ is computed by Prover from the previous proof. It is not part of the witness of the application claim.
+>       *On profile: Prover typically switches from unrolled to unified circuits once the estimated cycle count for the next Verifier execution is below a chosen threshold, then repeats unified recursion until the proof has one unified instruction chunk and one BLAKE2s delegation chunk.*
 >
-> **Admissible histories.** For ordinary commitments write $e^{p}(V)=e(V,(p,\mathrm{continuation},\mathrm{ordinary}))$. For every ordinary-commitment prefix allowed by step 2.2, collapsing consecutive repetitions of its Verifier identities gives a prefix of one of the following sequences, selected by the first step proved with unified circuits:
+>       *On commitment-config: Prover keeps ordinary commitments for direct BabyBear verification and may switch to merged-feeder commitments when preparing for L1 wrapping.*
 >
-> | First unified step | Collapsed Verifier identities |
-> |---|---|
-> | $t=1$ | $e^{\mathrm{uni}}(V^{\mathrm{unr}}_{\mathrm{base}}),\ e^{\mathrm{uni}}(V^{\mathrm{uni}}_{\mathrm{cont}})$ |
-> | $t=2$ | $e^{\mathrm{unr}}(V^{\mathrm{unr}}_{\mathrm{base}}),\ e^{\mathrm{uni}}(V^{\mathrm{unr}}_{\mathrm{cont}}),\ e^{\mathrm{uni}}(V^{\mathrm{uni}}_{\mathrm{cont}})$ |
-> | $t\ge3$, or never | $e^{\mathrm{unr}}(V^{\mathrm{unr}}_{\mathrm{base}}),\ e^{\mathrm{unr}}(V^{\mathrm{unr}}_{\mathrm{cont}}),\ e^{\mathrm{uni}}(V^{\mathrm{unr}}_{\mathrm{cont}}),\ e^{\mathrm{uni}}(V^{\mathrm{uni}}_{\mathrm{cont}})$ |
+>    2. **Verifier program.** Prover selects the RISC-V build of Algorithm 1a that checks $\pi_{j-1}$. Each build fixes $\mathrm{verification}_{j-1}=\mathrm{recursive}$ and $\mathrm{chunk\text{-}config}_{j-1}=\mathrm{standard}$, and on success returns the base program's output and the updated program-history digest in its final registers. Its circuit verifiers and proof parameters match the configuration of $\pi_{j-1}$:
 >
-> A history digest is obtained by folding $e_0$ followed by such a prefix through the recurrence above. On the L1 route, extend this history through each merged-feeder step using the recurrence above and the merged-feeder setup caps. The finite list $h_{\mathrm{paths}}$ gives the expected terminal values for each path: $h_T$ for BabyBear (including $h_0$ for a base proof), or $(h_T,\mathrm{Keccak256}(\mathtt{SetupCaps}),\mathrm{pc}_{\mathrm{ok}})$ for the L1 wrapper, using its fixed setup caps and successful ending PC. Because repetitions collapse, the list is finite for unbounded $T$ and a digest does not record the number of recursive steps.
+>       | Verifier build | $\mathrm{profile}_{j-1}$ | $\mathrm{mode}_{j-1}$ | $\mathrm{commitment\text{-}config}_{j-1}$ | Delegations accepted in $\pi_{j-1}$ | Blake2s implementation |
+>       |---|---|---|---|---|---|
+>       | Unrolled base | unrolled | base | ordinary | all | delegation calls |
+>       | Unrolled continuation | unrolled | continuation | ordinary | Blake2s | delegation calls |
+>       | Unified continuation | unified | continuation | ordinary | Blake2s | delegation calls |
+>       | Unified continuation (for L1) | unified | continuation | ordinary | Blake2s | special opcodes |
+>       | Unified feeder (for L1) | unified | continuation | merged-feeder | none | special opcodes |
 >
-> **Scheduling.** $T$ and the profiles $p_t$ are Prover's choices and are not part of the proved relation beyond the admissible histories above. The reference pipeline proves with unrolled circuits while the estimated execution length of the next Verifier exceeds a switch threshold, then proves with unified circuits until the proof shape stops shrinking.
+>       *On Verifier builds: For the unified BabyBear and L1 paths, Prover starts with Unrolled base and continues recursively in table order, moving from unrolled to unified circuits. If Prover chooses L1 wrapping, it switches to the unified build that computes BLAKE2s inline, so the build needs no delegation calls. Prover proves that execution with merged memory/witness commitments, a proof format only the feeder accepts.*
 >
-> **Public claim:** base program binary $B$ and the fixed Verifier programs above, unrolled and unified. **Derived:** the preprocessed list $h_{\mathrm{paths}}$ of admissible collapsed histories above. Each entry supplies the terminal inputs of Algorithm 1a or 1b for that path. **Witness:** the last proof of the chain: a proof bundle for $B$, a proof bundle for a Verifier program proved with unrolled or unified circuits, or the L1 wrapper proof. **Recursive relation:** Prover proved the execution of $B$ under the agreed circuits and then, zero or more times, proved the matching Verifier program's `FullStatement` execution over the previous proof. The last proved execution reaches its successful return with public output $\mathbf{y}$ in $x_{10},\ldots,x_{17}$.
+>    3. **Prove the Verifier's execution.** Prover runs the binary selected in step 2.2 with $\pi_{j-1}$ as its input (read using Airbender's non-determinism CSR instruction) and uses the execution trace to construct the circuit witness. Prover proves this execution under the configuration from step 2.1 to obtain $\pi_j$.
 >
-> **Terminal acceptance:**
+>       *On compression: For direct BabyBear verification, Prover chooses how far to recurse, weighing the cost of another proving step against the savings in verification work. On the L1 path, Prover reduces the ordinary proof to one unified instruction chunk and one BLAKE2s delegation chunk, then compresses that proof to a single BabyBear feeder chunk whose verification fits in one Proth120 wrapper chunk. Column packing and the terminal-wrapper WHIR schedule from Algorithm 12 keep Ethereum calldata for $\pi_T$ small.*
 >
-> 1. Verify the last proof using the expected values for the chosen path in $h_{\mathrm{paths}}$:
->    - **BabyBear:** run `FullStatement` (Algorithm 1a) under the last proof's configuration with $\mathrm{verification}=\mathrm{terminal}$.
->    - **L1 wrapping:** run `TerminalStatement` (Algorithm 1b). The L1 verifier reports $\mathbf{y}$, $h_{\mathrm{prev}}$ and the setup commitment to the registry, where a consumer can check whether a given result was recorded with its expected history and setup digests.
+> 3. **Terminal verification.** Prover outputs $\pi_T$ and sends it to Verifier for terminal verification. Verifier derives the expected program-history digest, then checks $\pi_T$ with Algorithm 1a for BabyBear or Algorithm 1b for L1 wrapping:
 >
-> The expected identities and $h_{\mathrm{paths}}$ are determined by the base program $B$, the precompiled Verifier programs and the acceptable recursive configurations. The Verifier programs depend only on the circuits' constraints and setups, not on $B$, and nothing in the list depends on the witness of $B$'s execution.
+>    1. **Expected terminal inputs.** Verifier follows the expected sequence of changes in binary or proving configuration from the public input, starting with $B$ and continuing through the last BabyBear proof. For each binary, Verifier selects the instruction families using the $(\mathrm{profile},\mathrm{mode})$ under which its execution is proved, then builds their setup columns, using the binary to populate the relevant ROM and decoder tables. Verifier commits to each family's setup columns in order using Algorithm 12's base commitment parameters for that proof's $\mathrm{commitment\text{-}config}$ to obtain `SetupCaps`. Let $\mathrm{PC}_{\mathrm{ok}}$ be the address of the last instruction in the binary's unique successful exit sequence. Verifier computes `EndParams`, the binary's identity digest under this configuration, as in Algorithm 10:
 >
-> **Soundness — recursive composition (conditional).** Assume Algorithm 1a's execution guarantee for every invoked configuration; binding of the history from Algorithm 10 and its interpretation as an admissible chain as described above; and correctness of each selected Verifier program, including its child-input parsing, acceptance branch and transfer of $(\mathbf{y},h)$ to the designated registers. Expected setup identities, successful PCs and history must be fixed by the public claim. A recursive composition reduction must justify applying the component soundness bounds to child proofs carried inside execution witnesses, within an external bound $d$ on all proved invocations and their query/work budgets.
+>       $$
+>       \mathtt{EndParams}\leftarrow\mathrm{BLAKE2s}^{\dagger}(\mathrm{PC}_{\mathrm{ok}}\mathbin{\|}0^{15}\mathbin{\|}\mathtt{SetupCaps}).
+>       $$
 >
-> Outside the corresponding failure events, terminal acceptance identifies a successful execution of the expected outer Verifier. Its verified local semantics imply child acceptance with the same result and the authenticated child history. Applying this implication at each handoff reaches the base application execution, so the exposed $\mathbf{y}$ is its result. The algebraic error is bounded by the sum over all proved invocations; Algorithm 10 accounts for history binding, and terminal comparisons anchor the claimed identities and endpoints. Establishing the recursive reduction and each implementation handoff remains a proof obligation. Extending this argument to the stated L1 route additionally requires soundness of its terminal proof system and correctness of its serialization, public-claim mapping and contract linkage.
+>       Verifier initializes $h\leftarrow0^8$ and hashes the identity digests in order through the last BabyBear proof, skipping consecutive repeats:
 >
-> *Revision note: update the admissible-history description.*
+>       $$
+>       h\leftarrow\mathrm{BLAKE2s}^{\dagger}(h\mathbin{\|}\mathtt{EndParams}).
+>       $$
+>
+>       Verifier sets $\mathtt{ExpectedHistoryDigest}\leftarrow h$.
+>
+>       - **BabyBear:** The history digest covers the entire expected recursion path.
+>       - **L1 wrapping:** The history digest covers every step of the expected path except the final one (the L1 wrapper). For that step, Verifier derives the feeder binary’s $\mathrm{PC}_{\mathrm{ok}}$ as above and its `SetupCaps` using Algorithm 12 with $\mathrm{chunk\text{-}config}=\mathrm{terminal\text{-}wrapper}$, then encodes each 32-bit word of `SetupCaps` in big-endian order (Algorithm 1b, step 6) and sets
+>
+>         $$
+>         \begin{aligned}
+>         \mathtt{ExpectedSetupCapsDigest} &\leftarrow \mathrm{Keccak256}(\mathtt{SetupCaps})\\
+>         \mathtt{ExpectedFinalPC} &\leftarrow \mathrm{PC}_{\mathrm{ok}}
+>         \end{aligned}
+>         $$
+>
+>       *On precomputation: Verifier can precompute these values once per accepted path and reuse them across proofs.*
+>
+>    2. **Verify the final proof.** Using the path's configuration and the expected inputs from step 3.1, Verifier checks $\pi_T$ with Algorithm 1a ($\mathrm{verification}=\mathrm{terminal}$) for an ordinary BabyBear proof or Algorithm 1b for an L1 wrapper proof. On success, Verifier accepts and returns $\mathbf{y}$. Otherwise Verifier rejects.
+>
+> **Soundness — recursive composition (conditional).** If terminal verification accepts, the agreed base program $B$ executed successfully and produced the returned result $\mathbf{y}$, except with the composed soundness error. The public claim fixes $B$, the unrolled and unified Verifier programs, and the expected setup identities, successful PCs and history.
+>
+> For a base proof the claim follows directly from Algorithm 1a's execution guarantee. For a recursive proof, the terminal checks and Algorithm 10's history binding identify a successful execution of the expected outer Verifier on a chain matching the expected sequence of program identities derived from the public input. Each matching Verifier runs `FullStatement` on its child proof and forwards the same $\mathbf{y}$ in $x_{10},\ldots,x_{17}$. Following these accepted proofs back to $B$ requires Algorithm 1a's guarantee for each configuration and correct child-input parsing, acceptance and transfer of $(\mathbf{y},h)$ at every handoff.
+>
+> The recursive reduction must justify applying the component bounds to child proofs inside execution witnesses, with an external bound $d$ on proved invocations and their query and work budgets. Under these premises the algebraic errors sum over invocations, with history binding accounted for in Algorithm 10. The reduction and implementation handoffs remain proof obligations. The L1 route also requires a sound terminal proof system and correct serialization, public-claim mapping and contract linkage.
 
 ---
 
