@@ -136,7 +136,8 @@ def fields_theorem(name, index, circuit, native, source, logical, positions):
         lines += ["  rw [" + ", ".join(f"p{v}" for v in physical) + "]"]
     if native_linear:
         lines += ["  simp only [coefficient_value]"]
-    lines += ["  norm_num [Artifact.signedCoefficient, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]", ""]
+    lines += ["  norm_num [Artifact.signedCoefficient, CircuitField.signedScalar, CircuitField.canonical,",
+              "    CircuitField.montgomeryInverse, CircuitField.babyBear, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]", ""]
     return "\n".join(lines)
 
 
