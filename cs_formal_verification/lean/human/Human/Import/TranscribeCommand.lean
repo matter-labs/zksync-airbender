@@ -29,6 +29,8 @@ replaces each subterm of the reflected circuit that is equal to one of these arr
 namespace Airbender
 open Lean Elab Command
 
+deriving instance ToExpr for Json.Value
+
 /-- Quote an array as its constructor, without a kernel-side list conversion. -/
 instance (priority := 1100) {α : Type u} [ToLevel.{u}] [ToExpr α] : ToExpr (Array α) where
   toExpr values :=
@@ -190,5 +192,15 @@ def elabImportCircuit : CommandElab := fun stx => do
       addSharedCircuit base ((← getCurrNamespace) ++ stx[5][1].getId) c
     unless stx[4].isNone do
       addTranscribedDef (base.appendAfter "Bytes") (mkConst ``ByteArray) (bytesExpr text.toUTF8)
+
+/-- A raw JSON transcription for field-specific decoders. File reading, parsing and reflection
+    are trusted here; named import claims check all later projections from this value. -/
+elab "import_json " name:ident " from " path:str : command => do
+  let text ← IO.FS.readFile path.getString
+  let json ← match Json.parse text.toUTF8 with
+    | .ok value => pure value
+    | .error message => throwError "JSON import failed: {message}"
+  liftCoreM <| addTranscribedDef ((← getCurrNamespace) ++ name.getId)
+    (toTypeExpr Json.Value) (toExpr json)
 
 end Airbender

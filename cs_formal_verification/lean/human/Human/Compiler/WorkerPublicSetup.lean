@@ -34,6 +34,6 @@ noncomputable def rows (family : Family) : Fin 3 → Fin (circuitFor family).tra
   fun group index =>
     if group.val = 0 then genericRow family index.val
     else if group.val = 1 then [if index.val < 65536 then (index.val : F) else 0]
-    else [if index.val < 524288 then (index.val : F) else 0]
+    else [if index.val < Trace.timestampBase then (index.val : F) else 0]
 
 end Airbender.Compiler.NativeWorkerSetup
