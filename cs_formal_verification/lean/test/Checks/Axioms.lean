@@ -1,3 +1,71 @@
+import Proven.Final.Compiler.MulDivCompleteness
+import Proven.Final.Compiler.SubwordCompleteness
+import Proven.Final.Compiler.ShiftCompleteness
+import Proven.Final.Compiler.JumpCompleteness
+import Proven.Final.Compiler.WordMemoryCompleteness
+import Proven.Final.Compiler.AddSubCompleteness
+import Proven.Final.Compiler.StandaloneCompleteness
+import Proven.Final.Compiler.LegacyCompleteness
+import Proven.Final.Compiler.SplitCompleteness
+import Proven.Final.Compiler.WorkerCompleteness
+import Proven.Final.Trace.UnifiedReduced.Proth120Inline
+import Proven.Trace.Construction.UnifiedMixedNativeWitness
+import Proven.UnifiedReduced.Standard.ConstructedInputs
+import Proven.Bigint.Construction.MemoryWitness
+import Proven.Blake2G.Construction.MemoryWitness
+import Proven.Blake2Round.Construction.MemoryWitness
+import Proven.UnifiedReduced.Caller.Construction.Witness
+import Proven.Blake2G.Construction.Witness
+import Proven.Blake2Round.Construction.Witness
+import Proven.Trace.Construction.UnifiedCompletenessWitness
+import Proven.Trace.Construction.FieldPathBuilder
+import Proven.Trace.Construction.FieldPathStream
+import Proven.Trace.Construction.FieldPathNative
+import Proven.Compiler.UnifiedRowCompletenessWitness
+import Proven.NonVacuous.Blake2RoundSpan.FlagsWitness
+import Proven.Bigint.Construction.Witness
+import Proven.Final.Trace.UnifiedReduced.Proth120Completeness
+import Proven.Compiler.WorkerWitnesses.Parameterized
+import Proven.Trace.Construction.CellCSRWitness
+import Proven.Trace.Construction.CellMemoryWitness
+import Proven.UnifiedReduced.Standard.Construction.Memory.Witness
+import Proven.Trace.Construction.RegisterControlWitness
+import Proven.Trace.Construction.RegisterComparisonWitness
+import Proven.Trace.Construction.RegisterShiftWitness
+import Proven.Trace.Construction.RegisterRotateWitness
+import Proven.Trace.Construction.RegisterImmediateWitness
+import Proven.Trace.Construction.RegisterBinaryWitness
+import Proven.Trace.Construction.RegisterCompletenessWitness
+import Proven.UnifiedReduced.Standard.Execution
+import Proven.Trace.Construction.Memory
+import Proven.Trace.Construction.Execution
+import Proven.Trace.Construction.TimedMemory
+import Proven.Trace.Construction.TokenAssembly
+import Proven.UnifiedReduced.Standard.Construction.Arithmetic.Witness
+import Proven.UnifiedReduced.Modular.FrameConstruction.Row
+import Proven.UnifiedReduced.Modular.FrameConstruction.AllRegisters
+import Proven.UnifiedReduced.Standard.Construction.Nop.Witness
+import Proven.Compiler.Proth120NativeCompleteness
+import Proven.Compiler.Proth120RowCompleteness
+import Proven.UnifiedReduced.Modular.Construction
+import Proven.UnifiedReduced.Modular.NativeCompleteness
+import Proven.Compiler.UnifiedArithmeticCompleteness
+import Proven.UnifiedReduced.Standard.CompletenessLimits
+import Proven.UnifiedReduced.Standard.CompletenessCounterexample
+import Proven.Final.Circuits.UnifiedReduced.Modular
+import Proven.Compiler.Proth120Memory
+import Proven.Final.Trace.UnifiedReduced.Proth120Padding
+import Proven.Final.Trace.UnifiedReduced.Proth120NativeTrace
+import Proven.Final.Circuits.UnifiedReduced.Proth120Input
+import Proven.Final.Circuits.UnifiedReduced.Proth120Artifact
+import Proven.Final.Circuits.UnifiedReduced.Proth120Clock
+import Proven.Final.Circuits.UnifiedReduced.Proth120Execution
+import Proven.Final.Circuits.UnifiedReduced.Proth120Modular
+import Proven.Final.Circuits.UnifiedReduced.Proth120Native
+import Proven.Final.Circuits.UnifiedReduced.Proth120NativeStep
+import Proven.Final.Trace.UnifiedReduced.Proth120Trace
+import Proven.Final.Circuits.UnifiedReduced.Proth120Windows
+import Proven.Final.Circuits.UnifiedReduced.Proth120Witness
 import Proven.Final.Compiler.CPUCertificates
 import Proven.Final.Compiler.WorkerCertificates
 import Proven.Final.Compiler.WorkerSelectors
@@ -200,7 +268,121 @@ import Proven.Final.Circuits.KeccakSplit.Chi5.Setup
 import Proven.Final.Compiler.WorkerSetup
 import Proven.Final.Compiler.FixedRows
 
+-- Architectural mixed execution construction and the unchanged native soundness interface.
+#print axioms Airbender.UnifiedReduced.Standard.evidence_of_constructed_inputs
+#print axioms Airbender.UnifiedReduced.Standard.execution_of_constructed_inputs
+#print axioms Airbender.Trace.Construction.WorkerInvocation.agreement_of_exec
+#print axioms Airbender.Trace.Construction.WorkerInvocation.Certificate.memory_steps
+#print axioms Airbender.Trace.Construction.WorkerInvocation.Certificate.consistent_next
+#print axioms Airbender.Trace.Construction.CallerCycle.memory_steps
+#print axioms Airbender.Trace.Construction.CallerCycle.consistent_next
+#print axioms Airbender.Trace.Construction.CallerCycle.request
+#print axioms Airbender.Trace.Construction.WorkerDomain.Spec.invocation
+#print axioms Airbender.Trace.Construction.UnifiedCycle.Certificate.native
+#print axioms Airbender.Trace.Construction.UnifiedCycle.Certificate.transfers
+#print axioms Airbender.Trace.Construction.UnifiedCycle.Certificate.memory
+#print axioms Airbender.Trace.Construction.UnifiedCycle.Certificate.requests
+#print axioms Airbender.Trace.Construction.UnifiedCycle.Path.states
+#print axioms Airbender.Trace.Construction.UnifiedCycle.Path.memory
+#print axioms Airbender.Trace.Construction.UnifiedCycle.Path.requests
+#print axioms Airbender.Trace.Construction.UnifiedCycle.Path.native_rows
+#print axioms Airbender.Trace.Construction.UnifiedCycle.Path.stream
+#print axioms Airbender.Trace.Construction.UnifiedCycle.build_path
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.boot_of_states
+#print axioms Airbender.Trace.Construction.UnifiedMixedBoundary.arguments
+#print axioms Airbender.Trace.Construction.UnifiedMixedBoundary.native_inputs_of_path
+#print axioms Airbender.Trace.Construction.UnifiedMixedBoundary.native_of_path
+#print axioms Airbender.Trace.Construction.UnifiedMixedBoundary.complete
+#print axioms Airbender.Trace.Construction.UnifiedMixedAdmissibility.admissible
+#print axioms Airbender.UnifiedReduced.BabyBear.execution_completeness
+#print axioms Airbender.UnifiedReduced.BabyBear.execution_completeness_satisfiable
+#print axioms Airbender.Trace.Construction.UnifiedMixedWitness.admissible
+#print axioms Airbender.Trace.Construction.UnifiedMixedWitness.final_values
+#print axioms Airbender.Trace.Construction.UnifiedMixedWitness.native_complete
+#print axioms Airbender.Trace.Construction.UnifiedMixedWitness.unexecuted_special5_complete
+#print axioms Airbender.Bigint.Construction.MemoryFrame.invocation
+#print axioms Airbender.Blake2G.Construction.MemoryFrame.invocation
+#print axioms Airbender.Blake2Round.Construction.MemoryFrame.invocation
+
+-- Constructed worker histories, actual architectural ports and guest calls.
+#print axioms Airbender.Trace.Construction.ScheduledWrites.history
+#print axioms Airbender.Trace.Construction.ScheduledWrites.native_events
+#print axioms Airbender.Trace.Construction.IndependentWrites.timed_edges_snapshot
+#print axioms Airbender.Trace.Construction.IndependentWrites.final_contents
+#print axioms Airbender.Trace.Construction.WorkerSchedule.ReadFootprint.memory_steps
+#print axioms Airbender.Trace.Construction.WorkerSchedule.ReadFootprint.port_observations
+#print axioms Airbender.Trace.Construction.WorkerSchedule.ReadFootprint.native_history
+#print axioms Airbender.Trace.Construction.WorkerSchedule.bigint_exec
+#print axioms Airbender.Trace.Construction.WorkerSchedule.blake_g_exec
+#print axioms Airbender.Trace.Construction.WorkerSchedule.blake_round_exec
+#print axioms Airbender.Bigint.Construction.MemoryFrame.input_valid
+#print axioms Airbender.Bigint.Construction.MemoryFrame.footprint
+#print axioms Airbender.Bigint.Construction.MemoryFrame.executes
+#print axioms Airbender.Bigint.Construction.MemoryFrame.Witness.native_and_call
+#print axioms Airbender.Blake2G.Construction.MemoryFrame.input_valid
+#print axioms Airbender.Blake2G.Construction.MemoryFrame.footprint
+#print axioms Airbender.Blake2G.Construction.MemoryFrame.executes
+#print axioms Airbender.Blake2G.Construction.MemoryFrame.Witness.native_and_call
+#print axioms Airbender.Blake2Round.Construction.MemoryFrame.input_valid
+#print axioms Airbender.Blake2Round.Construction.MemoryFrame.footprint
+#print axioms Airbender.Blake2Round.Construction.MemoryFrame.executes
+#print axioms Airbender.Blake2Round.Construction.MemoryFrame.Witness.native_and_call
+
 -- Pinned Clean compatibility proofs and the unchanged Keccak reference.
+#print axioms Airbender.UnifiedReduced.Caller.Construction.source_holds
+#print axioms Airbender.UnifiedReduced.Caller.Construction.source_holds_at
+#print axioms Airbender.UnifiedReduced.Caller.Construction.native
+#print axioms Airbender.UnifiedReduced.Caller.Construction.native_row
+#print axioms Airbender.UnifiedReduced.Caller.Construction.request
+#print axioms Airbender.UnifiedReduced.Caller.Construction.memory_steps
+#print axioms Airbender.UnifiedReduced.Caller.Construction.Witness.native_row
+
+#print axioms Airbender.Trace.Construction.WorkerClock.previous_fields
+#print axioms Airbender.Trace.Construction.WorkerClock.port_clocks
+#print axioms Airbender.Trace.Construction.WorkerClock.eval_frame
+#print axioms Airbender.Trace.Construction.WorkerClock.borrow_assert
+#print axioms Airbender.Blake2G.Construction.holds
+#print axioms Airbender.Blake2G.Construction.native
+#print axioms Airbender.Blake2G.Construction.native_family
+#print axioms Airbender.Blake2G.Construction.Witness.native_row
+#print axioms Airbender.Blake2Round.Construction.holds
+#print axioms Airbender.Blake2Round.Construction.native
+#print axioms Airbender.Blake2Round.Construction.native_family
+#print axioms Airbender.Blake2Round.Construction.Witness.native_row
+
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.complete
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.native_of_path
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.boot
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.arguments
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.teardown_image
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.terminal_image
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.cells_distinct
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.cells_aligned
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.ram_mem
+#print axioms Airbender.Trace.Construction.UnifiedPublicSetup.bound
+#print axioms Airbender.Trace.Construction.FieldRow.build_path_with_pcs
+#print axioms Airbender.Trace.Construction.FieldRow.Path.program_noSpecial5
+#print axioms Airbender.Trace.Construction.UnifiedBoundary.Witness.complete
+
+#print axioms Airbender.Trace.Construction.FieldRow.build_path
+#print axioms Airbender.Trace.Construction.FieldRow.Path.states
+#print axioms Airbender.Trace.Construction.FieldRow.Path.memory
+#print axioms Airbender.Trace.Construction.FieldRow.Path.stream
+#print axioms Airbender.Trace.Construction.FieldRow.Path.input_drop
+#print axioms Airbender.Trace.Construction.FieldRow.Path.native_rows
+#print axioms Airbender.Trace.Construction.FieldRow.Certificate.native
+#print axioms Airbender.UnifiedReduced.Modular.FrameConstruction.buildFieldRow
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Nop.buildFieldRow
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Arithmetic.buildFieldRow
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Binary.buildFieldRow
+#print axioms Airbender.UnifiedReduced.Standard.Construction.BinaryImmediate.buildFieldRow
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Rotate.buildFieldRow
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Shift.buildFieldRow
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Comparison.buildFieldRow
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Control.buildFieldRow
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Memory.buildFieldRow
+#print axioms Airbender.UnifiedReduced.Standard.Construction.CSR.buildFieldRow
+
 #print axioms ExplicitCircuit.from_bind
 #print axioms ExplicitCircuit.from_map
 #print axioms GeneralFormalCircuit.toWithHint
@@ -1816,3 +1998,367 @@ import Proven.Final.Compiler.FixedRows
 #print axioms Airbender.Compiler.unifiedCanonical_holds
 
 #print axioms Airbender.Compiler.workerProgramValues_holds
+
+#print axioms Airbender.UnifiedReduced.Proth120.artifact_import
+#print axioms Airbender.UnifiedReduced.Proth120.row_source_import
+#print axioms Airbender.UnifiedReduced.Proth120.layout_metadata_import
+#print axioms Airbender.UnifiedReduced.Proth120.clock_advance
+#print axioms Airbender.UnifiedReduced.Proth120.clock_advance_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.result_certificate
+#print axioms Airbender.UnifiedReduced.Proth120.modular_result
+#print axioms Airbender.UnifiedReduced.Proth120.modular_result_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.window_tokens
+#print axioms Airbender.UnifiedReduced.Proth120.window_tokens_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.row_soundness
+#print axioms Airbender.UnifiedReduced.Proth120.row_soundness_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.native_import
+#print axioms Airbender.UnifiedReduced.Proth120.native_import_projection
+#print axioms Airbender.UnifiedReduced.Proth120.native_arithmetic
+#print axioms Airbender.UnifiedReduced.Proth120.native_arithmetic_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.native_row
+#print axioms Airbender.UnifiedReduced.Proth120.native_row_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.native_step_soundness
+#print axioms Airbender.UnifiedReduced.Proth120.native_step_soundness_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.trace_soundness
+#print axioms Airbender.UnifiedReduced.Proth120.trace_soundness_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.native_trace_soundness
+#print axioms Airbender.UnifiedReduced.Proth120.native_trace_soundness_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.csr_row_soundness
+#print axioms Airbender.UnifiedReduced.Proth120.csr_row_soundness_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.padded_trace_soundness
+#print axioms Airbender.UnifiedReduced.Proth120.padded_trace_soundness_satisfiable
+
+#print axioms Airbender.UnifiedReduced.Proth120.NativeRAM.output_products
+
+#print axioms Airbender.UnifiedReduced.Modular.babyBear_certificate
+#print axioms Airbender.UnifiedReduced.Modular.babyBear_result
+
+#print axioms Airbender.UnifiedReduced.Modular.babyBear_result_satisfiable
+
+#print axioms Airbender.UnifiedReduced.Standard.Proofs.RV.row_step_field
+#print axioms Airbender.UnifiedReduced.Standard.clock_equations
+#print axioms Airbender.UnifiedReduced.Modular.soundness
+#print axioms Airbender.UnifiedReduced.Standard.native_execution
+#print axioms Airbender.UnifiedReduced.Standard.native_execution_satisfiable
+
+#print axioms Airbender.Compiler.NativeExtension.Unified.arithmetic_complete
+#print axioms Airbender.UnifiedReduced.Proth120.Completeness.arithmetic_complete
+#print axioms Airbender.UnifiedReduced.Proth120.Completeness.arithmetic_iff
+#print axioms Airbender.UnifiedReduced.Standard.Completeness.multiply_executes
+#print axioms Airbender.UnifiedReduced.Standard.Completeness.multiply_no_proth120_row
+#print axioms Airbender.UnifiedReduced.Standard.Completeness.aliased_blake_executes
+#print axioms Airbender.UnifiedReduced.Standard.Completeness.aliased_blake_repeats_address
+
+#print axioms Airbender.UnifiedReduced.Standard.Completeness.multiply_result
+#print axioms Airbender.UnifiedReduced.Standard.Completeness.multiply_native_rows_empty
+#print axioms Airbender.UnifiedReduced.Standard.Completeness.multiply_no_native_trace
+
+#print axioms Airbender.UnifiedReduced.Proth120.Completeness.publicRows_complete
+#print axioms Airbender.UnifiedReduced.Proth120.Completeness.row_complete
+#print axioms Airbender.UnifiedReduced.Modular.Construction.linear_equation
+#print axioms Airbender.UnifiedReduced.Modular.Construction.linear_quotient_bound
+#print axioms Airbender.UnifiedReduced.Modular.Construction.product_equation
+#print axioms Airbender.UnifiedReduced.Modular.Construction.product_quotient_bound
+#print axioms Airbender.UnifiedReduced.Modular.Construction.output_rv
+
+#print axioms Airbender.Compiler.NativeExtension.Unified.native_of_equations
+#print axioms Airbender.UnifiedReduced.Modular.Construction.source_witness
+#print axioms Airbender.UnifiedReduced.Modular.Construction.native_arithmetic_witness
+#print axioms Airbender.UnifiedReduced.Modular.Construction.proth120_native_row
+
+#print axioms Airbender.Trace.Construction.memory_permutation
+#print axioms Airbender.Trace.Construction.encoded_state_permutation
+#print axioms Airbender.Trace.Construction.execution_of_run
+#print axioms Airbender.Trace.Construction.run_of_execution
+#print axioms Airbender.Trace.Construction.Clock.comparison_bounds
+#print axioms Airbender.Trace.Construction.Clock.comparison_equations
+#print axioms Airbender.Trace.Construction.Clock.decode_encode
+#print axioms Airbender.UnifiedReduced.Modular.FrameConstruction.Parameters.source
+#print axioms Airbender.UnifiedReduced.Modular.FrameConstruction.Parameters.native
+#print axioms Airbender.UnifiedReduced.Modular.FrameConstruction.native_row
+#print axioms Airbender.UnifiedReduced.Modular.FrameConstruction.setup_tag
+#print axioms Airbender.UnifiedReduced.Modular.FrameConstruction.native_row_exists
+#print axioms Airbender.UnifiedReduced.Modular.FrameConstruction.native_row_complete
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Nop.equations
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Nop.source_holds
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Nop.native
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Nop.native_row_exists
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Nop.Witness.native_row
+#print axioms Airbender.Trace.Construction.TimedMemory.previous_strict_per_cell
+#print axioms Airbender.Trace.Construction.TimedMemory.native_permutation
+#print axioms Airbender.Trace.Construction.native_tokens
+#print axioms Airbender.Trace.Construction.WordEncoding.toBitVec
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Arithmetic.equations
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Arithmetic.source_holds
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Arithmetic.native
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Arithmetic.result_word
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Arithmetic.native_row_complete
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Arithmetic.Witness.native_row
+
+#print axioms Airbender.Trace.Construction.Registers.history
+#print axioms Airbender.Trace.Construction.RegisterSchedule.previous_earlier
+#print axioms Airbender.Trace.Construction.RegisterTokens.imported_edges
+#print axioms Airbender.Trace.Construction.RegisterEvents.history
+#print axioms Airbender.Trace.Construction.RegisterRow.Certificate.step
+#print axioms Airbender.Trace.Construction.RegisterRow.Certificate.memory
+#print axioms Airbender.Trace.Construction.RegisterRow.Path.native_inputs
+#print axioms Airbender.Trace.Construction.RegisterRow.build_path
+#print axioms Airbender.Trace.Construction.RegisterRow.complete
+#print axioms Airbender.Trace.Construction.RegisterRow.Witness.native_trace
+
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Bytes.checked
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Bytes.equations
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Binary.fixed_row
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Binary.pooled
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Binary.source_holds
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Binary.native
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Binary.native_row_exists
+#print axioms Airbender.Trace.Construction.RegisterRow.BinaryWitness.native_trace
+
+#print axioms Airbender.UnifiedReduced.Standard.Construction.BinaryImmediate.padded_bytes
+#print axioms Airbender.UnifiedReduced.Standard.Construction.BinaryImmediate.source_holds
+#print axioms Airbender.UnifiedReduced.Standard.Construction.BinaryImmediate.native
+#print axioms Airbender.UnifiedReduced.Standard.Construction.BinaryImmediate.native_row_exists
+#print axioms Airbender.Trace.Construction.RegisterRow.ImmediateWitness.native_trace
+
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Rotate.low_parts
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Rotate.high_parts
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Rotate.fixed_row
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Rotate.source_holds
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Rotate.native
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Rotate.native_row_exists
+#print axioms Airbender.Trace.Construction.RegisterRow.RotateWitness.native_trace
+
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Shift.amount_bound
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Shift.fixed_row
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Shift.source_holds
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Shift.native
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Shift.native_row_exists
+#print axioms Airbender.Trace.Construction.RegisterRow.ShiftWitness.native_trace
+
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Comparison.checked
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Comparison.source_holds
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Comparison.native
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Comparison.native_row_exists
+#print axioms Airbender.Trace.Construction.RegisterRow.ComparisonWitness.native_trace
+
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Control.key_resolution
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Control.branch_resolved
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Control.target_aligned
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Control.source_holds
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Control.native
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Control.native_row_exists
+#print axioms Airbender.Trace.Construction.RegisterRow.ControlWitness.native_trace
+
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Memory.checked
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Memory.source_holds
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Memory.native
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Memory.native_row_exists
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Memory.Witness.load_row
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Memory.Witness.store_row
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Memory.Witness.load_words
+
+#print axioms Airbender.Trace.Construction.CellUpdate.consistent_update
+#print axioms Airbender.Trace.Construction.CellHistory.history
+#print axioms Airbender.Trace.Construction.CellState.consistent_next
+#print axioms Airbender.Trace.Construction.CellView.imported_tokens
+#print axioms Airbender.Trace.Construction.CellInitial.initial_image
+#print axioms Airbender.Trace.Construction.CellRow.Certificate.step
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Memory.conditions
+#print axioms Airbender.UnifiedReduced.Standard.Construction.Memory.buildCellRow
+#print axioms Airbender.Trace.Construction.CellRow.complete
+#print axioms Airbender.Trace.Construction.CellRow.MemoryWitness.native_trace
+
+#print axioms Airbender.UnifiedReduced.Standard.Construction.CSR.checked
+#print axioms Airbender.UnifiedReduced.Standard.Construction.CSR.source_holds
+#print axioms Airbender.UnifiedReduced.Standard.Construction.CSR.native
+#print axioms Airbender.UnifiedReduced.Standard.Construction.CSR.native_row_exists
+#print axioms Airbender.UnifiedReduced.Standard.Construction.CSR.head
+#print axioms Airbender.UnifiedReduced.Standard.Construction.CSR.buildCellRow
+#print axioms Airbender.Trace.Construction.Stream.Path.ports
+#print axioms Airbender.Trace.Construction.CellRow.Path.stream
+#print axioms Airbender.Trace.Construction.CellRow.Path.input_drop
+#print axioms Airbender.Trace.Construction.CellRow.complete_with_stream
+#print axioms Airbender.Trace.Construction.CellRow.CSRWitness.native_trace
+
+#print axioms Airbender.Compiler.SourceCorrespondence.checked_source
+#print axioms Airbender.Compiler.NativeExtension.BlakeG.source_of_equations
+#print axioms Airbender.Compiler.NativeExtension.BlakeG.native_of_equations
+#print axioms Airbender.Compiler.NativeExtension.BlakeRound.source_of_equations
+#print axioms Airbender.Compiler.NativeExtension.BlakeRound.native_of_equations
+#print axioms Airbender.Compiler.WorkerWitnesses.Parameterized.blakeG
+#print axioms Airbender.Compiler.WorkerWitnesses.Parameterized.blakeRound
+
+#print axioms Airbender.UnifiedReduced.Proth120.execution_completeness
+#print axioms Airbender.UnifiedReduced.Proth120.execution_completeness_satisfiable
+
+#print axioms Airbender.Bigint.Multiplication.Proofs.column_terms_value
+#print axioms Airbender.Bigint.Construction.additive_step
+#print axioms Airbender.Bigint.Construction.product_carry_le
+#print axioms Airbender.Bigint.Construction.product_carry_bound
+#print axioms Airbender.Bigint.Construction.product_last_bound
+#print axioms Airbender.Bigint.Construction.equations
+#print axioms Airbender.Bigint.Construction.target_member
+#print axioms Airbender.Bigint.Construction.timestamp_lookups
+#print axioms Airbender.Bigint.Construction.source_holds
+#print axioms Airbender.Compiler.NativeExtension.Bigint.source_of_equations
+#print axioms Airbender.Compiler.NativeExtension.Bigint.native_of_equations
+#print axioms Airbender.Bigint.Construction.native_scalar
+#print axioms Airbender.Bigint.Construction.native
+#print axioms Airbender.Bigint.Construction.Witness.native_row
+
+#print axioms Airbender.NonVacuous.Blake2RoundSpan.RowInput.chaining_value
+#print axioms Airbender.NonVacuous.Blake2RoundSpan.RowInput.lane_value
+#print axioms Airbender.NonVacuous.Blake2RoundSpan.RowInput.message_value
+#print axioms Airbender.NonVacuous.Blake2RoundSpan.assignment_products
+#print axioms Airbender.NonVacuous.Blake2RoundSpan.assignment_selected_message
+#print axioms Airbender.NonVacuous.Blake2RoundSpan.FlagsWitness.native_row
+
+#print axioms Airbender.Compiler.NativePublicSetup.Completeness.unifiedInverse_right
+#print axioms Airbender.Compiler.NativePublicSetup.Completeness.unified_fixed
+#print axioms Airbender.Compiler.NativePublicSetup.Completeness.unified_decoder
+#print axioms Airbender.Compiler.CPUWitnesses.Unified.Completeness.source_fields
+#print axioms Airbender.Compiler.CPUWitnesses.Unified.Completeness.source_member
+#print axioms Airbender.Compiler.CPUWitnesses.Unified.Completeness.decoder_fields
+#print axioms Airbender.Compiler.CPUWitnesses.Unified.Completeness.tuples_member
+#print axioms Airbender.Compiler.CPUWitnesses.Unified.Completeness.arguments
+#print axioms Airbender.Compiler.CPUWitnesses.Unified.Completeness.row
+#print axioms Airbender.Trace.Construction.ProgramImage.slot
+#print axioms Airbender.Trace.Construction.ProgramImage.capacity
+#print axioms Airbender.Trace.Construction.ProgramImage.address_mem
+#print axioms Airbender.Compiler.CPUWitnesses.Unified.Completeness.Witness.public_bound
+#print axioms Airbender.Compiler.CPUWitnesses.Unified.Completeness.Witness.native_row
+
+#print axioms Airbender.UnifiedReduced.Proth120.inline_trace_soundness
+#print axioms Airbender.UnifiedReduced.Proth120.inline_trace_soundness_satisfiable
+#print axioms Airbender.UnifiedReduced.Proth120.Inline.native
+#print axioms Airbender.UnifiedReduced.Proth120.Inline.populate
+#print axioms Airbender.UnifiedReduced.Proth120.InlineBoundaryConstruction.boundary
+#print axioms Airbender.UnifiedReduced.Proth120.InlineSoundness.ram_zero
+#print axioms Airbender.Trace.Construction.CellRow.complete_with_images
+#print axioms Airbender.UnifiedReduced.Proth120.CompletenessWitness.admissible
+#print axioms Airbender.UnifiedReduced.Proth120.CompletenessWitness.satisfiable
+
+#print axioms Airbender.Compiler.WorkerCompleteness.bigint_complete
+
+#print axioms Airbender.Compiler.WorkerCompleteness.bigint_complete_satisfiable
+
+#print axioms Airbender.Compiler.WorkerCompleteness.blakeG_complete
+
+#print axioms Airbender.Compiler.WorkerCompleteness.blakeG_complete_satisfiable
+
+#print axioms Airbender.Compiler.WorkerCompleteness.blakeRound_complete
+
+#print axioms Airbender.Compiler.WorkerCompleteness.blakeRound_complete_satisfiable
+
+#print axioms Airbender.Compiler.WorkerCompleteness.Proofs.complete
+#print axioms Airbender.Compiler.WorkerCompleteness.Proofs.witness
+
+#print axioms Airbender.Compiler.WorkerCompleteness.Split.parity_complete
+
+#print axioms Airbender.Compiler.WorkerCompleteness.Split.parity_complete_satisfiable
+
+#print axioms Airbender.Compiler.WorkerCompleteness.Split.thetaRho_complete
+
+#print axioms Airbender.Compiler.WorkerCompleteness.Split.thetaRho_complete_satisfiable
+
+#print axioms Airbender.Compiler.WorkerCompleteness.Split.chi5_complete
+
+#print axioms Airbender.Compiler.WorkerCompleteness.Split.chi5_complete_satisfiable
+
+#print axioms Airbender.Compiler.WorkerCompleteness.SplitComplete.complete
+
+#print axioms Airbender.Compiler.WorkerCompleteness.SplitWitnesses.witness
+
+#print axioms Airbender.Compiler.WorkerCompleteness.Parity.native
+
+#print axioms Airbender.Compiler.WorkerCompleteness.ThetaFull.native
+
+#print axioms Airbender.Compiler.WorkerCompleteness.ChiFull.native
+
+#print axioms Airbender.Compiler.WorkerCompleteness.GroupedClock.borrow_boolean
+
+#print axioms Airbender.Compiler.WorkerCompleteness.SplitClocks.write_shape
+
+#print axioms Airbender.Compiler.LegacyCompleteness.completeness
+
+#print axioms Airbender.Compiler.LegacyCompleteness.completeness_satisfiable
+
+#print axioms Airbender.Compiler.LegacyCompleteness.native
+
+#print axioms Airbender.Compiler.LegacyCompleteness.effects
+
+#print axioms Airbender.Compiler.LegacyCompleteness.reads
+
+#print axioms Airbender.Compiler.LegacyCompleteness.addresses
+
+#print axioms Airbender.Compiler.LegacyCompleteness.writes
+
+#print axioms Airbender.Compiler.LegacyCompleteness.metadata
+
+#print axioms Airbender.Compiler.NativeExtension.Keccak.source_of_equations
+
+#print axioms Airbender.InitsTeardowns.Native.Completeness.completeness
+
+#print axioms Airbender.InitsTeardowns.Native.Completeness.completeness_satisfiable
+
+#print axioms Airbender.InitsTeardowns.Native.Completeness.native
+
+#print axioms Airbender.InitsTeardowns.Native.Completeness.payload
+
+#print axioms Airbender.InitsTeardowns.Native.Completeness.placement
+
+#print axioms Airbender.InitsTeardowns.Native.Completeness.realizes
+
+#print axioms Airbender.InitsTeardowns.Native.Completeness.token_image
+
+#print axioms Airbender.Compiler.CPUCompleteness.addSub_arithmetic_complete
+
+#print axioms Airbender.Compiler.CPUCompleteness.addSub_arithmetic_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.addSub_modular_complete
+
+#print axioms Airbender.Compiler.CPUCompleteness.addSub_modular_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.addSub_input_complete
+
+#print axioms Airbender.Compiler.CPUCompleteness.addSub_input_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.addSub_discard_complete
+
+#print axioms Airbender.Compiler.CPUCompleteness.addSub_discard_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.addSub_caller_complete
+
+#print axioms Airbender.Compiler.CPUCompleteness.addSub_caller_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.wordMemory_load_complete
+
+#print axioms Airbender.Compiler.CPUCompleteness.wordMemory_load_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.wordMemory_store_complete
+
+#print axioms Airbender.Compiler.CPUCompleteness.wordMemory_store_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.jumpBranchSlt_jump_complete
+
+#print axioms Airbender.Compiler.CPUCompleteness.jumpBranchSlt_jump_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.jumpBranchSlt_branch_complete
+
+#print axioms Airbender.Compiler.CPUCompleteness.jumpBranchSlt_branch_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.jumpBranchSlt_comparison_complete
+
+#print axioms Airbender.Compiler.CPUCompleteness.jumpBranchSlt_comparison_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.shiftBinop_complete
+#print axioms Airbender.Compiler.CPUCompleteness.shiftBinop_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.subwordMemory_complete
+#print axioms Airbender.Compiler.CPUCompleteness.subwordMemory_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.mulDiv_complete
+#print axioms Airbender.Compiler.CPUCompleteness.mulDiv_complete_satisfiable
+
+#print axioms Airbender.Compiler.CPUCompleteness.MulDiv.Witness.zero_realizes

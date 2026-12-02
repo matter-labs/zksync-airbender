@@ -35,13 +35,13 @@ private theorem final_lookup_179 {L : List (Lookup (ZMod p))}
   subst hp
   final_bounds_high valid 6 0 1 3
   refine contains_xor hL (Blake2Round.importedConstraints.lookup_179 _ (query_lt (by decide))) index (Or.inr (Or.inl ⟨rfl, rfl⟩))
-    (chunkXor_cast (w := 7) (m := (x.diagCall 1).xf2) (n := (x.state 6).lo / 512) (k := x.finalSlot 6 0 2) (by final_unfold) (by final_unfold) (by final_unfold) (by decide)
+    (chunkXor_cast (w := 7) (m := (x.diagCall 1).xf2) (n := (x.chaining 6).lo / 512) (k := x.finalSlot 6 0 2) (by final_unfold) (by final_unfold) (by final_unfold) (by decide)
       (by final_unfold)) ?_ ?_ ?_ ?_ ?_ ?_
   · honest_entry
   · honest_entry
     field_identity (-3932160) (show (x.diagCall 1).b2lo = (x.diagCall 1).xf1 + 512 * (x.diagCall 1).xf2 from rfl)
   · honest_entry
-    field_identity (-3932160) (show (x.state 6).lo = x.finalSlot 6 0 0 + 512 * ((x.state 6).lo / 512) by final_unfold)
+    field_identity (-3932160) (show (x.chaining 6).lo = x.finalSlot 6 0 0 + 512 * ((x.chaining 6).lo / 512) by final_unfold)
   · honest_entry
   · honest_entry
   · honest_entry
@@ -101,13 +101,13 @@ private theorem final_lookup_183 {L : List (Lookup (ZMod p))}
   subst hp
   final_bounds_high valid 6 1 1 3
   refine contains_xor hL (Blake2Round.importedConstraints.lookup_183 _ (query_lt (by decide))) index (Or.inr (Or.inl ⟨rfl, rfl⟩))
-    (chunkXor_cast (w := 7) (m := (x.diagCall 1).xf0) (n := (x.state 6).hi / 512) (k := x.finalSlot 6 1 2) (by final_unfold) (by final_unfold) (by final_unfold) (by decide)
+    (chunkXor_cast (w := 7) (m := (x.diagCall 1).xf0) (n := (x.chaining 6).hi / 512) (k := x.finalSlot 6 1 2) (by final_unfold) (by final_unfold) (by final_unfold) (by decide)
       (by final_unfold)) ?_ ?_ ?_ ?_ ?_ ?_
   · honest_entry
   · honest_entry
     field_identity (-3932160) (show (x.diagCall 1).b2hi = (x.diagCall 1).xf3 + 512 * (x.diagCall 1).xf0 from rfl)
   · honest_entry
-    field_identity (-3932160) (show (x.state 6).hi = x.finalSlot 6 1 0 + 512 * ((x.state 6).hi / 512) by final_unfold)
+    field_identity (-3932160) (show (x.chaining 6).hi = x.finalSlot 6 1 0 + 512 * ((x.chaining 6).hi / 512) by final_unfold)
   · honest_entry
   · honest_entry
   · honest_entry

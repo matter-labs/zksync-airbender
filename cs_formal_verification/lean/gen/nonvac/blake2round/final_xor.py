@@ -18,7 +18,7 @@ KIND={4:'(Or.inl ⟨rfl, rfl⟩)',19:'(Or.inr (Or.inl ⟨rfl, rfl⟩))',20:'(Or.
 W={4:8,19:7,20:9}
 def lookups(i,h):
   L=2*i+h; N=130+4*L
-  C=f'(x.state {i}).{"lo" if h==0 else "hi"}'
+  C=f'(x.chaining {i}).{"lo" if h==0 else "hi"}'
   F=lambda j: f'x.finalSlot {i} {h} {j}'
   out=[]
   if i<4:
