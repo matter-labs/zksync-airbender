@@ -62,6 +62,9 @@ for stem in CIRCUIT_CRATES:
     layout = cached_layout(stem)
     GENERATORS[layout.relative_to(REPOSITORY).as_posix()] = (layout.parents[1].name, 'test::generate')
 
+# The Proth120 wrap capture has its own owning circuit crate.
+GENERATORS['circuit_defs/unrolled_circuits/unified_reduced_machine_proth120_2_21/generated/layout.json'] = ('unified_reduced_machine_proth120_2_21', 'test::generate')
+
 
 def generator_tests(names):
     """The generator tests for the named files, each once, in first-use order. Fail on an unmapped file."""

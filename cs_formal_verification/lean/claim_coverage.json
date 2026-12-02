@@ -80,6 +80,10 @@
       "witness": "Airbender.Blake2Round.Native.RVWindowSoundnessSatisfiableClaim"
     },
     "Airbender.Blake2Round.Native.RVWindowSoundnessSatisfiableClaim": {},
+    "Airbender.Blake2Round.SetupImportClaim": {
+      "exception": "artifact",
+      "reason": "This claim checks fixed imported data or a constant proposition."
+    },
     "Airbender.Compiler.AddSubCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.AddSubCachedArithmeticSatisfiableClaim"
     },
@@ -88,6 +92,10 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.AddSubCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.AddSubCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.AddSubCachedMemorySatisfiableClaim": {},
     "Airbender.Compiler.BigintCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.BigintCachedArithmeticSatisfiableClaim"
     },
@@ -96,6 +104,10 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.BigintCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.BigintCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.BigintCachedMemorySatisfiableClaim": {},
     "Airbender.Compiler.BlakeGCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.BlakeGCachedArithmeticSatisfiableClaim"
     },
@@ -104,6 +116,10 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.BlakeGCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.BlakeGCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.BlakeGCachedMemorySatisfiableClaim": {},
     "Airbender.Compiler.BlakeRoundCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.BlakeRoundCachedArithmeticSatisfiableClaim"
     },
@@ -112,6 +128,62 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.BlakeRoundCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.BlakeRoundCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.BlakeRoundCachedMemorySatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.AddSubArithmeticCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.AddSubArithmeticCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.AddSubArithmeticCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.AddSubCallerCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.AddSubCallerCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.AddSubCallerCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.AddSubDiscardCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.AddSubDiscardCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.AddSubDiscardCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.AddSubInputCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.AddSubInputCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.AddSubInputCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.AddSubModularCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.AddSubModularCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.AddSubModularCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.BranchCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.BranchCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.BranchCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.ComparisonCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.ComparisonCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.ComparisonCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.JumpCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.JumpCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.JumpCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.MulDivCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.MulDivCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.MulDivCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.ShiftBinopCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.ShiftBinopCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.ShiftBinopCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.SubwordMemoryCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.SubwordMemoryCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.SubwordMemoryCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.WordLoadCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.WordLoadCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.WordLoadCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.CPUCompleteness.WordStoreCompletenessClaim": {
+      "witness": "Airbender.Compiler.CPUCompleteness.WordStoreCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.CPUCompleteness.WordStoreCompletenessSatisfiableClaim": {},
     "Airbender.Compiler.JumpBranchCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.JumpBranchCachedArithmeticSatisfiableClaim"
     },
@@ -120,6 +192,10 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.JumpBranchCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.JumpBranchCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.JumpBranchCachedMemorySatisfiableClaim": {},
     "Airbender.Compiler.KeccakCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.KeccakCachedArithmeticSatisfiableClaim"
     },
@@ -136,6 +212,10 @@
       "exception": "artifact",
       "reason": "The cached capture has the same fixed constraint description as its no-cache capture."
     },
+    "Airbender.Compiler.KeccakChi5CachedMemoryClaim": {
+      "witness": "Airbender.Compiler.KeccakChi5CachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.KeccakChi5CachedMemorySatisfiableClaim": {},
     "Airbender.Compiler.KeccakColumnParityCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.KeccakColumnParityCachedArithmeticSatisfiableClaim"
     },
@@ -144,6 +224,10 @@
       "exception": "artifact",
       "reason": "The cached capture has the same fixed constraint description as its no-cache capture."
     },
+    "Airbender.Compiler.KeccakColumnParityCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.KeccakColumnParityCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.KeccakColumnParityCachedMemorySatisfiableClaim": {},
     "Airbender.Compiler.KeccakThetaRhoCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.KeccakThetaRhoCachedArithmeticSatisfiableClaim"
     },
@@ -152,6 +236,14 @@
       "exception": "artifact",
       "reason": "The cached capture has the same fixed constraint description as its no-cache capture."
     },
+    "Airbender.Compiler.KeccakThetaRhoCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.KeccakThetaRhoCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.KeccakThetaRhoCachedMemorySatisfiableClaim": {},
+    "Airbender.Compiler.LegacyCompleteness.CompletenessClaim": {
+      "witness": "Airbender.Compiler.LegacyCompleteness.CompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.LegacyCompleteness.CompletenessSatisfiableClaim": {},
     "Airbender.Compiler.MulDivCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.MulDivCachedArithmeticSatisfiableClaim"
     },
@@ -160,6 +252,10 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.MulDivCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.MulDivCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.MulDivCachedMemorySatisfiableClaim": {},
     "Airbender.Compiler.NativeFixedRows.AddSubImportClaim": {
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
@@ -172,6 +268,14 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.NativeFixedRows.SubwordMemoryImportClaim": {
+      "exception": "artifact",
+      "reason": "This claim checks fixed imported data or a constant proposition."
+    },
+    "Airbender.Compiler.NativeFixedRows.UnifiedImportClaim": {
+      "exception": "artifact",
+      "reason": "This claim checks fixed imported data or a constant proposition."
+    },
     "Airbender.Compiler.NativeFixedRows.WordMemoryImportClaim": {
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
@@ -180,19 +284,15 @@
       "witness": "Airbender.Compiler.NativeLookups.CachedLookupSelectorsSatisfiableClaim"
     },
     "Airbender.Compiler.NativeLookups.CachedLookupSelectorsSatisfiableClaim": {},
-    "Airbender.Compiler.NativeSetups.Range13ImportClaim": {
-      "exception": "artifact",
-      "reason": "This claim checks fixed imported data or a constant proposition."
+    "Airbender.Compiler.NativeMemory.StateTokenMatchingClaim": {
+      "witness": "Airbender.Compiler.NativeMemory.StateTokenMatchingSatisfiableClaim"
     },
+    "Airbender.Compiler.NativeMemory.StateTokenMatchingSatisfiableClaim": {},
     "Airbender.Compiler.NativeSetups.CPURangesImportClaim": {
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
-    "Airbender.Compiler.NativeFixedRows.SubwordMemoryImportClaim": {
-      "exception": "artifact",
-      "reason": "This claim checks fixed imported data or a constant proposition."
-    },
-    "Airbender.Compiler.NativeFixedRows.UnifiedImportClaim": {
+    "Airbender.Compiler.NativeSetups.Range13ImportClaim": {
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
@@ -204,6 +304,10 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.ProgramCertificateRamProductsClaim": {
+      "witness": "Airbender.Compiler.ProgramCertificateRamProductsSatisfiableClaim"
+    },
+    "Airbender.Compiler.ProgramCertificateRamProductsSatisfiableClaim": {},
     "Airbender.Compiler.ShiftBinopCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.ShiftBinopCachedArithmeticSatisfiableClaim"
     },
@@ -212,6 +316,10 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.ShiftBinopCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.ShiftBinopCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.ShiftBinopCachedMemorySatisfiableClaim": {},
     "Airbender.Compiler.SubwordMemoryCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.SubwordMemoryCachedArithmeticSatisfiableClaim"
     },
@@ -220,6 +328,10 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.SubwordMemoryCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.SubwordMemoryCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.SubwordMemoryCachedMemorySatisfiableClaim": {},
     "Airbender.Compiler.UnifiedCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.UnifiedCachedArithmeticSatisfiableClaim"
     },
@@ -228,6 +340,22 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.UnifiedCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.UnifiedCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.UnifiedCachedMemorySatisfiableClaim": {},
+    "Airbender.Compiler.UnifiedCertificateRamProductsClaim": {
+      "witness": "Airbender.Compiler.UnifiedCertificateRamProductsSatisfiableClaim"
+    },
+    "Airbender.Compiler.UnifiedCertificateRamProductsSatisfiableClaim": {},
+    "Airbender.Compiler.UnifiedMemoryCompositionClaim": {
+      "witness": "Airbender.Compiler.UnifiedMemoryCompositionSatisfiableClaim"
+    },
+    "Airbender.Compiler.UnifiedMemoryCompositionSatisfiableClaim": {},
+    "Airbender.Compiler.UnrolledMemoryCompositionClaim": {
+      "witness": "Airbender.Compiler.UnrolledMemoryCompositionSatisfiableClaim"
+    },
+    "Airbender.Compiler.UnrolledMemoryCompositionSatisfiableClaim": {},
     "Airbender.Compiler.WordMemoryCachedArithmeticClaim": {
       "witness": "Airbender.Compiler.WordMemoryCachedArithmeticSatisfiableClaim"
     },
@@ -236,6 +364,38 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Compiler.WordMemoryCachedMemoryClaim": {
+      "witness": "Airbender.Compiler.WordMemoryCachedMemorySatisfiableClaim"
+    },
+    "Airbender.Compiler.WordMemoryCachedMemorySatisfiableClaim": {},
+    "Airbender.Compiler.WorkerCertificateRamProductsClaim": {
+      "witness": "Airbender.Compiler.WorkerCertificateRamProductsSatisfiableClaim"
+    },
+    "Airbender.Compiler.WorkerCertificateRamProductsSatisfiableClaim": {},
+    "Airbender.Compiler.WorkerCompleteness.BigintCompletenessClaim": {
+      "witness": "Airbender.Compiler.WorkerCompleteness.BigintCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.WorkerCompleteness.BigintCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.WorkerCompleteness.BlakeGCompletenessClaim": {
+      "witness": "Airbender.Compiler.WorkerCompleteness.BlakeGCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.WorkerCompleteness.BlakeGCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.WorkerCompleteness.BlakeRoundCompletenessClaim": {
+      "witness": "Airbender.Compiler.WorkerCompleteness.BlakeRoundCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.WorkerCompleteness.BlakeRoundCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.WorkerCompleteness.Split.Chi5CompletenessClaim": {
+      "witness": "Airbender.Compiler.WorkerCompleteness.Split.Chi5CompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.WorkerCompleteness.Split.Chi5CompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.WorkerCompleteness.Split.ParityCompletenessClaim": {
+      "witness": "Airbender.Compiler.WorkerCompleteness.Split.ParityCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.WorkerCompleteness.Split.ParityCompletenessSatisfiableClaim": {},
+    "Airbender.Compiler.WorkerCompleteness.Split.ThetaRhoCompletenessClaim": {
+      "witness": "Airbender.Compiler.WorkerCompleteness.Split.ThetaRhoCompletenessSatisfiableClaim"
+    },
+    "Airbender.Compiler.WorkerCompleteness.Split.ThetaRhoCompletenessSatisfiableClaim": {},
     "Airbender.ConstantsClaim": {
       "exception": "import",
       "reason": "This claim checks fixed imported data or a constant proposition."
@@ -320,6 +480,10 @@
       "witness": "Airbender.FetchKeepsConfiguredSatisfiableClaim"
     },
     "Airbender.FetchKeepsConfiguredSatisfiableClaim": {},
+    "Airbender.InitsTeardowns.Native.Completeness.CompletenessClaim": {
+      "witness": "Airbender.InitsTeardowns.Native.Completeness.CompletenessSatisfiableClaim"
+    },
+    "Airbender.InitsTeardowns.Native.Completeness.CompletenessSatisfiableClaim": {},
     "Airbender.InitsTeardowns.Native.StandaloneBindingClaim": {
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
@@ -336,6 +500,10 @@
     "Airbender.InitsTeardowns.Native.UnifiedSoundnessClaim": {
       "witness": "Airbender.InitsTeardowns.Native.UnifiedSatisfiableClaim"
     },
+    "Airbender.InitsTeardowns.SharedBytesClaim": {
+      "witness": "Airbender.InitsTeardowns.SharedBytesSatisfiableClaim"
+    },
+    "Airbender.InitsTeardowns.SharedBytesSatisfiableClaim": {},
     "Airbender.InitsTeardowns.StandaloneBytesClaim": {
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
@@ -396,22 +564,6 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
-    "Airbender.Blake2Round.SetupImportClaim": {
-      "exception": "artifact",
-      "reason": "This claim checks fixed imported data or a constant proposition."
-    },
-    "Airbender.Keccak.Split.ColumnParity.SetupImportClaim": {
-      "exception": "artifact",
-      "reason": "This claim checks fixed imported data or a constant proposition."
-    },
-    "Airbender.Keccak.Split.ThetaRho.SetupImportClaim": {
-      "exception": "artifact",
-      "reason": "This claim checks fixed imported data or a constant proposition."
-    },
-    "Airbender.Keccak.Split.Chi5.SetupImportClaim": {
-      "exception": "artifact",
-      "reason": "This claim checks fixed imported data or a constant proposition."
-    },
     "Airbender.Keccak.Native.RVOperationExecutionClaim": {
       "witness": "Airbender.Keccak.Native.RVOperationExecutionSatisfiableClaim"
     },
@@ -432,7 +584,15 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.Keccak.Split.Chi5.SetupImportClaim": {
+      "exception": "artifact",
+      "reason": "This claim checks fixed imported data or a constant proposition."
+    },
     "Airbender.Keccak.Split.ColumnParity.ArtifactImportClaim": {
+      "exception": "artifact",
+      "reason": "This claim checks fixed imported data or a constant proposition."
+    },
+    "Airbender.Keccak.Split.ColumnParity.SetupImportClaim": {
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
@@ -453,6 +613,10 @@
     },
     "Airbender.Keccak.Split.Native.WritesRangeCheckedSatisfiableClaim": {},
     "Airbender.Keccak.Split.ThetaRho.ArtifactImportClaim": {
+      "exception": "artifact",
+      "reason": "This claim checks fixed imported data or a constant proposition."
+    },
+    "Airbender.Keccak.Split.ThetaRho.SetupImportClaim": {
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
@@ -536,9 +700,37 @@
       "witness": "Airbender.Trace.BootRamZeroSatisfiableClaim"
     },
     "Airbender.Trace.BootRamZeroSatisfiableClaim": {},
+    "Airbender.Trace.Machine.Native.PaddedUnifiedFromNative": {
+      "witness": "Airbender.Trace.Machine.Native.PaddedUnifiedFromNativeSatisfiableClaim"
+    },
+    "Airbender.Trace.Machine.Native.PaddedUnifiedFromNativePermutation": {
+      "witness": "Airbender.Trace.Machine.Native.PaddedUnifiedFromNativePermutationSatisfiableClaim"
+    },
+    "Airbender.Trace.Machine.Native.PaddedUnifiedFromNativePermutationSatisfiableClaim": {},
+    "Airbender.Trace.Machine.Native.PaddedUnifiedFromNativeSatisfiableClaim": {},
+    "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNative": {
+      "witness": "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNativeSatisfiableClaim"
+    },
+    "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNativePermutation": {
+      "witness": "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNativePermutationSatisfiableClaim"
+    },
+    "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNativePermutationSatisfiableClaim": {},
+    "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNativeSatisfiableClaim": {},
+    "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNative": {
+      "witness": "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNativeSatisfiableClaim"
+    },
+    "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNativePermutation": {
+      "witness": "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNativePermutationSatisfiableClaim"
+    },
+    "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNativePermutationSatisfiableClaim": {},
+    "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNativeSatisfiableClaim": {},
     "Airbender.Trace.Machine.Native.UnifiedFromNative": {
       "witness": "Airbender.Trace.Machine.Native.UnifiedFromNativeSatisfiableClaim"
     },
+    "Airbender.Trace.Machine.Native.UnifiedFromNativePermutation": {
+      "witness": "Airbender.Trace.Machine.Native.UnifiedFromNativePermutationSatisfiableClaim"
+    },
+    "Airbender.Trace.Machine.Native.UnifiedFromNativePermutationSatisfiableClaim": {},
     "Airbender.Trace.Machine.Native.UnifiedFromNativeSailClaim": {
       "witness": "Airbender.Trace.Machine.Native.UnifiedFromNativeSailSatisfiableClaim"
     },
@@ -547,6 +739,10 @@
     "Airbender.Trace.Machine.Native.UnrolledFullFromNative": {
       "witness": "Airbender.Trace.Machine.Native.UnrolledFullFromNativeSatisfiableClaim"
     },
+    "Airbender.Trace.Machine.Native.UnrolledFullFromNativePermutation": {
+      "witness": "Airbender.Trace.Machine.Native.UnrolledFullFromNativePermutationSatisfiableClaim"
+    },
+    "Airbender.Trace.Machine.Native.UnrolledFullFromNativePermutationSatisfiableClaim": {},
     "Airbender.Trace.Machine.Native.UnrolledFullFromNativeSailClaim": {
       "witness": "Airbender.Trace.Machine.Native.UnrolledFullFromNativeSailSatisfiableClaim"
     },
@@ -555,6 +751,10 @@
     "Airbender.Trace.Machine.Native.UnrolledReducedFromNative": {
       "witness": "Airbender.Trace.Machine.Native.UnrolledReducedFromNativeSatisfiableClaim"
     },
+    "Airbender.Trace.Machine.Native.UnrolledReducedFromNativePermutation": {
+      "witness": "Airbender.Trace.Machine.Native.UnrolledReducedFromNativePermutationSatisfiableClaim"
+    },
+    "Airbender.Trace.Machine.Native.UnrolledReducedFromNativePermutationSatisfiableClaim": {},
     "Airbender.Trace.Machine.Native.UnrolledReducedFromNativeSailClaim": {
       "witness": "Airbender.Trace.Machine.Native.UnrolledReducedFromNativeSailSatisfiableClaim"
     },
@@ -644,6 +844,10 @@
       "exception": "artifact",
       "reason": "This claim checks fixed imported data or a constant proposition."
     },
+    "Airbender.UnifiedReduced.BabyBear.ExecutionCompletenessClaim": {
+      "witness": "Airbender.UnifiedReduced.BabyBear.ExecutionCompletenessSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.BabyBear.ExecutionCompletenessSatisfiableClaim": {},
     "Airbender.UnifiedReduced.BootRamZeroClaim": {
       "witness": "Airbender.UnifiedReduced.BootRamZeroSatisfiableClaim"
     },
@@ -736,10 +940,74 @@
       "witness": "Airbender.UnifiedReduced.Caller.RVWindowScheduleSoundnessSatisfiableClaim"
     },
     "Airbender.UnifiedReduced.Caller.RVWindowScheduleSoundnessSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Modular.BabyBearResultClaim": {
+      "witness": "Airbender.UnifiedReduced.Modular.BabyBearResultSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Modular.BabyBearResultSatisfiableClaim": {},
     "Airbender.UnifiedReduced.NoZeroTimestampWritesClaim": {
       "witness": "Airbender.UnifiedReduced.NoZeroTimestampWritesSatisfiableClaim"
     },
     "Airbender.UnifiedReduced.NoZeroTimestampWritesSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.ArtifactImportClaim": {
+      "exception": "artifact",
+      "reason": "This claim checks fixed imported data or a constant proposition."
+    },
+    "Airbender.UnifiedReduced.Proth120.CSRRowSoundnessClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.CSRRowSoundnessSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.CSRRowSoundnessSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.ClockAdvanceClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.ClockAdvanceSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.ClockAdvanceSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.ExecutionCompletenessClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.ExecutionCompletenessSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.ExecutionCompletenessSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.InlineTraceSoundnessClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.InlineTraceSoundnessSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.InlineTraceSoundnessSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.ModularResultClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.ModularResultSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.ModularResultSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.NativeArithmeticClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.NativeArithmeticSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.NativeArithmeticSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.NativeImportClaim": {
+      "exception": "artifact",
+      "reason": "This claim checks fixed imported data or a constant proposition."
+    },
+    "Airbender.UnifiedReduced.Proth120.NativeRowClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.NativeRowSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.NativeRowSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.NativeStepSoundnessClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.NativeStepSoundnessSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.NativeStepSoundnessSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.NativeTraceSoundnessClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.NativeTraceSoundnessSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.NativeTraceSoundnessSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.PaddedTraceSoundnessClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.PaddedTraceSoundnessSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.PaddedTraceSoundnessSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.RowSoundnessClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.RowSoundnessSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.RowSoundnessSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.TraceSoundnessClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.TraceSoundnessSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.TraceSoundnessSatisfiableClaim": {},
+    "Airbender.UnifiedReduced.Proth120.WindowTokensClaim": {
+      "witness": "Airbender.UnifiedReduced.Proth120.WindowTokensSatisfiableClaim"
+    },
+    "Airbender.UnifiedReduced.Proth120.WindowTokensSatisfiableClaim": {},
     "Airbender.UnifiedReduced.RVExecutionSoundnessClaim": {
       "witness": "Airbender.UnifiedReduced.RVExecutionSoundnessSatisfiableClaim"
     },
@@ -839,122 +1107,6 @@
     "RV.ValidUse.SplitKeccakReferenceClaim": {
       "witness": "RV.ValidUse.SplitKeccakReferenceSatisfiableClaim"
     },
-    "RV.ValidUse.SplitKeccakReferenceSatisfiableClaim": {},
-    "Airbender.Compiler.NativeMemory.StateTokenMatchingClaim": {
-      "witness": "Airbender.Compiler.NativeMemory.StateTokenMatchingSatisfiableClaim"
-    },
-    "Airbender.Compiler.NativeMemory.StateTokenMatchingSatisfiableClaim": {},
-    "Airbender.Compiler.AddSubCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.AddSubCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.AddSubCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.JumpBranchCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.JumpBranchCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.JumpBranchCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.MulDivCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.MulDivCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.MulDivCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.ShiftBinopCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.ShiftBinopCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.ShiftBinopCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.SubwordMemoryCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.SubwordMemoryCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.SubwordMemoryCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.WordMemoryCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.WordMemoryCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.WordMemoryCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.UnifiedCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.UnifiedCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.UnifiedCachedMemorySatisfiableClaim": {},
-    "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNative": {
-      "witness": "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNativeSatisfiableClaim"
-    },
-    "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNativeSatisfiableClaim": {},
-    "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNative": {
-      "witness": "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNativeSatisfiableClaim"
-    },
-    "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNativeSatisfiableClaim": {},
-    "Airbender.Trace.Machine.Native.PaddedUnifiedFromNative": {
-      "witness": "Airbender.Trace.Machine.Native.PaddedUnifiedFromNativeSatisfiableClaim"
-    },
-    "Airbender.Trace.Machine.Native.PaddedUnifiedFromNativeSatisfiableClaim": {},
-    "Airbender.InitsTeardowns.SharedBytesClaim": {
-      "witness": "Airbender.InitsTeardowns.SharedBytesSatisfiableClaim"
-    },
-    "Airbender.Compiler.BigintCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.BigintCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.BigintCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.BlakeGCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.BlakeGCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.BlakeGCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.BlakeRoundCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.BlakeRoundCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.BlakeRoundCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.KeccakColumnParityCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.KeccakColumnParityCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.KeccakColumnParityCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.KeccakThetaRhoCachedMemoryClaim": {
-      "witness": "Airbender.Compiler.KeccakThetaRhoCachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.KeccakThetaRhoCachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.KeccakChi5CachedMemoryClaim": {
-      "witness": "Airbender.Compiler.KeccakChi5CachedMemorySatisfiableClaim"
-    },
-    "Airbender.Compiler.KeccakChi5CachedMemorySatisfiableClaim": {},
-    "Airbender.Compiler.UnrolledMemoryCompositionClaim": {
-      "witness": "Airbender.Compiler.UnrolledMemoryCompositionSatisfiableClaim"
-    },
-    "Airbender.Compiler.UnrolledMemoryCompositionSatisfiableClaim": {},
-    "Airbender.Compiler.UnifiedMemoryCompositionClaim": {
-      "witness": "Airbender.Compiler.UnifiedMemoryCompositionSatisfiableClaim"
-    },
-    "Airbender.Compiler.UnifiedMemoryCompositionSatisfiableClaim": {},
-    "Airbender.Compiler.ProgramCertificateRamProductsClaim": {
-      "witness": "Airbender.Compiler.ProgramCertificateRamProductsSatisfiableClaim"
-    },
-    "Airbender.Compiler.ProgramCertificateRamProductsSatisfiableClaim": {},
-    "Airbender.Compiler.UnifiedCertificateRamProductsClaim": {
-      "witness": "Airbender.Compiler.UnifiedCertificateRamProductsSatisfiableClaim"
-    },
-    "Airbender.Compiler.UnifiedCertificateRamProductsSatisfiableClaim": {},
-    "Airbender.Compiler.WorkerCertificateRamProductsClaim": {
-      "witness": "Airbender.Compiler.WorkerCertificateRamProductsSatisfiableClaim"
-    },
-    "Airbender.Compiler.WorkerCertificateRamProductsSatisfiableClaim": {},
-    "Airbender.Trace.Machine.Native.UnrolledFullFromNativePermutation": {
-      "witness": "Airbender.Trace.Machine.Native.UnrolledFullFromNativePermutationSatisfiableClaim"
-    },
-    "Airbender.Trace.Machine.Native.UnrolledFullFromNativePermutationSatisfiableClaim": {},
-    "Airbender.Trace.Machine.Native.UnrolledReducedFromNativePermutation": {
-      "witness": "Airbender.Trace.Machine.Native.UnrolledReducedFromNativePermutationSatisfiableClaim"
-    },
-    "Airbender.Trace.Machine.Native.UnrolledReducedFromNativePermutationSatisfiableClaim": {},
-    "Airbender.Trace.Machine.Native.UnifiedFromNativePermutation": {
-      "witness": "Airbender.Trace.Machine.Native.UnifiedFromNativePermutationSatisfiableClaim"
-    },
-    "Airbender.Trace.Machine.Native.UnifiedFromNativePermutationSatisfiableClaim": {},
-    "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNativePermutation": {
-      "witness": "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNativePermutationSatisfiableClaim"
-    },
-    "Airbender.Trace.Machine.Native.PaddedUnrolledFullFromNativePermutationSatisfiableClaim": {},
-    "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNativePermutation": {
-      "witness": "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNativePermutationSatisfiableClaim"
-    },
-    "Airbender.Trace.Machine.Native.PaddedUnrolledReducedFromNativePermutationSatisfiableClaim": {},
-    "Airbender.Trace.Machine.Native.PaddedUnifiedFromNativePermutation": {
-      "witness": "Airbender.Trace.Machine.Native.PaddedUnifiedFromNativePermutationSatisfiableClaim"
-    },
-    "Airbender.Trace.Machine.Native.PaddedUnifiedFromNativePermutationSatisfiableClaim": {},
-    "Airbender.InitsTeardowns.SharedBytesSatisfiableClaim": {}
+    "RV.ValidUse.SplitKeccakReferenceSatisfiableClaim": {}
   }
 }

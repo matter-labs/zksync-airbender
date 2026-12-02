@@ -100,6 +100,8 @@ def check_cached_layouts():
     suffix = '_layout_no_caches_gkr.json'
     checked = 0
     for path in imported_paths():
+        # Only source captures have cache pairs. Proth120's single cached layout
+        # has its own checked import and artifact certificates.
         if not path.name.endswith(suffix):
             continue
         name = path.name[:-len(suffix)]

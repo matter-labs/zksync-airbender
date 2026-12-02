@@ -191,13 +191,38 @@ class ClaimCoverageTests(unittest.TestCase):
         self.data["status_claims"] = [self.primary, self.witness]
         self.assertEqual(validate(self.data, self.manifest), 2)
 
+    def test_generic_human_definition_heads(self):
+        source = "import Human.Helpers.Properties\nimport Lean\n" + AUDIT + r"""
+open Lean Elab Command
+run_cmd liftTermElabM do
+  for name in [``Airbender.Properties.Soundness, ``Airbender.Verification.CircuitModel.SoundnessUnder] do
+    let type ← Lean.Meta.inferType (Lean.mkConst name)
+    Lean.Meta.forallTelescope type fun arguments _ => do
+      let value := Lean.mkAppN (Lean.mkConst name) arguments
+      let exposed ← ClaimCoverageAudit.humanHead value
+      unless exposed.isForall do throwError "Human definition did not expose its binders: {name}"
+  logInfo "GENERIC_HUMAN_HEADS_CHECKED"
+"""
+        with tempfile.TemporaryDirectory(prefix="airbender-coverage-human-") as directory:
+            path = Path(directory) / "HumanHeads.lean"
+            path.write_text(source)
+            result = subprocess.run(["lake", "env", "lean", str(path)], cwd=ROOT,
+                                    text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(result.returncode, 0, result.stdout[-5000:])
+        self.assertIn("GENERIC_HUMAN_HEADS_CHECKED", result.stdout)
+
     def test_kernel_telescope_audit(self):
         source = r"""import Lean
+import Human.Helpers.Properties
 set_option linter.unusedVariables false
 namespace Smoke
 def P (a : Nat) : Prop := a < 5
 def R (a : Nat) : Prop := 0 < a
 def Claim : Prop := ∀ a : Nat, P a → R a → a < 6
+def Wrapped : Prop := ∀ n : Nat, n < 5 → Airbender.Properties.Soundness
+  (fun i o w : Nat => i = n ∧ o = n ∧ w = n) (fun _ _ => True)
+def WrappedExact : Prop := ∃ n i o w : Nat, n < 5 ∧ (i = n ∧ o = n ∧ w = n)
+def WrappedOmitted : Prop := ∃ n : Nat, n < 5
 def Exact : Prop := ∃ a : Nat, P a ∧ R a
 def Extra : Prop := ∃ a : Nat, P a ∧ R a ∧ a ≠ 0
 def Omitted : Prop := ∃ a : Nat, P a
@@ -248,6 +273,8 @@ run_cmd do
     let some info := env.find? name | throwError "missing {name}"
     unless ClaimCoverageAudit.isClaimDeclaration env info == expected do throwError "wrong claim kind: {name}"
   logInfo "CLAIM_KINDS_CHECKED"
+run_cmd ClaimCoverageAudit.audit ``Smoke.Wrapped ``Smoke.WrappedExact
+run_cmd ClaimCoverageAudit.audit ``Smoke.Wrapped ``Smoke.WrappedOmitted
 run_cmd ClaimCoverageAudit.audit ``Smoke.Bounded ``Smoke.BoundedNested
 run_cmd ClaimCoverageAudit.audit ``Smoke.Claim ``Smoke.ExtraNested
 run_cmd ClaimCoverageAudit.audit ``Smoke.Claim ``Smoke.ExtraFirst
@@ -272,7 +299,7 @@ run_cmd ClaimCoverageAudit.audit ``Smoke.Claim ``Smoke.ExtraFirst
         self.assertEqual(verdicts, {
             "Smoke.Exact": True, "Smoke.Extra": True, "Smoke.FixedWitness": True, "Smoke.PairExact": True,
             "Smoke.ProductExact": True, "Smoke.BoundedNested": True, "Smoke.ExtraNested": True,
-            "Smoke.ExtraFirst": False,
+            "Smoke.ExtraFirst": False, "Smoke.WrappedExact": True, "Smoke.WrappedOmitted": False,
             "Smoke.Omitted": False, "Smoke.Weaker": False, "Smoke.PremisesSwapped": False,
             "Smoke.ExtraBinder": False, "Smoke.BindersSwapped": False, "Smoke.ArgumentsSwapped": False,
             "Smoke.ProductPermuted": False})

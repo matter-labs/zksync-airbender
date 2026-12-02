@@ -114,6 +114,18 @@ CleanCore (Clean's definitions, transcribed) supplies `Expression`, `FlatOperati
   [check_compiled_circuits.py](../lean/scripts/check_compiled_circuits.py) runs the Rust generator test of each
   imported circuit JSON and fails on a difference. [check_compiler_captures.py](../lean/scripts/check_compiler_captures.py)
   requires that each setup embeds the imported no-cache circuit of its family.
+- **Proth120 import boundary:** the import_json command in [TranscribeCommand](../lean/human/Human/Import/TranscribeCommand.lean)
+  reads, parses and reflects the cached Proth120 JSON as one raw `Json.Value`; these transcription steps remain
+  trusted, just as for the other large cached artifacts. The kernel does not parse the Proth120 file bytes.
+  [Proth120.ArtifactImportClaim](../lean/human/Human/Circuits/UnifiedReduced/Proth120Artifact.lean)
+  checks `RowSource.read` and `layoutMetadata` against that raw value, then checks the operations and all derived
+  descriptors. `layoutMetadata` retains only RAM/window, placement and descriptor data; it is not a full decoding
+  through the BabyBear coefficient schema.
+  [Proth120.NativeImportClaim](../lean/human/Human/Compiler/Proth120Native.lean) checks every emitted sparse gate,
+  placement and native lookup against `Proth120Native.projection` of the same JSON.
+  The reviewed meaning functions are [Proth120](../lean/human/Human/Import/Proth120.lean) and
+  [Proth120Native](../lean/human/Human/Import/Proth120Native.lean). The executable emitters in `Exec/` have no
+  independent authority over the projected data: those two claims fix their results.
 - **Spot checks:** [ImportSpotChecks.lean](../lean/test/Tests/ImportSpotChecks.lean) has kernel examples that a
   reviewer can repeat with other values. Each example names its JSON file and JSON path. They read one gate
   coefficient, one placement entry and one cached lookup expression of the shared add-sub and chi imports. They decode
