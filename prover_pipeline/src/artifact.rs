@@ -42,8 +42,25 @@ pub struct ProofArtifact {
     pub blake_final: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub l1: Option<L1Bundle>,
+    /// Present on a multi-batch artifact (`ProgramProver::aggregate`). Its chain is then
+    /// `[accepted-set commitment, aggregation, final, compression_*]` instead of starting at the
+    /// base program. Absent on single-batch artifacts, which serialize as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aggregation: Option<AggregationClaim>,
     pub proof: ProgramProof,
     pub setups: Setups,
+}
+
+/// What a multi-batch artifact covers. Untrusted CLAIM data: verification checks the public inputs
+/// against the proven output and recomputes the accepted chain set from the program.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AggregationClaim {
+    /// `batch_id` of each aggregated artifact, in aggregation order.
+    pub batch_ids: Vec<u64>,
+    /// Each aggregated proof's output words x10..x17 (its batch public input), in order.
+    pub public_inputs: Vec<[u32; 8]>,
+    /// The accepted recursion chains the aggregation program committed to, in order.
+    pub accepted_chains: Vec<[u32; 8]>,
 }
 
 fn deserialize_artifact_version<'de, D: serde::Deserializer<'de>>(
@@ -98,6 +115,7 @@ mod tests {
             proof_counts: ProofCounts::default(),
             chain_end_params: vec![[0; 8]],
             l1: None,
+            aggregation: None,
             chain_hash: [0; 8],
             chain_preimage: [0; 16],
             blake_unrolled: BlakeMode::Compression.tag().to_owned(),
@@ -130,6 +148,8 @@ mod tests {
         let value = serde_json::to_value(&artifact).unwrap();
         assert!(value.get("backend").is_none());
         assert!(value.get("timings_ms").is_none());
+        // Single-batch artifacts serialize as before the aggregation claim existed.
+        assert!(value.get("aggregation").is_none());
         let decoded: ProofArtifact = serde_json::from_value(value).unwrap();
         assert_eq!(decoded.timings_ms.total_ms, 0);
     }

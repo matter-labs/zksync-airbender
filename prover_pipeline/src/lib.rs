@@ -18,10 +18,15 @@
 //!   → bridge (the unrolled verifier proved in UNIFIED machine mode)
 //!   → final (fsv_unified_recursion_layer, unified mode), repeated until the
 //!     proof converges to one unified + one delegation proof
+//!
+//! A multi-batch proof ([`ProgramProver::aggregate`]) starts from several final
+//! proofs: the aggregation layer (fsv_aggregation_layer, unified mode) verifies
+//! them, then the final layer converges over it as above. Compression and the
+//! L1 wrap follow the final layer in both cases.
 
 mod artifact;
 mod guests;
-pub use artifact::{ProofArtifact, ARTIFACT_SCHEMA_VERSION};
+pub use artifact::{AggregationClaim, ProofArtifact, ARTIFACT_SCHEMA_VERSION};
 use guests::{fsv_input, unrolled_verifier_cost, FsvPrograms};
 pub use program_prover::{deserialize_from_file, serialize_to_file};
 pub use prover::definitions::SoundnessMode;
@@ -31,10 +36,10 @@ use execution_prover::{BinaryHandle, ProofProfile};
 mod l1_wrap;
 use execution_prover_model::circuit_type::{CircuitType, UnrolledCircuitType};
 use full_statement_verifier::host_utils::{
-    build_unified_stream, build_unrolled_stream, compute_end_params, fsv_digest, load_fsv_exact,
-    native_verify_unified_compression_in_mode, native_verify_unified_in_mode,
-    native_verify_unrolled_in_mode, recursion_unrolled_layers, unified_switch_cycles,
-    FsvRecursionChain,
+    build_aggregation_stream, build_unified_stream, build_unrolled_stream, compute_end_params,
+    fsv_digest, load_fsv_exact, native_verify_unified_compression_in_mode,
+    native_verify_unified_in_mode, native_verify_unrolled_in_mode, recursion_unrolled_layers,
+    unified_switch_cycles, FsvRecursionChain,
 };
 use full_statement_verifier::program_proof::ProgramProof;
 pub use l1_wrap::L1Bundle;
@@ -52,6 +57,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::Instant;
 use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProfile, FsvProgram};
+use verifier_common::USE_REDUCED_BLAKE2_ROUNDS;
 
 #[cfg(feature = "gpu")]
 pub use gpu_execution_prover::MemoryPreset;
@@ -134,6 +140,9 @@ pub struct ProgramProverConfig {
     /// GPU device arena preset; Auto selects according to available device memory.
     #[cfg(feature = "gpu")]
     pub gpu_memory_preset: MemoryPreset,
+    /// Also register the multi-batch aggregation guest, so the session can run
+    /// [`ProgramProver::aggregate`]. Needs a target at or after `RecursionUnified`.
+    pub aggregation: bool,
 }
 
 impl Default for ProgramProverConfig {
@@ -148,6 +157,7 @@ impl Default for ProgramProverConfig {
             replay_threads: None,
             #[cfg(feature = "gpu")]
             gpu_memory_preset: MemoryPreset::Auto,
+            aggregation: false,
         }
     }
 }
@@ -423,6 +433,8 @@ struct RecursionState {
     input_is_base: bool,
     timings: ProofTimingsMs,
     program_cycles: u64,
+    /// Set from the aggregation layer onward (see [`ProgramProver::aggregate`]).
+    aggregation: Option<AggregationClaim>,
 }
 
 fn rebuild_chain(chain_end_params: &[[u32; 8]]) -> Result<FsvRecursionChain, String> {
@@ -680,6 +692,13 @@ fn pipeline_registrations(
                 ProofProfile::Standard,
             ));
         }
+        if let Some(guest) = fsv.aggregation() {
+            programs.push((
+                (guest.bin(), guest.text()),
+                ExecutionKind::Unified,
+                ProofProfile::Standard,
+            ));
+        }
     }
     if target >= ProofTarget::Compression {
         for &(role, profile, _) in compression_schedule(mode) {
@@ -858,12 +877,27 @@ fn advance_standard_stages(
     );
 
     // === Final: fsv_unified_recursion_layer in unified mode, repeated until convergence. ===
+    state.proof = bridge_proof;
+    state.setups = bridge_setups;
+    advance_final_rounds(backend, fsv, state, &mut chain, batch_id)
+}
+
+/// Prove the final unified program over `state.proof`, a unified-machine proof (the bridge or the
+/// aggregation layer), until it converges to one unified and one delegation proof. Repeated
+/// rounds of the final program are one chain entry.
+fn advance_final_rounds(
+    backend: &mut dyn ProveBackend,
+    fsv: &FsvPrograms,
+    mut state: RecursionState,
+    chain: &mut FsvRecursionChain,
+    batch_id: u64,
+) -> RecursionState {
     let final_mode = BlakeMode::Compression;
     let final_guest = fsv.get(FsvProgram::UnifiedRecursionLayer, SetupMachine::Unified);
 
     let mut rounds = 0usize;
     let mut previous_shape = None;
-    let (mut proof, mut setups) = (bridge_proof, bridge_setups);
+    let (mut proof, mut setups) = (state.proof, state.setups);
     loop {
         let nd_words = fsv_input(final_guest, &setups, &proof);
         let start = Instant::now();
@@ -877,7 +911,7 @@ fn advance_standard_stages(
             profile: ProofProfile::Standard,
         });
         state.timings.unified_recursion_ms.push(elapsed_ms(start));
-        new_proof.set_recursion_chain(&chain);
+        new_proof.set_recursion_chain(chain);
         let end_params = compute_end_params(&new_setups, new_proof.final_pc);
         chain.extend(&end_params);
         // Verification models repeated rounds of the final program as one chain entry.
@@ -962,7 +996,16 @@ pub struct ProgramProver {
 
 impl ProgramProver {
     pub fn new(source: ProgramSource, config: ProgramProverConfig) -> Result<Self, String> {
-        let fsv = FsvPrograms::load(config.target, config.soundness_mode);
+        let mut fsv = FsvPrograms::load(config.target, config.soundness_mode);
+        if config.aggregation {
+            if config.target < ProofTarget::RecursionUnified {
+                return Err(format!(
+                    "aggregation needs a target at or after RecursionUnified, got {:?}",
+                    config.target
+                ));
+            }
+            fsv = fsv.with_aggregation(config.soundness_mode);
+        }
         // Resolve source errors before creating the backend's worker pools and buffers.
         let loaded = load_program(&source)?;
         let backend = match config.backend {
@@ -1030,51 +1073,130 @@ impl ProgramProver {
         validate_artifact_envelope(artifact)?;
         let loaded = load_and_validate_program(&self.source, artifact)?;
         validate_artifact_chain(artifact)?;
+        if artifact.aggregation.is_some() && self.fsv.aggregation().is_none() {
+            return Err(
+                "aggregated artifact needs a session created with `aggregation`".to_string(),
+            );
+        }
         let fsv = &self.fsv;
         let backend = self.backend.as_dyn();
         let mut final_setups = None;
-        let expected = expected_chain_end_params(
-            artifact.target,
-            artifact.soundness_mode,
-            artifact.chain_end_params.len(),
-            BlakeMode::Compression.tag(),
-            BlakeMode::Compression.tag(),
-            BlakeMode::Compression.tag(),
-            &mut |program| {
-                let (kind, machine, profile, (bin, text)) = match program {
-                    ChainProgram::User => (
-                        ExecutionKind::Unrolled,
-                        MachineType::FullUnsigned,
-                        ProofProfile::Standard,
-                        (loaded.bin_u32.as_slice(), loaded.text_u32.as_slice()),
-                    ),
-                    ChainProgram::Fsv(program, fsv_profile, _, setup_machine) => {
-                        let (bin, text) = fsv.words(program, fsv_profile, setup_machine);
-                        let (kind, profile) = match setup_machine {
-                            SetupMachine::Unified => {
-                                (ExecutionKind::Unified, ProofProfile::Standard)
-                            }
-                            SetupMachine::Compression(profile) => {
-                                let spec = compression_stage(CompressionRole::Recurrent, profile);
-                                (spec.kind, spec.profile)
-                            }
-                            _ => (ExecutionKind::Unrolled, ProofProfile::Standard),
-                        };
-                        (kind, MachineType::Reduced, profile, (bin, text))
-                    }
-                };
-                let setups = backend.setups(kind, machine, bin, text, profile);
-                let end_params = compute_end_params(&setups, find_binary_exit_point(bin)?);
-                final_setups = Some(setups);
-                Ok(end_params)
-            },
-        )?;
-        verify_against_chain(
+        let expected = expected_artifact_chain_end_params(artifact, &mut |program| {
+            let (end_params, setups) = session_end_params(backend, fsv, &loaded, program)?;
+            final_setups = Some(setups);
+            Ok(end_params)
+        })?;
+        let output = verify_against_chain(
             artifact,
             &expected,
             self.config.soundness_mode,
             final_setups.as_ref(),
-        )
+        )?;
+        verify_aggregation_claim(artifact, &output)?;
+        Ok(output)
+    }
+
+    /// Aggregate final unified-layer artifacts of this session's program, in order, into one
+    /// proof and continue it to the session's target. Needs a session created with
+    /// `aggregation`. Every input is verified first; inputs may come from different recursion
+    /// paths (zero, one, or more unrolled layers).
+    pub fn aggregate(&mut self, artifacts: &[ProofArtifact]) -> Result<ProofArtifact, String> {
+        use full_statement_verifier::aggregation::{
+            accepted_chains_commitment, MAX_AGGREGATED_PROOFS, MIN_AGGREGATED_PROOFS,
+        };
+        if self.fsv.aggregation().is_none() {
+            return Err("session was created without `aggregation`".to_string());
+        }
+        let count = u32::try_from(artifacts.len()).unwrap_or(u32::MAX);
+        if !(MIN_AGGREGATED_PROOFS..=MAX_AGGREGATED_PROOFS).contains(&count) {
+            return Err(format!(
+                "aggregation covers {MIN_AGGREGATED_PROOFS}..={MAX_AGGREGATED_PROOFS} artifacts, got {}",
+                artifacts.len()
+            ));
+        }
+        let mut public_inputs = Vec::with_capacity(artifacts.len());
+        for (index, artifact) in artifacts.iter().enumerate() {
+            if artifact.target != ProofTarget::RecursionUnified || artifact.aggregation.is_some() {
+                return Err(format!(
+                    "aggregated artifact {index} must be a single-batch RecursionUnified proof"
+                ));
+            }
+            let output = self
+                .verify(artifact)
+                .map_err(|error| format!("aggregated artifact {index}: {error}"))?;
+            public_inputs.push(output[..8].try_into().unwrap());
+        }
+        let loaded = load_and_validate_program(&self.source, &artifacts[0])?;
+
+        let fsv = &self.fsv;
+        let backend = self.backend.as_dyn();
+        let accepted = trusted_unified_chain_hashes(self.config.soundness_mode, &mut |program| {
+            Ok(session_end_params(backend, fsv, &loaded, program)?.0)
+        })?
+        .to_vec();
+        let guest = fsv.aggregation().expect("checked above");
+        let nd_words = build_aggregation_stream(
+            &accepted,
+            artifacts
+                .iter()
+                .map(|artifact| fsv_input(guest, &artifact.setups, &artifact.proof)),
+        );
+        let batch_id = artifacts[0].batch_id;
+        let start = Instant::now();
+        let (mut proof, setups) = backend.prove(ProveRequest {
+            batch_id,
+            bin: guest.bin(),
+            text: guest.text(),
+            kind: ExecutionKind::Unified,
+            machine: MachineType::Reduced,
+            nd_words,
+            profile: ProofProfile::Standard,
+        });
+        let aggregation_ms = elapsed_ms(start);
+        log::info!(
+            "aggregation layer proved over {} proofs ({} cycles)",
+            artifacts.len(),
+            proof.executed_cycles()
+        );
+        // The aggregation layer starts a chain at the accepted-set commitment, which then stands
+        // where a base program's end params stand in a single-batch chain.
+        let commitment = accepted_chains_commitment::<USE_REDUCED_BLAKE2_ROUNDS>(&accepted);
+        let mut chain = FsvRecursionChain::begin(&commitment);
+        proof.set_recursion_chain(&chain);
+        let end_params = compute_end_params(&setups, proof.final_pc);
+        chain.extend(&end_params);
+        let state = RecursionState {
+            // The final rounds below move the state to RecursionUnified.
+            stage: ProofTarget::RecursionUnrolled,
+            l1: None,
+            proof,
+            setups,
+            chain_end_params: vec![commitment, end_params],
+            input_is_base: false,
+            timings: ProofTimingsMs {
+                unified_recursion_ms: vec![aggregation_ms],
+                ..Default::default()
+            },
+            program_cycles: artifacts
+                .iter()
+                .map(|artifact| artifact.program_cycles)
+                .sum(),
+            aggregation: Some(AggregationClaim {
+                batch_ids: artifacts.iter().map(|artifact| artifact.batch_id).collect(),
+                public_inputs,
+                accepted_chains: accepted,
+            }),
+        };
+        let state = advance_final_rounds(backend, fsv, state, &mut chain, batch_id);
+        let state = advance_to_target(
+            backend,
+            fsv,
+            state,
+            self.config.target,
+            self.config.soundness_mode,
+            batch_id,
+        );
+        Ok(finalize_artifact(&self.config, batch_id, &loaded, state))
     }
 
     /// Prove `input_words` from the base layer to the configured target.
@@ -1117,6 +1239,7 @@ impl ProgramProver {
                 l1_wrap_ms: None,
             },
             program_cycles,
+            aggregation: None,
         };
 
         let state = advance_to_target(
@@ -1151,6 +1274,7 @@ impl ProgramProver {
             input_is_base,
             timings: artifact.timings_ms,
             program_cycles: artifact.program_cycles,
+            aggregation: artifact.aggregation,
         };
 
         let state = advance_to_target(
@@ -1208,6 +1332,7 @@ fn finalize_artifact(
         blake_bridge: BlakeMode::Compression.tag().to_string(),
         blake_final: BlakeMode::Compression.tag().to_string(),
         l1: state.l1,
+        aggregation: state.aggregation,
         proof: state.proof,
         setups: state.setups,
     }
@@ -1225,23 +1350,89 @@ pub fn unified_verification_chain_hashes_in_mode(
 ) -> Result<[[u32; 8]; 3], String> {
     let loaded = load_program(source)?;
     let worker = worker::Worker::new();
-    let unrolled_blake = BlakeMode::Compression;
-    let bridge_blake = BlakeMode::Compression;
-    let final_blake = BlakeMode::Compression;
+    let mut end_params = recomputed_end_params(&loaded, &worker, mode);
+    trusted_unified_chain_hashes(mode, &mut end_params)
+}
+
+/// The unified-layer chains of the three recursion paths (zero, one, or at least two unrolled
+/// layers), from trusted per-program end params. These are the chains an aggregation accepts.
+fn trusted_unified_chain_hashes(
+    mode: SoundnessMode,
+    end_params: &mut dyn FnMut(ChainProgram) -> Result<[u32; 8], String>,
+) -> Result<[[u32; 8]; 3], String> {
+    let tag = BlakeMode::Compression.tag();
     let mut hashes = [[0; 8]; 3];
     for (i, hash) in hashes.iter_mut().enumerate() {
         let expected = expected_chain_end_params(
             ProofTarget::RecursionUnified,
             mode,
             i + 3,
-            unrolled_blake.tag(),
-            bridge_blake.tag(),
-            final_blake.tag(),
-            &mut recomputed_end_params(&loaded, &worker, mode),
+            tag,
+            tag,
+            tag,
+            end_params,
         )?;
         *hash = rebuild_chain(&expected)?.hash();
     }
     Ok(hashes)
+}
+
+/// The chain hashes an L1 verifier pins for one program and soundness mode: the auxiliary output
+/// (registers x18..x25) of an L1 proof, which the wrap reports after verifying the last
+/// compression proof.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct L1ChainHashes {
+    /// Single-batch proofs whose batch needed zero, one, or at least two unrolled layers.
+    pub single_batch: [[u32; 8]; 3],
+    /// Multi-batch proofs made by [`ProgramProver::aggregate`].
+    pub aggregated: [u32; 8],
+}
+
+/// [`L1ChainHashes`] derived from the supplied program and the checked-in fsv binaries.
+pub fn l1_verification_chain_hashes_in_mode(
+    source: &ProgramSource,
+    mode: SoundnessMode,
+) -> Result<L1ChainHashes, String> {
+    let loaded = load_program(source)?;
+    let worker = worker::Worker::new();
+    let mut end_params = recomputed_end_params(&loaded, &worker, mode);
+    let compression_layers = compression_schedule(mode).len();
+    let tag = BlakeMode::Compression.tag();
+    let mut single_batch = [[0; 8]; 3];
+    for (unrolled_layers, hash) in single_batch.iter_mut().enumerate() {
+        let expected = expected_chain_end_params(
+            ProofTarget::Compression,
+            mode,
+            3 + unrolled_layers + compression_layers,
+            tag,
+            tag,
+            tag,
+            &mut end_params,
+        )?;
+        *hash = rebuild_chain(&expected)?.hash();
+    }
+    let expected = expected_aggregated_chain_end_params(
+        ProofTarget::Compression,
+        mode,
+        3 + compression_layers,
+        &mut end_params,
+    )?;
+    Ok(L1ChainHashes {
+        single_batch,
+        aggregated: rebuild_chain(&expected)?.hash(),
+    })
+}
+
+/// The public input words of an aggregated proof over batches with `public_inputs`: keccak-256
+/// over their little-endian bytes, i.e. `keccak256(abi.encodePacked(public_inputs))` as words.
+#[must_use]
+pub fn aggregated_public_input(public_inputs: &[[u32; 8]]) -> [u32; 8] {
+    let mut hasher = Keccak256::new();
+    for word in public_inputs.iter().flatten() {
+        hasher.update(word.to_le_bytes());
+    }
+    let digest = hasher.finalize();
+    std::array::from_fn(|i| u32::from_le_bytes(digest[4 * i..4 * i + 4].try_into().unwrap()))
 }
 
 /// Complete caller-trusted verification records for one program and mode.
@@ -1445,6 +1636,11 @@ fn verify_accepted_artifact(
     trusted: Option<&TrustedParams>,
 ) -> Result<[u32; 16], String> {
     validate_artifact_chain(artifact)?;
+    if trusted.is_some() && artifact.aggregation.is_some() {
+        return Err(
+            "trusted params do not cover aggregated artifacts yet; verify without them".to_string(),
+        );
+    }
 
     // Trusted per-layer end-params, recomputed from the supplied program and
     // the checked-in fsv binaries (see the program-binding module comment
@@ -1459,23 +1655,44 @@ fn verify_accepted_artifact(
         .as_ref()
         .map(|worker| recomputed_end_params(loaded, worker, expected_mode));
     let mut trusted_setups = None;
-    let expected = expected_chain_end_params(
-        artifact.target,
-        artifact.soundness_mode,
-        artifact.chain_end_params.len(),
-        &artifact.blake_unrolled,
-        &artifact.blake_bridge,
-        &artifact.blake_final,
-        &mut |program| match trusted {
-            Some(trusted) => {
-                let record = trusted.resolve(program);
-                trusted_setups = Some(&record.setups);
-                Ok(record.end_params)
-            }
-            None => recompute.as_mut().unwrap()(program),
-        },
-    )?;
-    verify_against_chain(artifact, &expected, expected_mode, trusted_setups)
+    let expected = expected_artifact_chain_end_params(artifact, &mut |program| match trusted {
+        Some(trusted) => {
+            let record = trusted.resolve(program);
+            trusted_setups = Some(&record.setups);
+            Ok(record.end_params)
+        }
+        None => recompute.as_mut().unwrap()(program),
+    })?;
+    let output = verify_against_chain(artifact, &expected, expected_mode, trusted_setups)?;
+    verify_aggregation_claim(artifact, &output)?;
+    Ok(output)
+}
+
+/// Check what an aggregated artifact claims to cover against its proven output. Its chain is
+/// already bound to the trusted accepted set by [`verify_against_chain`].
+fn verify_aggregation_claim(artifact: &ProofArtifact, output: &[u32; 16]) -> Result<(), String> {
+    use full_statement_verifier::aggregation::accepted_chains_commitment;
+    let Some(claim) = &artifact.aggregation else {
+        return Ok(());
+    };
+    if claim.public_inputs.len() < 2 || claim.batch_ids.len() != claim.public_inputs.len() {
+        return Err(
+            "aggregation claim must list two or more batches with their public inputs".to_string(),
+        );
+    }
+    if output[..8] != aggregated_public_input(&claim.public_inputs) {
+        return Err(
+            "aggregated proof output does not match the claimed batch public inputs".to_string(),
+        );
+    }
+    if artifact.chain_end_params.first()
+        != Some(&accepted_chains_commitment::<USE_REDUCED_BLAKE2_ROUNDS>(
+            &claim.accepted_chains,
+        ))
+    {
+        return Err("aggregation claim lists a different accepted chain set".to_string());
+    }
+    Ok(())
 }
 
 fn verify_against_chain(
@@ -1787,6 +2004,124 @@ fn recomputed_end_params<'a>(
     }
 }
 
+/// End params of a chain program from this session's registered setups, with those setups.
+fn session_end_params(
+    backend: &mut dyn ProveBackend,
+    fsv: &FsvPrograms,
+    loaded: &LoadedProgram,
+    program: ChainProgram,
+) -> Result<([u32; 8], Setups), String> {
+    let (kind, machine, profile, (bin, text)) = match program {
+        ChainProgram::User => (
+            ExecutionKind::Unrolled,
+            MachineType::FullUnsigned,
+            ProofProfile::Standard,
+            (loaded.bin_u32.as_slice(), loaded.text_u32.as_slice()),
+        ),
+        ChainProgram::Fsv(program, fsv_profile, _, setup_machine) => {
+            let (bin, text) = fsv.words(program, fsv_profile, setup_machine);
+            let (kind, profile) = match setup_machine {
+                SetupMachine::Unified => (ExecutionKind::Unified, ProofProfile::Standard),
+                SetupMachine::Compression(profile) => {
+                    let spec = compression_stage(CompressionRole::Recurrent, profile);
+                    (spec.kind, spec.profile)
+                }
+                _ => (ExecutionKind::Unrolled, ProofProfile::Standard),
+            };
+            (kind, MachineType::Reduced, profile, (bin, text))
+        }
+    };
+    let setups = backend.setups(kind, machine, bin, text, profile);
+    let end_params = compute_end_params(&setups, find_binary_exit_point(bin)?);
+    Ok((end_params, setups))
+}
+
+/// [`expected_chain_end_params`] or [`expected_aggregated_chain_end_params`], by the artifact's
+/// claimed shape.
+fn expected_artifact_chain_end_params(
+    artifact: &ProofArtifact,
+    end_params: &mut dyn FnMut(ChainProgram) -> Result<[u32; 8], String>,
+) -> Result<Vec<[u32; 8]>, String> {
+    match artifact.aggregation {
+        None => expected_chain_end_params(
+            artifact.target,
+            artifact.soundness_mode,
+            artifact.chain_end_params.len(),
+            &artifact.blake_unrolled,
+            &artifact.blake_bridge,
+            &artifact.blake_final,
+            end_params,
+        ),
+        Some(_) => expected_aggregated_chain_end_params(
+            artifact.target,
+            artifact.soundness_mode,
+            artifact.chain_end_params.len(),
+            end_params,
+        ),
+    }
+}
+
+/// The per-layer chain of an aggregated artifact from trusted inputs only: the commitment to the
+/// three trusted unified chains, the aggregation layer, the final layer, then the mode's
+/// compression layers.
+fn expected_aggregated_chain_end_params(
+    target: ProofTarget,
+    mode: SoundnessMode,
+    n: usize,
+    end_params: &mut dyn FnMut(ChainProgram) -> Result<[u32; 8], String>,
+) -> Result<Vec<[u32; 8]>, String> {
+    use full_statement_verifier::aggregation::accepted_chains_commitment;
+    let layers = match target {
+        ProofTarget::RecursionUnified => 3,
+        ProofTarget::Compression | ProofTarget::L1 => 3 + compression_schedule(mode).len(),
+        other => return Err(format!("an aggregated artifact cannot target {other:?}")),
+    };
+    if n != layers {
+        return Err(format!(
+            "aggregated {target:?} artifact must claim {layers} layers, got {n}"
+        ));
+    }
+    let accepted = trusted_unified_chain_hashes(mode, end_params)?;
+    let mut expected = Vec::with_capacity(n);
+    expected.push(accepted_chains_commitment::<USE_REDUCED_BLAKE2_ROUNDS>(
+        &accepted,
+    ));
+    for program in [
+        FsvProgram::AggregationLayer,
+        FsvProgram::UnifiedRecursionLayer,
+    ] {
+        expected.push(end_params(ChainProgram::Fsv(
+            program,
+            FsvProfile::Standard,
+            BlakeMode::Compression,
+            SetupMachine::Unified,
+        ))?);
+    }
+    if target >= ProofTarget::Compression {
+        expected.extend(compression_chain_end_params(mode, end_params)?);
+    }
+    Ok(expected)
+}
+
+/// The mode's compression layers' end params, in proving order.
+fn compression_chain_end_params(
+    mode: SoundnessMode,
+    end_params: &mut dyn FnMut(ChainProgram) -> Result<[u32; 8], String>,
+) -> Result<Vec<[u32; 8]>, String> {
+    compression_schedule(mode)
+        .iter()
+        .map(|&(role, profile, _)| {
+            let spec = compression_stage(role, profile);
+            end_params(ChainProgram::Fsv(
+                spec.program,
+                spec.fsv_profile,
+                BlakeMode::BlakeSpecialOpcodes,
+                spec.setup_machine,
+            ))
+        })
+        .collect()
+}
+
 /// Reconstruct the pipeline's per-layer `end_params` from trusted inputs only, which
 /// `end_params` supplies per chain program. The artifact contributes only the CLAIM shape:
 /// target, number of chain entries, and blake tags.
@@ -1853,15 +2188,7 @@ fn expected_chain_end_params(
     ))?);
 
     if target >= ProofTarget::Compression {
-        for &(role, profile, _) in compression_schedule(mode) {
-            let spec = compression_stage(role, profile);
-            expected.push(end_params(ChainProgram::Fsv(
-                spec.program,
-                spec.fsv_profile,
-                BlakeMode::BlakeSpecialOpcodes,
-                spec.setup_machine,
-            ))?);
-        }
+        expected.extend(compression_chain_end_params(mode, end_params)?);
     }
 
     Ok(expected)
@@ -2027,6 +2354,9 @@ mod compression_tests;
 
 #[cfg(test)]
 mod l1_tests;
+
+#[cfg(test)]
+mod aggregation_tests;
 
 /// Recursion-binding tests, adapted to `FsvRecursionChain` (no proving
 /// required).
