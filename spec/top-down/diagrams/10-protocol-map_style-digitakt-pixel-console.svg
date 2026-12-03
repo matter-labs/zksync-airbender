@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1064" height="387" viewBox="0 0 1064 387" role="img" aria-labelledby="title desc">
   <title id="title">Airbender protocol algorithms by entry point</title>
-  <desc id="desc">Read each panel from top to bottom. In Algorithm 1a, VerifyChunks (2) calls Chunk (3a) for each chunk, and Chunk calls SeededChunk (3b). In Algorithm 1b, the caller runs SeededChunk directly for the single wrapper chunk. On both paths, SeededChunk calls GKRLayer (4), which calls EQSumcheck (5), followed by OutputChecks (6) and WHIR (7) in SeededChunk. After chunk verification, both callers run CloseMemory (9). Only BabyBear runs UpdateProgramHistory (10), then forwards the result and history or checks the updated history and returns the result. The wrapper checks the carried history and returns the result.</desc>
+  <desc id="desc">Read each panel from top to bottom. In Algorithm 1a, VerifyChunks (2) calls Chunk (3a) for each chunk, and Chunk calls SeededChunk (3b). In Algorithm 1b, the caller runs SeededChunk directly for the single wrapper chunk. On both paths, SeededChunk calls GKRLayer (4), which calls EQSumcheck (5), followed by OutputChecks (6) and WHIR (7) in SeededChunk. After chunk verification, both callers run CloseMemory (8). Only BabyBear runs UpdateProgramHistory (9), then forwards the result and history or checks the updated history and returns the result. The wrapper checks the carried history and returns the result.</desc>
   <defs>
     <style>
       text { font-family: Menlo, Consolas, monospace; }
@@ -28,8 +28,8 @@
     <text class="branch" x="167" y="196">Alg. 7 / WHIR</text>
     <path d="M0 213h498" stroke="#bdc1b6"/>
     <text class="stage" x="15" y="238">AFTER ALL CHUNKS</text>
-    <text class="body" x="15" y="265">Alg. 9 / CloseMemory</text>
-    <text class="body" x="15" y="289">Alg. 10 / UpdateProgramHistory</text>
+    <text class="body" x="15" y="265">Alg. 8 / CloseMemory</text>
+    <text class="body" x="15" y="289">Alg. 9 / UpdateProgramHistory</text>
     <text class="branch" x="15" y="318">If Recursive, forward result/history</text>
     <text class="branch" x="15" y="340">If Terminal, check history and return result</text>
   </g>
@@ -45,7 +45,7 @@
     <text class="branch" x="39" y="149">Alg. 7 / WHIR</text>
     <path d="M0 213h498" stroke="#bdc1b6"/>
     <text class="stage" x="15" y="238">AFTER THE WRAPPER CHUNK</text>
-    <text class="body" x="15" y="265">Alg. 9 / CloseMemory</text>
+    <text class="body" x="15" y="265">Alg. 8 / CloseMemory</text>
     <text class="branch" x="15" y="289">Check history and return result</text>
   </g>
 </svg>
