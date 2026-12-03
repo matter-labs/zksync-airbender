@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: MIT OR Apache-2.0
 pragma solidity =0.8.38;
 
 // Code-tail data. The generator (assemble.rs) builds this data for one circuit and setup, and
@@ -16,21 +16,13 @@ pragma solidity =0.8.38;
 // The fallback computes the data's start as codesize() - __TEMPLATE_SETUP_DATA_BYTES and keeps it
 // at SETUP_CODE_OFFSET_PTR. MEMORY_LAYOUT.md next to the generated verifier gives the byte ranges.
 
-/// The registry every successfully verified statement is reported to (one call per proof).
-interface IVerificationRegistry {
-    /// `publicInput`     = final registers x10..x17 (a0..a7), each u32 LE, concatenated;
-    /// `auxInput`        = final registers x18..x25 (s2..s9), same encoding: the recursion chain
-    ///                     hash, which the verifier does not check — the registry must compare it
-    ///                     with the expected chain of the program it accepts;
-    /// The registry must accept only approved verifier addresses (`msg.sender`), each pinned
-    /// to one setup embedded in its runtime code.
-    function markVerified(bytes32 publicInput, bytes32 auxInput) external;
-}
-
 /// Runtime code used by GkrWhirVerifier's constructor, which appends the generated setup data.
+/// On acceptance the fallback returns the verified statement `abi.encode(publicInput, auxInput)`:
+/// `publicInput` = final registers x10..x17 (a0..a7), each u32 LE, concatenated; `auxInput` =
+/// x18..x25 (s2..s9), same encoding: the recursion chain hash, which the verifier does not check.
+/// The caller must compare it with the expected chain of the program it accepts. The verifier
+/// writes no state, so it can be reached with STATICCALL.
 contract GkrWhirVerifierCode {
-    address constant __TEMPLATE_REGISTRY = address(0x0078d549f2a140923c517c23b008dffe979b3c4e91);
-
     // Every `__TEMPLATE_*` constant below is assigned by the generator (assemble.rs); in the
     // template they hold the string literal "{unassigned}", which does not compile as a number —
     // a generator that forgets one cannot produce a buildable verifier. Inline assembly can only
@@ -228,8 +220,7 @@ contract GkrWhirVerifierCode {
 
     fallback(bytes calldata) external returns (bytes memory) {
         // The verified statement, assembled from the preimage inside the assembly block (mark_word)
-        // and reported through the typed registry interface below (the compiler does the ABI
-        // encoding of both the call and the return data).
+        // and returned ABI-encoded below.
         bytes32 publicInput;
         bytes32 auxInput;
         // "memory-safe" lets solc spill stack slots, which the deepest functions need (without it
@@ -2689,7 +2680,7 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
         check_lookup_identities(output_evals_ptr)
 
         // The recursion chain hash (auxInput, registers x18..x25) is not checked here: the
-        // registry compares it with the expected chain of the program it accepts.
+        // caller compares it with the expected chain of the program it accepts.
 
         // ── GKR→WHIR handoff in memory, then the WHIR proximity check ─────────────────
         // emit_gkr_mark draws the packing coords + WHIR batching, merges the base-layer claims and
@@ -2705,9 +2696,6 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
         publicInput := mark_word(PUBLIC_INPUT_FIRST_REGISTER)
         auxInput := mark_word(AUX_INPUT_FIRST_REGISTER)
         }
-        // Report to the generated registry address. The deployer checks its code before
-        // deployment; a refused mark aborts the verification transaction.
-        IVerificationRegistry(__TEMPLATE_REGISTRY).markVerified(publicInput, auxInput);
         return abi.encode(publicInput, auxInput);
     }
 }

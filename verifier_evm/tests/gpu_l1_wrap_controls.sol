@@ -1,14 +1,12 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 pragma solidity =0.8.38;
 
-import {TestRegistry} from "../src/TestRegistry.sol";
 import {MergedBase} from "./MergedBase.sol";
 
 contract GpuL1WrapControls is MergedBase {
     address verifier;
 
     function setUp() public {
-        vm.etch(0x78D549f2A140923c517c23b008DFfE979B3c4E91, type(TestRegistry).runtimeCode);
         verifier = _deploy("out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
     }
 

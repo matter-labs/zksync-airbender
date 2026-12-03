@@ -1,7 +1,5 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 pragma solidity =0.8.38;
-
-import {IVerificationRegistry} from "../src/GkrWhirVerifier.sol";
 
 interface Vm {
     function readFile(string calldata path) external view returns (string memory);
@@ -11,13 +9,6 @@ interface Vm {
     function parseJsonString(string calldata json, string calldata key) external pure returns (string memory);
     function toString(uint256 value) external pure returns (string memory);
     function etch(address target, bytes calldata code) external;
-}
-
-/// A registry that refuses every mark.
-contract RevertingRegistry is IVerificationRegistry {
-    function markVerified(bytes32, bytes32) external pure override {
-        revert("refused");
-    }
 }
 
 /// Shared helpers: committed data, and deployment of the renders built in sibling projects
@@ -72,18 +63,5 @@ abstract contract MergedBase {
     function _rejects(address v, bytes memory data) internal returns (bool) {
         (bool ok,) = v.call(data);
         return !ok;
-    }
-}
-
-/// A distinct registry implementation installed at the same generated address.
-contract AlternateRegistry is IVerificationRegistry {
-    address public reporter;
-    bytes32 public publicInput;
-    bytes32 public auxInput;
-
-    function markVerified(bytes32 pi, bytes32 aux) external override {
-        reporter = msg.sender;
-        publicInput = pi;
-        auxInput = aux;
     }
 }

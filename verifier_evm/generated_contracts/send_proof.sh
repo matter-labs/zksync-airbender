@@ -4,10 +4,9 @@
 # (regenerate with `cargo test -p verifier_evm --release --test flatten_calldata -- --ignored` after a new proof). The
 # verifier address comes from OUTSIDE the script — argument or environment — since it is a
 # property of the deployment (see ./deploy.sh), not of this repository. A successful transaction
-# (status 1) means the whole GKR+WHIR verification passed and the verifier reported
-# `(publicInput, auxInput)` to its registry (`markVerified`); the same 64-byte tuple is the
-# call's return data. The registry must accept only approved verifier addresses (`msg.sender`),
-# each pinned to one setup embedded in its runtime code, and check `auxInput` against the expected chain.
+# (status 1) means the whole GKR+WHIR verification passed; the call's return data is the
+# 64-byte tuple `(publicInput, auxInput)`. The caller must check `auxInput` against the
+# expected chain of the program it accepts.
 #
 # Requires Foundry v1.9.0 on PATH and a Glamsterdam-capable chain.
 #   ./send_proof.sh <mode> <verifier-address>

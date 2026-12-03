@@ -65,11 +65,11 @@ pub fn data_path(mode: SoundnessMode, name: &str) -> PathBuf {
 
 pub const CALLDATA: &str = "single_tx_calldata.hex";
 pub const CALLDATA_FIELDS: &str = "single_tx_calldata_fields.json";
-/// The verified statement reported to the registry.
+/// The verified statement the verifier returns.
 pub const VERIFIED_MARK: &str = "verified_mark.hex";
 
 /// Generated sources relative to the L1 contract root. The merged project carries the
-/// registry and Foundry tests; ignored negative projects build their verifiers for those tests.
+/// Foundry tests; ignored negative projects build their verifiers for those tests.
 pub const MERGED_VERIFIER: &str = "merged/src/GkrWhirVerifier.sol";
 
 pub fn format_params(mode: SoundnessMode) -> verifier_evm::encoding::FormatParams {
