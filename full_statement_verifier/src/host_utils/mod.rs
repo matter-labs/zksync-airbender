@@ -46,13 +46,17 @@ pub fn build_unified_stream(setups: &Setups, proof: &ProgramProof, blake: BlakeM
 }
 
 /// The ND stream the guest of `descriptor` reads for `proof`: the unrolled layers verify an
-/// unrolled proof, the unified layers a unified one, flattened for `descriptor.blake`.
+/// unrolled proof, the unified layers a unified one, flattened for `descriptor.blake`. The
+/// aggregation layer reads one such unified stream per aggregated proof, framed by
+/// [`build_aggregation_stream`].
 pub fn fsv_stream(setups: &Setups, proof: &ProgramProof, descriptor: &FsvDescriptor) -> Vec<u32> {
     match descriptor.program {
         FsvProgram::UnrolledBaseLayer | FsvProgram::UnrolledRecursionLayer => {
             build_unrolled_stream(setups, proof, descriptor.blake)
         }
-        FsvProgram::UnifiedRecursionLayer => build_unified_stream(setups, proof, descriptor.blake),
+        FsvProgram::UnifiedRecursionLayer | FsvProgram::AggregationLayer => {
+            build_unified_stream(setups, proof, descriptor.blake)
+        }
     }
 }
 
@@ -187,6 +191,59 @@ pub fn native_verify_unified_in_mode(
             >(&mut it, SecurityLevel::Sec100, mode)
         };
         result.map_err(|error| format!("{error:?}"))
+    })
+}
+
+/// The ND stream of the aggregation guest: the proof count, the accepted chain set, then each
+/// aggregated proof's unified stream (see `crate::aggregation`).
+#[must_use]
+pub fn build_aggregation_stream(
+    accepted_chains: &[[u32; 8]],
+    proof_streams: impl IntoIterator<Item = Vec<u32>>,
+) -> Vec<u32> {
+    let proof_streams: Vec<Vec<u32>> = proof_streams.into_iter().collect();
+    let mut stream = Vec::with_capacity(
+        2 + 8 * accepted_chains.len() + proof_streams.iter().map(Vec::len).sum::<usize>(),
+    );
+    stream.push(proof_streams.len() as u32);
+    stream.push(accepted_chains.len() as u32);
+    stream.extend(accepted_chains.iter().flatten());
+    for proof_stream in proof_streams {
+        stream.extend(proof_stream);
+    }
+    stream
+}
+
+/// Native verification of an aggregation stream under the caller-selected schedule. A verifier
+/// error, a rejected statement (framing, a chain outside the accepted set) or trailing words
+/// after the statement are all reported as `Err`.
+#[cfg(feature = "verifiers")]
+pub fn native_verify_aggregation_in_mode(
+    stream: Vec<u32>,
+    mode: SoundnessMode,
+) -> Result<[u32; 16], String> {
+    use verifier_common::errors::DebugErrorCreator;
+    run_native_verifier("aggregation verifier", move || {
+        let mut it = stream.into_iter();
+        let output = crate::aggregation::verify_aggregated_unified_recursion_layers::<
+            _,
+            DebugErrorCreator,
+            USE_REDUCED_BLAKE2_ROUNDS,
+        >(&mut it, |nd| {
+            crate::unified_circuit_statement::verify_unified_circuit_recursion_layer::<
+                _,
+                DebugErrorCreator,
+                USE_REDUCED_BLAKE2_ROUNDS,
+            >(nd, SecurityLevel::Sec100, mode)
+        })
+        .map_err(|error| format!("{error:?}"))?;
+        let trailing = it.count();
+        if trailing != 0 {
+            return Err(format!(
+                "aggregation stream carries {trailing} trailing words after the statement"
+            ));
+        }
+        Ok(output)
     })
 }
 

@@ -188,7 +188,7 @@ fn export_verifier_programs(
         std::fs::write(file.with_extension("text"), program.text_bytes())?;
         let config = match entry.descriptor.program {
             FsvProgram::UnrolledBaseLayer | FsvProgram::UnrolledRecursionLayer => "reduced",
-            FsvProgram::UnifiedRecursionLayer => "unified",
+            FsvProgram::UnifiedRecursionLayer | FsvProgram::AggregationLayer => "unified",
         };
         programs.push((name, config));
     }

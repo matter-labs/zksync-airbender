@@ -11,6 +11,9 @@ pub enum FsvProgram {
     UnrolledBaseLayer,
     UnrolledRecursionLayer,
     UnifiedRecursionLayer,
+    /// Verifies several final unified-layer proofs whose recursion chains belong to an
+    /// accepted set, and commits to their outputs and to that set (multi-batch proofs).
+    AggregationLayer,
 }
 
 impl FsvProgram {
@@ -138,6 +141,13 @@ pub const FSV_REGISTRY: &[FsvRegistryEntry] = {
         ),
         entry(
             PessimisticConjecture,
+            AggregationLayer,
+            Standard,
+            Compression,
+            "pessimistic_conjecture/fsv_aggregation_layer_sec_100_blake2_with_compression.elf",
+        ),
+        entry(
+            PessimisticConjecture,
             UnifiedRecursionLayer,
             Standard,
             BlakeSpecialOpcodes,
@@ -177,6 +187,13 @@ pub const FSV_REGISTRY: &[FsvRegistryEntry] = {
             Standard,
             Compression,
             "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_blake2_with_compression.elf",
+        ),
+        entry(
+            EthproofsSoundnessCalc,
+            AggregationLayer,
+            Standard,
+            Compression,
+            "ethproofs_soundcalc/fsv_aggregation_layer_sec_100_blake2_with_compression.elf",
         ),
         entry(
             EthproofsSoundnessCalc,

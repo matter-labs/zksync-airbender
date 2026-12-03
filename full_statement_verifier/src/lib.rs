@@ -27,6 +27,8 @@ pub mod statement_common;
 #[cfg(feature = "proof_utils")]
 pub mod program_proof;
 
+/// Multi-batch aggregation statement over final unified-layer proofs.
+pub mod aggregation;
 #[cfg(feature = "host_utils")]
 pub mod host_utils;
 pub mod recursion_chain;

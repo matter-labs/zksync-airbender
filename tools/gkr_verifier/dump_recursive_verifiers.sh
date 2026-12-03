@@ -44,6 +44,8 @@ for soundness in $MODES; do
         for mode in blake2_with_compression special_opcodes_extension; do
             build_variant "fsv_unified_recursion_layer_sec_${sec}" "${soundness}" "${mode}"
         done
+        # Multi-batch aggregation over final unified-layer proofs, proved on the unified machine.
+        build_variant "fsv_aggregation_layer_sec_${sec}" "${soundness}" blake2_with_compression
     done
     build_variant "fsv_unified_recursion_layer_sec_100_compression" "${soundness}" "special_opcodes_extension"
 done
