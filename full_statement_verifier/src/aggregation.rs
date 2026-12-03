@@ -159,9 +159,12 @@ mod tests {
                 bytes.extend_from_slice(&word.to_le_bytes());
             }
         }
-        let expected: Vec<u32> = sha3::Keccak256::digest(&bytes)
-            .chunks_exact(4)
-            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+        let digest = sha3::Keccak256::digest(&bytes);
+        let expected: Vec<u32> = digest
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|chunk| u32::from_le_bytes(*chunk))
             .collect();
         assert_eq!(&result[..8], expected.as_slice());
         assert_eq!(
