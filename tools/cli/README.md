@@ -201,8 +201,7 @@ unrolled layers. The aggregation guest checks that each input's recursion chain 
 program's three trusted unified chains, outputs the keccak of the inputs' public inputs (what L1
 computes as `keccak256(abi.encodePacked(publicInputs))`) and starts its chain at a commitment to
 that chain set. The artifact lists the aggregated batches in its `aggregation` field, which
-`verify` checks against the proven output. `--trusted-params` does not cover aggregated
-artifacts yet.
+`verify` checks against the proven output.
 
 ```bash
 cargo run --release -p cli -- aggregate \
@@ -227,7 +226,8 @@ little-endian, which is how the EVM verifier reports `auxInput`.
 `trusted-params` writes the trusted verification parameters of one program and soundness
 mode through `--target` (default `recursion-unified`); `--backend cpu|gpu` selects
 how setup caps are computed. Compression records are available in both modes;
-the L1 wrap has no trusted record. `verify --trusted-params <file>` uses these
+the L1 wrap has no trusted record. From `recursion-unified` on, the records include the
+aggregation guest, so the same file also verifies `aggregate` artifacts. `verify --trusted-params <file>` uses these
 records instead of recomputing setups.
 
 ## Prove Batch

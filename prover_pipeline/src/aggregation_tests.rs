@@ -95,6 +95,33 @@ fn single_batch_l1_chain_hash_matches_committed_compression_chain() {
 }
 
 #[test]
+fn trusted_params_cover_the_aggregated_chain() {
+    let mode = SoundnessMode::PessimisticConjecture;
+    let trusted = compute_trusted_params(
+        &source(),
+        mode,
+        ProofTarget::Compression,
+        ProverBackend::Cpu,
+    )
+    .unwrap();
+    // The aggregated L1 chain from the trusted records alone (`resolve` panics on a missing
+    // record) equals the one recomputed from the program and the checked-in guests.
+    let from_trusted = expected_aggregated_chain_end_params(
+        ProofTarget::Compression,
+        mode,
+        3 + compression_schedule(mode).len(),
+        &mut |program| Ok(trusted.resolve(program).end_params),
+    )
+    .unwrap();
+    assert_eq!(
+        rebuild_chain(&from_trusted).unwrap().hash(),
+        l1_verification_chain_hashes_in_mode(&source(), mode)
+            .unwrap()
+            .aggregated
+    );
+}
+
+#[test]
 fn aggregated_public_input_is_keccak_of_packed_inputs() {
     // `keccak256(abi.encodePacked(a, b))` of two bytes32 values, as L1 computes it for a range.
     let a: [u8; 32] = std::array::from_fn(|i| i as u8);

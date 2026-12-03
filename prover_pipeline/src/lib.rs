@@ -1479,7 +1479,9 @@ fn compute_trusted_program_params(
     })
 }
 
-/// Compute trusted records from the user program through `target`, excluding the L1 wrap.
+/// Compute trusted records from the user program through `target`, excluding the L1 wrap. From
+/// `RecursionUnified` on, they include the aggregation guest, so they cover multi-batch
+/// artifacts too.
 pub fn compute_trusted_params(
     source: &ProgramSource,
     soundness_mode: SoundnessMode,
@@ -1489,7 +1491,10 @@ pub fn compute_trusted_params(
     let loaded = load_program(source)?;
     let worker = worker::Worker::new();
     let target = target.min(ProofTarget::Compression);
-    let fsv = FsvPrograms::load(target, soundness_mode);
+    let mut fsv = FsvPrograms::load(target, soundness_mode);
+    if target >= ProofTarget::RecursionUnified {
+        fsv = fsv.with_aggregation(soundness_mode);
+    }
     #[cfg(feature = "gpu")]
     let mut gpu = (backend == ProverBackend::Gpu)
         .then(gpu_execution_prover::baby_bear::trusted_params::TrustedSetupCommitter::new);
@@ -1636,11 +1641,6 @@ fn verify_accepted_artifact(
     trusted: Option<&TrustedParams>,
 ) -> Result<[u32; 16], String> {
     validate_artifact_chain(artifact)?;
-    if trusted.is_some() && artifact.aggregation.is_some() {
-        return Err(
-            "trusted params do not cover aggregated artifacts yet; verify without them".to_string(),
-        );
-    }
 
     // Trusted per-layer end-params, recomputed from the supplied program and
     // the checked-in fsv binaries (see the program-binding module comment
