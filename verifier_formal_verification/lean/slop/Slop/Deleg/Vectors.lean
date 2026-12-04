@@ -25,13 +25,11 @@ def keccakRounds (rs : List (Fin 24)) (A : Vector Lane 25) : Vector Lane 25 := r
 theorem keccak_first_half : keccakRounds ((List.finRange 24).take 12) (Vector.replicate 25 0) = keccakMid := by
   decide +kernel
 
-theorem keccak_second_half :
-    (keccakRounds ((List.finRange 24).drop 12) keccakMid).toList.take 2 = [0xF1258F7940E1DDE7, 0x84D5CCF933C0478A] := by
-  decide +kernel
-
 theorem keccak_test_vector : KeccakTestVector := by
   rw [KeccakTestVector, keccakF, ← List.take_append_drop 12 (List.finRange 24), List.foldl_append]
-  exact (congrArg (fun A => (keccakRounds _ A).toList.take 2) keccak_first_half).trans keccak_second_half
+  show keccakRounds ((List.finRange 24).drop 12) (keccakRounds ((List.finRange 24).take 12) (Vector.replicate 25 0)) = _
+  rw [keccak_first_half]
+  decide +kernel
 
 theorem keccak_slot_table : KeccakSlotTable := by unfold KeccakSlotTable; decide +kernel
 
