@@ -30,6 +30,18 @@ cargo build --release -p cli --no-default-features \
   --features gpu,verifier_common/proof_utils
 ```
 
+Proving and verification load the full-statement verifier programs
+(`tools/gkr_verifier/full_statement_verifiers`) at run time: from `FSV_DIR` if set,
+else from the checkout the binary was built from. To run the binary elsewhere (CI
+artifacts, Docker images), build it with `embedded_fsv`, which compiles all of them
+(both soundness modes) into it and adds about 51 MB to its size. With the feature
+`FSV_DIR` is ignored and only the embedded programs are used; after rebuilding a
+program, recompiling picks it up:
+
+```bash
+cargo build --release -p cli --features embedded_fsv
+```
+
 ## Commands
 
 - `prove`

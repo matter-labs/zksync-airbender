@@ -55,6 +55,13 @@ jobs:
         env:
           RUST_MIN_STACK: 1073741824
         run: cargo test -p full_statement_verifier --profile cli --features host_utils,verifiers --lib --test cost_model_trace --test unified
+      - name: Embedded FSV binaries
+        env:
+          RUST_MIN_STACK: 1073741824
+        run: |
+          cargo test -p verifier_common -p full_statement_verifier --profile cli --lib \
+            --features full_statement_verifier/host_utils,full_statement_verifier/verifiers,verifier_common/embedded_fsv \
+            fsv
       - name: Shared unified witness drift guard
         env:
           CI: "true"
