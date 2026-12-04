@@ -4,6 +4,7 @@ import Slop.RV.FinalMop
 import Slop.Equiv.Decode
 import Slop.Equiv.Final
 import Slop.Deleg
+import Slop.Sail.InterpreterMachine
 
 /-! Run by `verify.sh` (`lake env lean check/TrustCheck.lean`): what `Human/Trust.lean` promises.
 1. Every theorem whose statement is a `human/` definition uses only the standard axioms, and its statement mentions

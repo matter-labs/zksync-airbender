@@ -48,7 +48,7 @@ def memoryMap : List PMA_Region :=
 
 /-- Sail's own initialisation and reset (all registers at their defaults, memory 0). -/
 noncomputable def sailResetRun :=
-  runSail (do sail_model_init (); init_model "") { regs := fun r => by cases r <;> exact default, mem := fun _ => 0 }
+  runSail (do sail_model_init (); init_model "") { regs := fun r => by cases r <;> exact default, mem := fun _ => 0, cycles := 0 }
 
 /-- The state after reset, with Airbender's `misa` and memory map. -/
 noncomputable def resetState : SailState :=

@@ -26,7 +26,7 @@ git diff --exit-code -- lean/slop/Slop/Equiv/Checks.lean || { echo "FAIL: Slop/E
 echo "== 3. Lean build: spec, proofs, the Sail equivalence and the tests in one lake build (per-module CPU recorded)"
 [[ -d lean/sail-rv32/SailRV32 ]] || { echo "FAIL: no generated Sail model (run sail/regen.sh)"; exit 1; }
 (cd lean && python3 scripts/module_budget.py build Human HumanSail Slop Slop.RV.FinalPlain Slop.RV.FinalMop Slop.Deleg \
-  Slop.Equiv.Decode Slop.Equiv.Final Image Test dump_image run_image) || { echo "FAIL: lake build"; exit 1; }
+  Slop.Equiv.Decode Slop.Equiv.Final Slop.Sail.InterpreterMachine Image Test dump_image run_image) || { echo "FAIL: lake build"; exit 1; }
 echo "== 3b. Module budget: every module compiles in at most 30 s of CPU, alone (lean/scripts/module_budget.py)"
 (cd lean && python3 scripts/module_budget.py check) || { echo "FAIL: module budget"; exit 1; }
 
@@ -52,6 +52,11 @@ echo "== 5. Our spec vs Sail"
 out=$(cd lean && lake env lean --stdin <<'LEAN'
 import Slop.Equiv.Decode
 import Slop.Equiv.Final
+import Slop.Sail.InterpreterMachine
+#check Slop.Interpreter.run_sail_simulation  -- its declared statement (an ascription would unfold `∀ {α}`)
+#print axioms Slop.Interpreter.run_sail_simulation
+#check (Slop.Interpreter.machine_run_is_sequential : Airbender.MachineRunIsSequentialClaim)
+#print axioms Slop.Interpreter.machine_run_is_sequential
 #check (Slop.Equiv.decode_is_sail : Airbender.DecodeIsSail)
 #print axioms Slop.Equiv.decode_is_sail
 #check (Slop.Equiv.step_is_airbender : Airbender.StepIsAirbender)
@@ -78,6 +83,12 @@ echo "$out" | grep -q "^Slop.Equiv.program_correct_airbender_mop : Airbender.Pro
   || { echo "FAIL: Airbender.ProgramCorrectMop"; exit 1; }
 echo "$out" | grep -q "program_correct_airbender_mop' depends on axioms: \[propext, Classical.choice, Quot.sound\]$" \
   || { echo "FAIL: unexpected axioms (Airbender.ProgramCorrectMop)"; exit 1; }
+for t in "run_sail_simulation : Airbender.RunSailSimulationClaim" \
+    "machine_run_is_sequential : Airbender.MachineRunIsSequentialClaim"; do
+  echo "$out" | grep -q "^Slop.Interpreter.$t$" || { echo "FAIL: statement $t"; exit 1; }
+  echo "$out" | grep -q "^'Slop.Interpreter.${t%% *}' depends on axioms: \[propext, Classical.choice, Quot.sound\]$" \
+    || { echo "FAIL: unexpected axioms (${t%% *})"; exit 1; }
+done
 echo "== 5b. Trust checks (lean/human/Human/Trust.lean): statements only from human/ and the trusted libraries,"
 echo "   human/ imports nothing else, no axiom/sorry/native evaluation, unsafe code only in the listed tactic modules"
 (cd lean && lake env lean check/TrustCheck.lean 2>&1) | tee /dev/stderr | grep -q "trust check: OK" \
