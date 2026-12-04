@@ -13,8 +13,9 @@ namespace RV
 abbrev Word := BitVec 32
 abbrev Reg  := BitVec 5
 
-/-- Airbender memory map: ROM `[0, 2^22)` (code + constants, read-only; `common_constants/src/rom.rs`), RAM
-`[2^22, 2^32)` (the rest of the address space: the verifier initialises `MAX_NUM_INIT_WORDS = 2^30` words,
+/-- Airbender memory map: ROM `[0, 2^22)` (code + constants, read-only; `REGULAR_ROM` in
+`common_constants/src/rom.rs`: every circuit but the L1 wrap, whose ROM is 512 KiB), RAM `[2^22, 2^32)` (the rest of
+the address space: the verifier initialises `MAX_NUM_INIT_WORDS = 2^30` words,
 `full_statement_verifier/src/unrolled_circuit_params.rs`) for LOAD/STORE. Delegations act on RAM at any address
 (below `ROM_END`: shadow RAM). -/
 def ROM_END : Nat := 0x400000

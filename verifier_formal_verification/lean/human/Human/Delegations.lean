@@ -14,7 +14,8 @@ micro-operation, …) and updates the control register; a complete run (the deco
 the listed lengths: `Accepted` at the end) performs the whole operation. Each call is described as an `Effect` (words
 written, one register); anything the precompile rejects has no next state.
 
-Following Airbender's ISA table (zksync-airbender `spec/top-down/00 master.md`) and decoder (`av_gkr_compiler`); the
+Following Airbender's ISA table (zksync-airbender `spec/top-down/00 master.md`) and decoder (`av_gkr_compiler` @
+84e2c89d6); the
 bit layouts of the control words, which the table does not give, are from the sources named at each definition (marked
 "from source").
 
@@ -22,8 +23,10 @@ Direction of trust: a model that rejects what a circuit accepts would make "no r
 a circuit is known to accept more than the VM (bigint, `G`, Keccak special5 controls, Blake2s round masks: see each
 definition) the model follows the circuit: pointers may point anywhere in RAM, including the shadow RAM below
 `ROM_END` (`State.lean`): no delegation circuit checks a pointer against `ROM_END`, and a delegation never reads or
-writes the ROM image, so what it does there cannot change what a LOAD returns. Assumed, not audited against the
-circuits: the pointer conditions (aligned, different). -/
+writes the ROM image, so what it does there cannot change what a LOAD returns. The pointer conditions are the
+circuits' (circuit-soundness proofs: `cs_formal_verification/lean`, branch `alo/proth120-circuit-soundness` @
+feff84b92): the circuits check pointer alignment, and the shared memory argument rejects a call that touches one
+address twice. -/
 
 namespace RV
 open Spec
@@ -355,7 +358,9 @@ def f1600Run : List Word :=
   [0x7cd01073]
 
 /-- Airbender's setup accepts the binary: every maximal run of one delegation word has an accepted length, and every
-maximal run of Keccak-f1600 words is one Keccak-f1600 run (what such a run computes: `KeccakF1600Run`). -/
+maximal run of Keccak-f1600 words is one Keccak-f1600 run (what such a run computes: `KeccakF1600Run`). A jump into
+the middle of a run is not rejected: the setup tables accept it (only the simulator rejects it,
+`preprocess_bytecode_for_setup_and_execution`). -/
 def Accepted (bytes : Array (BitVec 8)) : Prop :=
   (∀ run ∈ (imageWords bytes.toList).splitBy (· == ·),
     ∀ lengths ∈ run.head?.bind callRun, run.length ∈ lengths) ∧
