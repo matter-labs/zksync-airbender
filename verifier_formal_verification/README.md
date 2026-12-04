@@ -17,7 +17,8 @@ a Merkle path from the digest to a root (root, depth ≤ 32, and per level a sid
 input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
 
 ## What a human reads (`lean/human/`, ~200 lines)
-- `Human/State.lean` — the machine state (registers, PC, byte memory, the non-determinism input).
+- `Human/State.lean` — the machine state (registers, PC, the ROM image (fetches, and LOADs below `ROM_END`), RAM
+  (with shadow RAM below `ROM_END`, reached only by delegations), the non-determinism input).
 - `Human/Delegations.lean` — Airbender's delegations (precompiles), one call per instruction: Blake2s round (`0x7c7`),
   u256 bigint (`0x7ca`), Keccak special5 (`0x7cb`) and Keccak-f1600 (`0x7cc` … `0x7ce`); `Accepted`: Airbender's
   setup accepts the binary (delegation run lengths, the 361-call Keccak-f1600 pattern). Built from `Human/Blake2s.lean` (Blake2s constants, `G`, one round) and `Human/Keccak.lean`

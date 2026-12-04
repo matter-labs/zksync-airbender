@@ -30,10 +30,10 @@ theorem not_pathOK_nil (w : Vector Word 5) : ¬ pathOK w ((blake5 w).set 0 ((bla
   simp only [merkleRoot, List.foldl_nil, Vector.getElem_set_self] at this
   exact absurd this (by bv_omega)
 
-/-- The image at address 0, zero elsewhere; input `inp`. -/
+/-- The image as ROM (zero past it), RAM zero; input `inp`. -/
 def imageState (bytes : Array (BitVec 8)) (inp : List Word) : State :=
-  { pc := 0, regFile := fun _ => 0, mem := fun a => if h : a.toNat < bytes.size then bytes[a.toNat] else 0,
-    input := inp }
+  { pc := 0, regFile := fun _ => 0, rom := fun a => if h : a.toNat < bytes.size then bytes[a.toNat] else 0,
+    mem := fun _ => 0, input := inp }
 
 theorem imageState_assumptions (bytes : Array (BitVec 8)) (hrom : bytes.size ≤ ROM_END) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word)
     (root : Vector Word 8) (hx : x.toNat ≤ P) (hy0 : y0.toNat < BabyBearP) (hy1 : y1.toNat < BabyBearP)
@@ -44,8 +44,7 @@ theorem imageState_assumptions (bytes : Array (BitVec 8)) (hrom : bytes.size ≤
   refine ⟨rfl, fun i hi => ?_, fun a h1 _ => ?_, by simp [imageState], by simp, hx, hy0, hy1, hy2, hy3⟩
   · have : (BitVec.ofNat 32 i).toNat = i := by rw [BitVec.toNat_ofNat]; omega
     simp only [imageState, this, hi, dite_true]
-  · simp only [ROM_END] at h1
-    simp only [imageState, show ¬ a.toNat < bytes.size by omega, dite_false]
+  · rfl
 
 /-- The final theorem's assumptions can be met, with a right and with a wrong claim and path. -/
 theorem nonvacuous_of (bytes : Array (BitVec 8)) (hrom : bytes.size ≤ ROM_END) : NonVacuousOf bytes := by

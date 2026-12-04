@@ -35,7 +35,7 @@ theorem poly_part_a (A : Word) (s : State) (hpc : s.pc = A) (hcode : CodeAt s A 
       S1.getReg 9#5 = s.getReg 10#5 ∧ S1.getReg 18#5 = 2013265920#32 ∧ S1.getReg 19#5 = 2013265921#32 ∧
       S1.getReg 20#5 = 2013265919#32 ∧
       (∀ r : Reg, 22 ≤ r.toNat → r.toNat ≤ 27 → S1.getReg r = s.getReg r) ∧
-      (∀ b : Word, b.toNat < ROM_END → S1.mem b = s.mem b) ∧
+      S1.rom = s.rom ∧
       (∀ a : Word, a.toNat + 64 < (s.getReg 2#5).toNat ∨ (s.getReg 2#5).toNat ≤ a.toNat → S1.mem a = s.mem a) ∧
       canon4 S1.mem (s.getReg 2#5 + 4294967236#32) ∧
       e4At S1.mem (s.getReg 2#5 + 4294967236#32) = limbsAt s.mem (s.getReg 11#5) ∧
@@ -53,9 +53,9 @@ theorem poly_part_a (A : Word) (s : State) (hpc : s.pc = A) (hcode : CodeAt s A 
     (by sym_side) (by sym_side) (by decide +kernel)
   rw [List.length_take, hlen, show min 86 140 = 86 from rfl] at hrun1 hpc1
   -- the `jal` to `ext4_horner`
-  have hw : read S1.mem S1.pc 4 = 0x81dff0ef#32 := by
-    rw [read_congr S1.mem s.mem _ 4 (fun j hj => hrom1 _ (by rw [hpc1]; simp only [ROM_END]; bv_omega)), hpc1]
-    exact (hcode 86 (by rw [hlen]; omega)).trans (word86 _)
+  have hw : read S1.rom S1.pc 4 = 0x81dff0ef#32 := by
+    rw [hrom1, hpc1]
+    exact (codeMem_rom hcode (by rw [hlen]; simp only [ROM_END]; omega) 86 (by rw [hlen]; omega)).trans (word86 _)
   have hdec : decode 0x81dff0ef#32 = some (.jal 1#5 4294965276#32) := by decide +kernel
   obtain ⟨S1j, hS1j⟩ : ∃ T, T = (S1.setPC (S1.pc + 4294965276#32)).setReg 1#5 (S1.pc + 4) := ⟨_, rfl⟩
   have hstep : step S1 = some S1j := by
@@ -103,7 +103,7 @@ theorem poly_part_a (A : Word) (s : State) (hpc : s.pc = A) (hcode : CodeAt s A 
     (g _ (by decide)).trans (hrel1.reg_var _ PolyA.run 9#5 10 (by decide) (by decide +kernel)),
     (g _ (by decide)).trans (hrel1.reg_cst 18#5 _ (by decide +kernel)),
     (g _ (by decide)).trans (hrel1.reg_cst 19#5 _ (by decide +kernel)),
-    (g _ (by decide)).trans (hrel1.reg_cst 20#5 _ (by decide +kernel)), ?_, fun b hb => by rw [gm]; exact hrom1 b hb, ?_, ?_, ?_,
+    (g _ (by decide)).trans (hrel1.reg_cst 20#5 _ (by decide +kernel)), ?_, by rw [hS1j, set_rom, jump_rom]; exact hrom1, ?_, ?_, ?_,
     slot _ 1 (by decide) (by decide +kernel) (by decide +kernel),
     slot _ 8 (by decide) (by decide +kernel) (by decide +kernel),
     slot _ 9 (by decide) (by decide +kernel) (by decide +kernel),

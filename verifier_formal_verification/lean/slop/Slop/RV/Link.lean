@@ -36,17 +36,17 @@ theorem write4_at (m : Word → BitVec 8) (b v : Word) (j : Nat) (hj : j < 4) :
     simp
 
 theorem codeAt_of_bytes {bytes : Array (BitVec 8)} {s : State} (himg : ImageLoaded bytes s) (a : Nat)
-    (code : List Word) (hb : a + 4 * code.length ≤ bytes.size) (hs : bytes.size < 2 ^ 32)
+    (code : List Word) (hb : a + 4 * code.length ≤ bytes.size) (hs : bytes.size ≤ ROM_END)
     (h : (bytes.toList.drop a).take (4 * code.length) = bytesOf code) :
     CodeAt s (BitVec.ofNat 32 a) code := by
   intro i hi
-  have key : ∀ j < 4, s.mem (BitVec.ofNat 32 a + BitVec.ofNat 32 (4 * i) + BitVec.ofNat 32 j) =
-      write s.mem (BitVec.ofNat 32 a + BitVec.ofNat 32 (4 * i)) code[i] 4
+  have key : ∀ j < 4, s.rom (BitVec.ofNat 32 a + BitVec.ofNat 32 (4 * i) + BitVec.ofNat 32 j) =
+      write s.rom (BitVec.ofNat 32 a + BitVec.ofNat 32 (4 * i)) code[i] 4
         (BitVec.ofNat 32 a + BitVec.ofNat 32 (4 * i) + BitVec.ofNat 32 j) := by
     intro j hj
     rw [write4_at _ _ _ j hj]
     have hidx : (BitVec.ofNat 32 a + BitVec.ofNat 32 (4 * i) + BitVec.ofNat 32 j).toNat = a + (4 * i + j) := by
-      bv_omega
+      simp only [ROM_END] at hs; bv_omega
     have hlt : a + (4 * i + j) < bytes.size := by omega
     have e := himg (a + (4 * i + j)) hlt
     rw [show BitVec.ofNat 32 (a + (4 * i + j)) = BitVec.ofNat 32 a + BitVec.ofNat 32 (4 * i) + BitVec.ofNat 32 j
@@ -58,7 +58,8 @@ theorem codeAt_of_bytes {bytes : Array (BitVec 8)} {s : State} (himg : ImageLoad
       Array.getElem?_toList, Array.getElem?_eq_getElem hlt, Option.some.injEq] at this
     rw [this]
     simp only [show (4 * i + j) / 4 = i by omega, show (4 * i + j) % 4 = j by omega]
-  rw [read_congr _ (write s.mem _ code[i] 4) _ 4 (fun j hj => by simpa using key j hj), read_write_same4]
+  rw [read_loadView_rom _ _ _ (by simp only [ROM_END] at hs ⊢; bv_omega),
+    read_congr _ (write s.rom _ code[i] 4) _ 4 (fun j hj => by simpa using key j hj), read_write_same4]
 
 /-- The little-endian bytes of a list of words, word by word (linear to evaluate). -/
 def bytesOfW : List Word → List (BitVec 8)
@@ -113,7 +114,7 @@ theorem linkedFrom_mem : ∀ (l : List (BitVec 8)) (pos : Nat) (layout : List (N
 
 /-- Piece `i` of a layout checked by `linkedFrom` is code at its address. -/
 theorem codeAt_of_linked {bytes : Array (BitVec 8)} {s : State} (himg : ImageLoaded bytes s)
-    (hs : bytes.size < 2 ^ 32) {layout : List (Nat × List Word)} (h : linkedFrom bytes.toList 0 layout = true)
+    (hs : bytes.size ≤ ROM_END) {layout : List (Nat × List Word)} (h : linkedFrom bytes.toList 0 layout = true)
     {a : Nat} {code : List Word} (i : Nat) (hi : layout[i]? = some (a, code)) : CodeAt s (BitVec.ofNat 32 a) code := by
   obtain ⟨-, hc⟩ := linkedFrom_mem _ 0 layout h _ (List.mem_of_getElem? hi)
   simp only [Nat.sub_zero] at hc

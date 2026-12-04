@@ -28,7 +28,7 @@ theorem program_correct_mop_run (s : State) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (
     (hd : path.length ≤ 32) (hxP : x.toNat ≤ P)
     (hy0p : y0.toNat < BabyBearP) (hy1p : y1.toNat < BabyBearP) (hy2p : y2.toNat < BabyBearP)
     (hy3p : y3.toNat < BabyBearP) :
-    read s.mem (BitVec.ofNat 32 ImageMop.halt) 4 = 0x0000006f#32 ∧
+    read s.rom (BitVec.ofNat 32 ImageMop.halt) 4 = 0x0000006f#32 ∧
     (claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ pathOK #v[x, y0, y1, y2, y3] root path →
     ∃ m W, run m s = some W ∧ W.pc = BitVec.ofNat 32 ImageMop.halt ∧
       W.getReg 10#5 = combine x ∧ (W.getReg 11#5).toNat ≤ P ∧
@@ -38,10 +38,10 @@ theorem program_correct_mop_run (s : State) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (
         poly4 (ofLimbs (bb y0) (bb y1) (bb y2) (bb y3)) ∧
       W.getReg 16 = (blake5 #v[x, y0, y1, y2, y3])[0] ∧ W.getReg 17 = (blake5 #v[x, y0, y1, y2, y3])[1] ∧
       (∀ i : Reg, 18 ≤ i.toNat → i.toNat ≤ 25 → W.getReg i = 0) ∧
-      (∀ b : Word, b.toNat < ROM_END → W.mem b = s.mem b)) ∧
+      W.rom = s.rom) ∧
     (¬ (claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ pathOK #v[x, y0, y1, y2, y3] root path) →
       ∃ m W, run m s = some W ∧ AtFinishError W) := by
-  have hs : ImageMop.bytes.size < 2 ^ 32 := lt_of_le_of_lt fits_mop (by decide)
+  have hs : ImageMop.bytes.size ≤ ROM_END := fits_mop
   have cStart := codeAt_of_linked himg hs linked_mop 0 rfl
   have cMain := codeAt_of_linked himg hs linked_mop 1 rfl
   have cInit := codeAt_of_linked himg hs linked_mop 18 rfl
@@ -94,7 +94,8 @@ theorem program_correct_mop_run (s : State) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (
       cBl cFin cExt cFs cErr cMc cErr cMs
       (by intro c hc; simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; subst hc; exact cBl)
       root path hd hram rest hin hxP hy0p hy1p hy2p hy3p
-  have hhalt : read s.mem (BitVec.ofNat 32 ImageMop.halt) 4 = 0x0000006f#32 := by
+  have hhalt : read s.rom (BitVec.ofNat 32 ImageMop.halt) 4 = 0x0000006f#32 := by
+    rw [← read_loadView_rom s _ 4 (by simp only [ROM_END, ImageMop.halt]; decide)]
     have := cExt 32 (by decide)
     simpa [Code.finish_success_extended, ImageMop.halt, BitVec.ofNat_eq_ofNat] using this
   refine ⟨hhalt, fun hc => ?_, H.2⟩
@@ -115,7 +116,7 @@ theorem program_correct_mop : ProgramCorrectMop := by
   · obtain ⟨m, W, hrun, hpcW, r10, r11, r11', r12, rl, r16, r17, rz, hromW⟩ := hok hc
     refine ⟨m, W, hrun, hpcW, r10, r11, r11', r12, rl, r16, r17, rz, ?_⟩
     refine halt_forever W (by rw [hpcW]; decide) (by rw [hpcW]; decide) ?_
-    rw [hpcW, read_congr _ s.mem _ 4 (fun j hj => hromW _ (by simp only [ROM_END, ImageMop.halt]; bv_omega))]
+    rw [hpcW, hromW]
     exact hhalt
   · obtain ⟨m, W, hrun, hst⟩ := hbad hc
     exact stuck_never_halts s W m hrun hst.step_none _ (by decide) (by decide) hhalt

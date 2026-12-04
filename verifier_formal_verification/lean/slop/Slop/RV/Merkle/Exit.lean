@@ -25,17 +25,17 @@ set_option linter.unusedSimpArgs false
 `csrrw x0, cycle, x0`. -/
 theorem finish_error_stuck (S : State) (Aerr : Word) (hpc : S.pc = Aerr) (hAerr : Aerr.toNat % 4 = 0)
     (hAerrr : Aerr.toNat + 24 ≤ ROM_END) (herr : CodeAt S Aerr Code.finish_error)
-    (hsp1 : ROM_END + 16 ≤ (S.getReg 2#5).toNat) (hsp2 : (S.getReg 2#5).toNat ≤ RAM_END)
+    (hsp1 : ROM_END + 16 ≤ (S.getReg 2#5).toNat)
     (hsp3 : (S.getReg 2#5).toNat % 16 = 0) :
     ∃ n T, run n S = some T ∧ AtFinishError T := by
   have hL : Code.finish_error.length = 6 := by decide +kernel
-  simp only [ROM_END, RAM_END] at hAerrr hsp1 hsp2
+  simp only [ROM_END] at hAerrr hsp1
   obtain ⟨S6, hrun6, hpc6, -, -, hrom6, -, -⟩ := block_at Code.finish_error 0 4 FinErr.instrs FinErr.σ S Aerr
     [⟨2, -16, 0, 16⟩] [] (by rw [List.drop_zero]; exact FinErr.dec) FinErr.run (by decide) (by rw [hpc]; simp)
     hAerr (by rw [hL]; simp only [ROM_END]; omega) herr (by sym_side) (by simp) (by decide +kernel)
   refine ⟨4, S6, hrun6, by rw [hpc6]; bv_omega, by rw [hpc6]; simp only [ROM_END]; bv_omega, ?_⟩
-  rw [read_congr S6.mem S.mem _ 4 (fun j hj => hrom6 _ (by rw [hpc6]; simp only [ROM_END]; bv_omega)), hpc6]
-  exact herr 4 (by rw [hL]; decide)
+  rw [hrom6, hpc6]
+  exact codeMem_rom herr (by rw [hL]; simp only [ROM_END]; omega) 4 (by rw [hL]; decide)
 
 /-- The eight words `merkle_check` writes into `MERKLE.state` (word 7 first) read back. -/
 theorem readWords_merkle (m : Word → BitVec 8) (v0 v1 v2 v3 v4 v5 v6 v7 : Word) :
@@ -145,15 +145,14 @@ theorem mc_exit (s0 E : State) (A : Word) (F len : Nat) (root : Vector Word 8) (
       run_branch_f hcode hal hromL hrom6 94 0x04051063#32 (by decide +kernel) (by rw [hpc6])
         Cond.ne 10#5 0#5 0x40#32 (by decide +kernel) (by rw [r_zero5, hz0]; rfl)
     have hpc7 : S6.nextInstr.pc = A + BitVec.ofNat 32 (4 * 95) := by rw [next_pc, hpc6]; bv_omega
-    have hmem7 : ∀ b : Word, b.toNat < ROM_END → S6.nextInstr.mem b = E.mem b := fun b hb => by
-      rw [next_mem]; exact hrom6 b hb
+    have hmem7 : S6.nextInstr.rom = E.rom := by rw [next_rom]; exact hrom6
     have hcode7 : CodeAt S6.nextInstr A Code.merkle_check := codeAt_of_rom hcode hromL hmem7
     have hsp7 : S6.nextInstr.getReg 2#5 = E.getReg 2#5 := by rw [next_r]; exact hsp6
     have hsp7n : (S6.nextInstr.getReg 2#5).toNat = (E.getReg 2#5).toNat := by rw [hsp7]
     obtain ⟨S8, hrun8, hpc8, hin8, hrel8, hrom8, hout8, hfr8⟩ := block_at Code.merkle_check 95 14 MEpi.instrs
       MEpi.σ S6.nextInstr A [⟨2, 0, 96, 4⟩] [] MEpi.dec MEpi.run (by decide +kernel) hpc7 hal hromL hcode7
       (by sym_side) (by simp) (by decide +kernel)
-    have hRomE8 : ∀ b : Word, b.toNat < ROM_END → S8.mem b = E.mem b := fun b hb => (hrom8 b hb).trans (hmem7 b hb)
+    have hRomE8 : S8.rom = E.rom := hrom8.trans hmem7
     have hr1 : S8.getReg 1#5 = s0.getReg 1#5 :=
       exit_restore S6.nextInstr S8 E s0 1#5 92#32 4294967292#32 (by decide) (by decide) (by omega) hsp7
         (fun a h1 h2' => (by rw [next_mem]; exact hmemS6 a (by omega))) (Rel.reg_load MEpi.instrs MEpi.run hrel8 1#5 2 92#32 (by decide) (by decide +kernel) (by decide +kernel))
@@ -241,7 +240,7 @@ theorem mc_exit (s0 E : State) (A : Word) (F len : Nat) (root : Vector Word 8) (
     have hjal : run 1 (S6.setPC (A + BitVec.ofNat 32 (4 * 110))) =
         some (((S6.setPC (A + BitVec.ofNat 32 (4 * 110))).setPC (A + 0x3d4#32)).setReg 1#5
           (A + BitVec.ofNat 32 (4 * 110 + 4))) :=
-      run_jal (T := S6.setPC (A + BitVec.ofNat 32 (4 * 110))) hcode hal hromL (fun b hb => hrom6 b hb) 110 0x21c000ef#32 (by decide +kernel) rfl 1#5 0x21c#32
+      run_jal (T := S6.setPC (A + BitVec.ofNat 32 (4 * 110))) hcode hal hromL (hrom6) 110 0x21c000ef#32 (by decide +kernel) rfl 1#5 0x21c#32
         (by decide +kernel) (A + 0x3d4#32) (by bv_omega) (by bv_omega)
     have hjs := run_trans (run_trans hrun6 hbt) hjal
     set S' := ((S6.setPC (A + BitVec.ofNat 32 (4 * 110))).setPC (A + 0x3d4#32)).setReg 1#5
@@ -250,9 +249,9 @@ theorem mc_exit (s0 E : State) (A : Word) (F len : Nat) (root : Vector Word 8) (
     have hAe : (A + 0x3d4#32).toNat = A.toNat + 980 := by bv_omega
     have herr' : CodeAt S' (A + 0x3d4#32) Code.finish_error :=
       codeAt_of_rom herr (by rw [show Code.finish_error.length = 6 by decide +kernel]; simp only [ROM_END] at *; omega)
-        (fun b hb => hrom6 b hb)
+        (hrom6)
     obtain ⟨n, T, hT, hst⟩ := finish_error_stuck S' (A + 0x3d4#32) rfl (by bv_omega)
       (by rw [hAe]; simp only [ROM_END] at *; omega) herr' (by rw [hs']; simp only [ROM_END] at *; omega)
-      (by rw [hs']; simp only [RAM_END] at *; omega) (by rw [hs']; omega)
+      (by rw [hs']; omega)
     exact ⟨26 + 1 + 1 + n, T, run_trans hjs hT, fun h => absurd h hnr, fun _ => hst⟩
 end RV

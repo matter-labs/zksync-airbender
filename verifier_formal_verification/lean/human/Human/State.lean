@@ -1,7 +1,12 @@
 module
 
 @[expose] public section
-/-! # The machine state of Airbender: registers, PC, byte memory, the non-determinism input -/
+/-! # The machine state of Airbender: registers, PC, ROM image, RAM, the non-determinism input
+
+Below `ROM_END` there are two different things. ROM proper: the immutable setup image; instruction fetch and every
+LOAD below `ROM_END` read it, and nothing writes it (a STORE there has no next state). Shadow RAM: the RAM cells at
+those same low addresses; only delegations (precompiles) reach them, and what they hold never changes what a LOAD
+returns. So the state has `rom` (the image) and `mem` (RAM at every address, the shadow region included). -/
 
 namespace RV
 
@@ -10,7 +15,8 @@ abbrev Reg  := BitVec 5
 
 /-- Airbender memory map: ROM `[0, 2^22)` (code + constants, read-only; `common_constants/src/rom.rs`), RAM
 `[2^22, 2^32)` (the rest of the address space: the verifier initialises `MAX_NUM_INIT_WORDS = 2^30` words,
-`full_statement_verifier/src/unrolled_circuit_params.rs`). -/
+`full_statement_verifier/src/unrolled_circuit_params.rs`) for LOAD/STORE. Delegations act on RAM at any address
+(below `ROM_END`: shadow RAM). -/
 def ROM_END : Nat := 0x400000
 def RAM_END : Nat := 0x100000000
 
@@ -23,7 +29,9 @@ abbrev aligned  (addr : Word) (numBytes : Nat) : Prop := addr.toNat % numBytes =
 structure State where
   pc      : Word
   regFile : Reg → Word      -- stored values; read registers with `getReg` (x0 always reads as 0)
-  mem     : Word → BitVec 8 -- byte-addressed, little-endian
+  rom     : Word → BitVec 8 -- the setup image: fetch and LOADs below `ROM_END` read it; nothing writes it
+  mem     : Word → BitVec 8 -- RAM, byte-addressed, little-endian, every address: STOREs write it at `ROM_END` and
+                            --   above, delegations anywhere (below `ROM_END`: shadow RAM, which no LOAD reads)
   input   : List Word := []  -- the non-determinism input (CSR 0x7c0): the words not yet read
 
 namespace State
@@ -34,6 +42,11 @@ def setReg (s : State) (rd : Reg) (value : Word) : State :=
 /-- Go on to the following instruction. -/
 def nextInstr (s : State) : State := { s with pc := s.pc + 4 }
 def setPC (s : State) (target : Word) : State := { s with pc := target }
+/-- The bytes a LOAD sees: the ROM image below `ROM_END`, RAM above. -/
+def loadView (s : State) (addr : Word) : BitVec 8 := if addr.toNat < ROM_END then s.rom addr else s.mem addr
+/-- The memory a delegation call reads and writes: RAM at every address, INCLUDING READ-WRITE ACCESS TO THE SHADOW
+RAM BELOW `ROM_END` (RAM cells that no LOAD or fetch reads; the ROM image `rom` is never touched). -/
+def delegationRAM (s : State) : Word → BitVec 8 := s.mem
 /-- Jump to `target`; no next state unless it is 4-byte aligned (no compressed instructions). -/
 def jumpAligned (s : State) (target : Word) : Option State :=
   if target.toNat % 4 = 0 then some (s.setPC target) else none
@@ -64,10 +77,10 @@ def State.storeAll (s : State) : List (Word × Word) → State
   | []           => s
   | (a, w) :: ws => (s.store a w 4).storeAll ws
 
-/-- A delegation call's effect, then the next instruction; no next state unless every write is an aligned word in
-RAM. -/
+/-- A delegation call's effect on RAM (`delegationRAM`: shadow RAM below `ROM_END` included, read-write), then the
+next instruction; no next state unless every write is an aligned word. -/
 def State.applyEffect (s : State) (e : Effect) : Option State :=
-  if e.writes.all fun aw => decide (writable aw.1 4 ∧ aligned aw.1 4) then
+  if e.writes.all fun aw => decide (aligned aw.1 4) then
     some ((s.storeAll e.writes).setReg e.reg e.val).nextInstr
   else none
 

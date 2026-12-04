@@ -24,9 +24,9 @@ theorem main_reads_v (R : State) (codeM : List Word) (v0 v1 v2 v3 : Word) (rest 
     hb ▸ codeAt_take (codeAt_drop hmain 69 (by rw [hlen]; bv_omega)) 4
   rw [show (Code.main.drop 69).take 4 = [0x7c001573#32, 0x7c0015f3#32, 0x7c001673#32, 0x7c0016f3#32]
     by decide +kernel] at hc
-  have w : ∀ k (h : k < 4), read R.mem (0x14c#32 + BitVec.ofNat 32 (4 * k)) 4 =
+  have w : ∀ k (h : k < 4), read R.rom (0x14c#32 + BitVec.ofNat 32 (4 * k)) 4 =
       [0x7c001573#32, 0x7c0015f3#32, 0x7c001673#32, 0x7c0016f3#32][k] := fun k h => by
-    rw [← hc k (by simpa using h)]; congr 1
+    rw [← codeMem_rom hc (by decide) k (by simpa using h)]; congr 1
   set R1 := (R.setReg 10#5 v0).nextInstr.withInput (v1 :: v2 :: v3 :: rest) with hR1
   set R2 := (R1.setReg 11#5 v1).nextInstr.withInput (v2 :: v3 :: rest) with hR2
   set R3 := (R2.setReg 12#5 v2).nextInstr.withInput (v3 :: rest) with hR3
@@ -39,14 +39,17 @@ theorem main_reads_v (R : State) (codeM : List Word) (v0 v1 v2 v3 : Word) (rest 
   have m2 : R2.mem = R.mem := by rw [hR2]; simp [m1]
   have m3 : R3.mem = R.mem := by rw [hR3]; simp [m2]
   have m4 : R4.mem = R.mem := by rw [hR4]; simp [m3]
+  have o1 : R1.rom = R.rom := by rw [hR1]; simp
+  have o2 : R2.rom = R.rom := by rw [hR2]; simp [o1]
+  have o3 : R3.rom = R.rom := by rw [hR3]; simp [o2]
   have s1 := step_read R 0x7c001573#32 10#5 v0 _ (by rw [hpc]; decide) (by rw [hpc]; decide)
     (by rw [hpc]; exact w 0 (by decide)) (by decide +kernel) hin
   have s2 := step_read R1 0x7c0015f3#32 11#5 v1 _ (by rw [p1]; decide) (by rw [p1]; decide)
-    (by rw [p1, m1]; exact w 1 (by decide)) (by decide +kernel) rfl
+    (by rw [p1, o1]; exact w 1 (by decide)) (by decide +kernel) rfl
   have s3 := step_read R2 0x7c001673#32 12#5 v2 _ (by rw [p2]; decide) (by rw [p2]; decide)
-    (by rw [p2, m2]; exact w 2 (by decide)) (by decide +kernel) rfl
+    (by rw [p2, o2]; exact w 2 (by decide)) (by decide +kernel) rfl
   have s4 := step_read R3 0x7c0016f3#32 13#5 v3 _ (by rw [p3]; decide) (by rw [p3]; decide)
-    (by rw [p3, m3]; exact w 3 (by decide)) (by decide +kernel) rfl
+    (by rw [p3, o3]; exact w 3 (by decide)) (by decide +kernel) rfl
   refine ⟨R4, by rw [run_succ, s1, Option.bind_some, ← hR1, run_succ, s2, Option.bind_some, ← hR2, run_succ, s3,
     Option.bind_some, ← hR3, run_succ, s4, Option.bind_some, ← hR4]; rfl, p4, m4, by rw [hR4, withInput_input],
     ?_, ?_, ?_, ?_, ?_⟩
@@ -86,12 +89,12 @@ theorem main_f (U : State) (codeM codeF codeEP : List Word) (calleesEP : List (W
       (ofLimbs (v0.toNat : F) (v1.toNat : F) (v2.toNat : F) (v3.toNat : F) = poly4 (limbsAt U.mem 0x1401000#32) →
         W.pc = 0x178#32 ∧ (∀ r : Reg, calleeSaved r → W.getReg r = U.getReg r) ∧
         (∀ a : Word, 0x13fff80 ≤ a.toNat → (a.toNat < 0x13fff98 ∨ 0x13fffa8 ≤ a.toNat) → W.mem a = U.mem a) ∧
-        (∀ b : Word, b.toNat < ROM_END → W.mem b = U.mem b)) ∧
+        W.rom = U.rom) ∧
       (ofLimbs (v0.toNat : F) (v1.toNat : F) (v2.toNat : F) (v3.toNat : F) ≠ poly4 (limbsAt U.mem 0x1401000#32) →
         AtFinishError W) := by
   have hl : Code.main.length = 98 := by decide +kernel
   obtain ⟨_, e79⟩ := List.getElem?_eq_some_iff.mp hjf
-  simp only [ROM_END, RAM_END] at *
+  simp only [ROM_END] at *
   have h2n : (U.getReg 2#5).toNat = 0x13fff80 := by rw [h2]; rfl
   have eF : (0x38#32 + BitVec.ofNat 32 (4 * 73) + BitVec.ofNat 32 (4 * 6) + (Afs - 0x174#32) : Word) = Afs := by
     bv_omega
@@ -103,7 +106,7 @@ theorem main_f (U : State) (codeM codeF codeEP : List Word) (calleesEP : List (W
       rw [show ((Code.main.drop 73).take 6).length = 6 by decide +kernel,
         show (0x38#32 + BitVec.ofNat 32 (4 * 73) + BitVec.ofNat 32 (4 * 6) : Word) =
           0x38#32 + BitVec.ofNat 32 (4 * 79) by decide]
-      exact (hmain 79 (by omega)).trans e79)
+      exact (codeMem_rom hmain (by rw [hlen]; decide) 79 (by omega)).trans e79)
     djf (by rw [show ((Code.main.drop 73).take 6).length = 6 by decide +kernel, eF]; exact hAfs) (by sym_side)
     (by simp) (by decide +kernel)
   simp only [List.length_take, List.length_drop, hl, show min 6 (98 - 73) = 6 from rfl] at hrun0
@@ -112,8 +115,7 @@ theorem main_f (U : State) (codeM codeF codeEP : List Word) (calleesEP : List (W
   have j : ∀ r : Reg, r ≠ 1#5 → S.getReg r = T0.getReg r := fun r hr => by rw [hS, jal_getReg _ _ _ _ hr]
   have hpcS : S.pc = Afs := by rw [hS, jal_pc]; bv_omega
   have hraS : S.getReg 1#5 = 0x178#32 := by rw [hS, jal_getReg1]; rfl
-  have sromS : ∀ b : Word, b.toNat < 4194304 → S.mem b = U.mem b := fun b hb => by
-    rw [hS, jal_mem]; exact hrom0 b (by simp only [ROM_END]; omega)
+  have sromS : S.rom = U.rom := by rw [hS, set_rom, jump_rom]; exact hrom0
   have spS : S.getReg 2#5 = 0x13fff80#32 := by rw [j _ (by decide), hrel0.reg_same _ MainF.run _ (by decide +kernel), h2]
   have a0S : S.getReg 10#5 = 0x1401000#32 := by
     rw [j _ (by decide), hrel0.reg_var _ MainF.run 10#5 19 (by decide) (by decide +kernel),
@@ -165,8 +167,7 @@ theorem main_f (U : State) (codeM codeF codeEP : List Word) (calleesEP : List (W
     simp only [limbsAt, BitVec.reduceAdd, sv0, sv1, sv2, sv3]
   refine ⟨_, W, run_trans hrun0 hrun2, fun hc => ?_, fun hc => hbad (fun h => hc (hclaim.mp h))⟩
   obtain ⟨t1, t2, t3⟩ := hok (hclaim.mpr hc)
-  refine ⟨by rw [t1, hraS], fun r hr => (t2 r hr).trans (csS r hr), fun a h1 h2' => ?_, fun b hb => ?_⟩
-  · rw [t3 a (by right; rw [spS]; exact h1), sout a h2']
-  · rw [t3 b (by left; rw [spS]; simp only [BitVec.toNat_ofNat]; omega), sromS b (by omega)]
+  refine ⟨by rw [t1, hraS], fun r hr => (t2 r hr).trans (csS r hr), fun a h1 h2' => ?_, (run_rom hrun2).trans sromS⟩
+  rw [t3 a (by right; rw [spS]; exact h1), sout a h2']
 
 end RV

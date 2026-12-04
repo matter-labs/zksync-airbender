@@ -24,19 +24,19 @@ theorem symRun_mono : ∀ (instrs : List Instr) (S : State) (σ σ' : SState), R
     exact ⟨k', e1.trans c e', fun x hx => s' x (s1 x hx)⟩
 
 /-- A straight-line block of code: if the symbolic run succeeds and its side conditions hold, the machine runs the
-block (one step per word) to a state that the final symbolic state denotes; ROM is unchanged. -/
+block (one step per word) to a state that the final symbolic state denotes (the ROM image unchanged). -/
 theorem run_block : ∀ (code : List Word) (instrs : List Instr) (S : State) (σ σ' : SState) (A : Word),
     code.map decode = instrs.map some → Rel c σ S → CondsOK σ → S.pc = A → A.toNat % 4 = 0 →
     A.toNat + 4 * code.length ≤ ROM_END → CodeAt S A code → symRun instrs σ = some σ' →
     (∀ x ∈ σ'.conds, x.Holds c σ') →
     CondsOK σ' ∧ Ext c σ.pool σ'.pool ∧ (∀ x ∈ σ.conds, x ∈ σ'.conds) ∧
     ∃ S', run code.length S = some S' ∧ S'.pc = A + BitVec.ofNat 32 (4 * code.length) ∧ Rel c σ' S' ∧
-      ∀ b : Word, b.toNat < ROM_END → S'.mem b = S.mem b
+      S'.rom = S.rom
   | [], instrs, S, σ, σ', A, hdec, hrel, hcok, hpc, _, _, _, hrun, _ => by
     cases instrs with
     | nil =>
       simp only [symRun, Option.some.injEq] at hrun; subst hrun
-      exact ⟨hcok, Ext.refl c _ hrel.1, fun _ h => h, S, rfl, by simp [hpc], hrel, fun _ _ => rfl⟩
+      exact ⟨hcok, Ext.refl c _ hrel.1, fun _ h => h, S, rfl, by simp [hpc], hrel, rfl⟩
     | cons _ _ => simp at hdec
   | w :: ws, instrs, S, σ, σ', A, hdec, hrel, hcok, hpc, hal, hrom, hcode, hrun, hconds => by
     cases instrs with
@@ -51,19 +51,18 @@ theorem run_block : ∀ (code : List Word) (instrs : List Instr) (S : State) (σ
       obtain ⟨-, e'', s''⟩ := symRun_mono c is S1 σ1 σ' hrel1 k1 hrun
       have hc1 : ∀ x ∈ σ1.conds, x.Holds c σ1 := fun x hx =>
         (holds_ext c e'' σ1 σ' rfl rfl x (k1 x hx)).mp (hconds x (s'' x hx))
-      obtain ⟨hex, hrom1⟩ := hex hc1
+      replace hex := hex hc1
       -- the rest of the block, from `S1`
       have hcode1 : CodeAt S1 (A + 4#32) ws := by
-        intro j hj
-        rw [read_congr S1.mem S.mem _ 4 (fun t ht => hrom1 _ (by simp only [List.length_cons, ROM_END] at hrom ⊢; bv_omega))]
+        refine codeAt_of_rom (fun j hj => ?_) (by simp only [List.length_cons] at hrom; bv_omega) (exec_rom hex)
         have := hcode (j + 1) (by simp; omega)
         simp only [List.getElem_cons_succ] at this
         rw [← this]; congr 1; bv_omega
       obtain ⟨k', e', s', S', hrun', hpc', hrel', hrom'⟩ := run_block ws is S1 σ1 σ' (A + 4#32) hdec hrel1 k1
         (by rw [hpc1, hpc]; rfl) (by bv_omega) (by simp only [List.length_cons] at hrom; bv_omega) hcode1 hrun hconds
-      refine ⟨k', e1.trans c e', fun x hx => s' x (s1 x hx), S', ?_, ?_, hrel', fun b hb => (hrom' b hb).trans (hrom1 b hb)⟩
+      refine ⟨k', e1.trans c e', fun x hx => s' x (s1 x hx), S', ?_, ?_, hrel', hrom'.trans (exec_rom hex)⟩
       · rw [hlen, run_succ, step_fetch S w (by rw [hpc]; exact hal) (by rw [hpc]; simp only [List.length_cons] at hrom; omega)
-          (by have := hcode 0 (by simp); simpa [hpc] using this), hw, Option.bind_some, hex, Option.bind_some, hrun']
+          (by have := codeMem_rom hcode hrom 0 (by simp); simpa [hpc] using this), hw, Option.bind_some, hex, Option.bind_some, hrun']
       · rw [hpc']; simp only [List.length_cons]; bv_omega
 
 end RV.Sym

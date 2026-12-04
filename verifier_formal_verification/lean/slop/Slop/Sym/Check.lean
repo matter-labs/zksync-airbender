@@ -85,8 +85,8 @@ theorem checkCond_sound (σ : SState) (rs : List Region) (aps : List (Region × 
   | readable b k n =>
     simp only [checkCond, List.any_eq_true] at h
     obtain ⟨R, hmem, hc⟩ := h
-    obtain ⟨-, h2, -⟩ := covers_bounds c σ.pool R (hR R hmem) b k n hc
-    simp only [SCond.Holds, RV.readable]; simp only [RAM_END] at h2 ⊢; omega
+    obtain ⟨h1, h2, -⟩ := covers_bounds c σ.pool R (hR R hmem) b k n hc
+    simp only [SCond.Holds, RV.readable]; simp only [ROM_END, RAM_END] at h1 h2 ⊢; omega
   | writable b k n =>
     simp only [checkCond, List.any_eq_true] at h
     obtain ⟨R, hmem, hc⟩ := h

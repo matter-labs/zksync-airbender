@@ -49,11 +49,11 @@ structure MFrame (s0 : State) (F len : Nat) (root : Vector Word 8) (E : State) :
   v27 : read E.mem (s0.getReg 2#5 + 4294967244#32) 4 = s0.getReg 27#5
   mem : ∀ a : Word, a.toNat + F < (s0.getReg 2#5).toNat ∨ (s0.getReg 2#5).toNat ≤ a.toNat →
     a.toNat < MERKLE.toNat ∨ MERKLE.toNat + len ≤ a.toNat → E.mem a = s0.mem a
-  rom : ∀ b : Word, b.toNat < ROM_END → E.mem b = s0.mem b
+  rom : E.rom = s0.rom
 
-/-- The frame facts survive steps that change neither memory nor the frame's registers. -/
+/-- The frame facts survive steps that change neither memory, ROM nor the frame's registers. -/
 theorem MFrame.of_eq {s0 E E' : State} {F len : Nat} {root : Vector Word 8} (h : MFrame s0 F len root E)
-    (hm : E'.mem = E.mem) (hr : ∀ r : Reg, r = 2#5 ∨ r = 26#5 ∨ r = 25#5 ∨ r = 24#5 ∨ r = 23#5 ∨ r = 22#5 ∨
+    (hm : E'.mem = E.mem) (hrom : E'.rom = E.rom) (hr : ∀ r : Reg, r = 2#5 ∨ r = 26#5 ∨ r = 25#5 ∨ r = 24#5 ∨ r = 23#5 ∨ r = 22#5 ∨
       r = 21#5 ∨ r = 20#5 ∨ r = 19#5 ∨ r = 18#5 → E'.getReg r = E.getReg r) : MFrame s0 F len root E' := by
   have hr' := hr
   obtain ⟨a, b, c, d, e, f, g, i, j, k, v1, v8, v9, v18, v19, v20, v21, v22, v23, v24, v25, v26, v27, m, rom⟩ := h
@@ -64,6 +64,6 @@ theorem MFrame.of_eq {s0 E E' : State} {F len : Nat} {root : Vector Word 8} (h :
     by rw [hm]; exact v1, by rw [hm]; exact v8, by rw [hm]; exact v9, by rw [hm]; exact v18, by rw [hm]; exact v19,
     by rw [hm]; exact v20, by rw [hm]; exact v21, by rw [hm]; exact v22, by rw [hm]; exact v23, by rw [hm]; exact v24,
     by rw [hm]; exact v25, by rw [hm]; exact v26, by rw [hm]; exact v27,
-    fun x hx hy => by rw [hm]; exact m x hx hy, fun x hx => by rw [hm]; exact rom x hx⟩
+    fun x hx hy => by rw [hm]; exact m x hx hy, hrom.trans rom⟩
 
 end RV

@@ -59,10 +59,11 @@ theorem merkle_from9 (A : Word) (s S : State) (L R : Word)
       (by rw [h12]; simp only [RAM_END]; omega) (by rw [h10, h12]; omega)
   -- the tail call `jal x0, blake2s_compress`
   set Ab := A + 284#32 + 0xFFFFDB7C#32 with hAb
-  have hfetch : read S'.mem S'.pc 4 = 0xb7dfd06f#32 := by
-    rw [hpc', read_congr S'.mem S.mem _ 4 (fun j hj => hromB _ (by simp only [ROM_END]; bv_omega))]
+  have hfetch : read S'.rom S'.pc 4 = 0xb7dfd06f#32 := by
+    rw [hpc', hromB]
     have hw : ∀ h : 71 < Code.merkle_step.length, Code.merkle_step[71]'h = 0xb7dfd06f#32 := by decide +kernel
-    exact (hcode 71 (by rw [show Code.merkle_step.length = 72 from rfl]; omega)).trans (hw _)
+    exact (codeMem_rom hcode (by rw [show Code.merkle_step.length = 72 from rfl]; simp only [ROM_END]; omega) 71
+      (by rw [show Code.merkle_step.length = 72 from rfl]; omega)).trans (hw _)
   have hstep : step S' = some ((S'.setPC Ab).setReg 0#5 (S'.pc + 4)) := by
     rw [step_fetch S' _ (by rw [hpc']; bv_omega) (by rw [hpc']; simp only [ROM_END]; bv_omega) hfetch,
       show decode 0xb7dfd06f#32 = some (.jal 0#5 0xFFFFDB7C#32) by decide +kernel, Option.bind_some,
@@ -72,7 +73,7 @@ theorem merkle_from9 (A : Word) (s S : State) (L R : Word)
   have xr : ∀ r : Reg, X.getReg r = S'.getReg r := fun r => by rw [hX, setReg0_getReg, setPC_getReg']
   have xm : X.mem = S'.mem := by rw [hX, setPC_setReg_mem]
   have xsp : X.getReg 2#5 = s.getReg 2#5 := by rw [xr, r2, h2]; bv_omega
-  have xrom : ∀ b : Word, b.toNat < ROM_END → X.mem b = S.mem b := fun b hb => by rw [xm, hromB b hb]
+  have xrom : X.rom = S.rom := by rw [hX, set_rom, jump_rom]; exact hromB
   have xpc : X.pc = Ab := by rw [hX]; rfl
   obtain ⟨n, U, hrunU, hpcU, hpost, hcsU, hmemU⟩ := blake2s_compress_impl Ab X xpc (by simp)
     ⟨by rw [xpc]; exact codeAt_of_rom hbl hAbr xrom,
@@ -133,7 +134,7 @@ theorem merkle_side (C : List Word) (hC : C.take 9 = Code.merkle_step.take 9) (h
       read S.mem (S.getReg 2#5 + 12#32) 4 = s.getReg 1#5 ∧ read S.mem (S.getReg 2#5 + 8#32) 4 = s.getReg 8#5 ∧
       (∀ r : Reg, calleeSaved r → r ≠ 2#5 → r ≠ 8#5 → S.getReg r = s.getReg r) ∧
       (∀ a : Word, a.toNat + 8 < (s.getReg 2#5).toNat ∨ (s.getReg 2#5).toNat ≤ a.toNat → S.mem a = s.mem a) ∧
-      (∀ b : Word, b.toNat < ROM_END → S.mem b = s.mem b) := by
+      S.rom = s.rom := by
   have hsp1' := hsp1
   have hsp2' := hsp2
   simp only [ROM_END, RAM_END] at hsp1' hsp2'
@@ -170,12 +171,12 @@ theorem merkle_side (C : List Word) (hC : C.take 9 = Code.merkle_step.take 9) (h
         read S.mem (S.getReg 2#5 + 12#32) 4 = s.getReg 1#5 ∧ read S.mem (S.getReg 2#5 + 8#32) 4 = s.getReg 8#5 ∧
         (∀ r : Reg, calleeSaved r → r ≠ 2#5 → r ≠ 8#5 → S.getReg r = s.getReg r) ∧
         (∀ a : Word, a.toNat + 8 < (s.getReg 2#5).toNat ∨ (s.getReg 2#5).toNat ≤ a.toNat → S.mem a = s.mem a) ∧
-        (∀ b : Word, b.toNat < ROM_END → S.mem b = s.mem b) := by
+        S.rom = s.rom := by
     intro m S hrun hpcS hm hr h11 h12
     have h2 : S.getReg 2#5 = S1.getReg 2#5 := hr _ (by decide) (by decide)
     refine ⟨4 + m, S, run_trans hrun1 hrun, hpcS, h2.trans s1sp, (hr _ (by decide) (by decide)).trans
       (s1r _ (by decide +kernel)), h11, h12, by rw [hm, h2]; exact hra, by rw [hm, h2]; exact hs0,
-      fun r hr' h2' h8' => ?_, fun a ha => by rw [hm]; exact m1 a ha, fun b hb => by rw [hm]; exact hrom1 b hb⟩
+      fun r hr' h2' h8' => ?_, fun a ha => by rw [hm]; exact m1 a ha, (run_rom hrun).trans hrom1⟩
     rcases calleeSaved_cases r hr' with h|h|h|h|h|h|h|h|h|h|h|h|h <;> subst h <;>
       first | exact absurd rfl h2' | exact absurd rfl h8' |
         exact (hr _ (by decide) (by decide)).trans (s1r _ (by decide +kernel))

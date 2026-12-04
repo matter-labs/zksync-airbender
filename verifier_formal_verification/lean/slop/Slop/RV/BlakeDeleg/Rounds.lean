@@ -113,7 +113,7 @@ theorem read_of_outside {m m' : Word → BitVec 8} {p : Word} {n : Nat}
 theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.toNat % 128 = 0)
     (hr : p.toNat + 192 ≤ RAM_END) (h10 : s.getReg 10 = p) (h11 : s.getReg 11 = p + 128#32)
     (h12 : s.getReg 12 = blakeCtl 0) (hpc : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 28 ≤ ROM_END)
-    (hcode : ∀ k < 7, read s.mem (s.pc + BitVec.ofNat 32 (4 * k)) 4 = 0x7c701073#32) :
+    (hcode : ∀ k < 7, read s.rom (s.pc + BitVec.ofNat 32 (4 * k)) 4 = 0x7c701073#32) :
     ∀ k ≤ 7, ∃ t, run k s = some t ∧ BlakeAfter s t p k := by
   intro k hk
   induction k with
@@ -126,9 +126,8 @@ theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.to
     have t11 : t.getReg 11 = p + 128#32 := (rr 11 (by decide)).trans h11
     have tpcn : t.pc.toNat = s.pc.toNat + 4 * k := by
       rw [hpc']; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
-    have hfetch : read t.mem t.pc 4 = 0x7c701073#32 := by
-      rw [read_congr t.mem s.mem _ 4 (fun j hj => hm _ (Or.inl (by
-        simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))), hpc']
+    have hfetch : read t.rom t.pc 4 = 0x7c701073#32 := by
+      rw [run_rom hrun, hpc']
       exact hcode k hk7
     -- what the call reads: the state (unchanged so far), the extended state, the block (unchanged)
     have th : readWords t.mem p 8 = readWords s.mem p 8 := by rw [hh, ite_eq_right (by omega)]
@@ -156,17 +155,17 @@ theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.to
     set ws := writesAt p h' ++ writesAt (p + 32#32) v' with hws
     have p32 : (p + 32#32).toNat = p.toNat + 32 := by
       simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
-    have wok : ∀ aw ∈ ws, aw.1.toNat + 4 ≤ 2 ^ 32 ∧ writable aw.1 4 ∧ aligned aw.1 4 ∧
+    have wok : ∀ aw ∈ ws, aw.1.toNat + 4 ≤ 2 ^ 32 ∧ aligned aw.1 4 ∧
         p.toNat ≤ aw.1.toNat ∧ aw.1.toNat + 4 ≤ p.toNat + 96 := by
       intro aw haw
       rcases List.mem_append.mp haw with h1 | h1
       · obtain ⟨j, hj, e⟩ := writesAt_addr p h' (by omega) aw h1
-        simp only [writable, aligned, ROM_END, RAM_END]; omega
+        simp only [aligned]; omega
       · obtain ⟨j, hj, e⟩ := writesAt_addr (p + 32#32) v' (by omega) aw h1
-        simp only [writable, aligned, ROM_END, RAM_END]; omega
+        simp only [aligned]; omega
     have happ : ∃ t', t.applyEffect { writes := ws, reg := 12, val := blakeCtl (k + 1) } = some t' := by
       unfold State.applyEffect
-      rw [ite_eq_left (List.all_eq_true.mpr fun aw haw => decide_eq_true ⟨(wok aw haw).2.1, (wok aw haw).2.2.1⟩)]
+      rw [ite_eq_left (List.all_eq_true.mpr fun aw haw => decide_eq_true (wok aw haw).2.1)]
       exact ⟨_, rfl⟩
     obtain ⟨t', ht'⟩ := happ
     obtain ⟨m', pc', in', rg'⟩ := applyEffect_some ht'

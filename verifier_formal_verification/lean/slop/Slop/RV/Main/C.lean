@@ -33,14 +33,13 @@ theorem main_c (U : State) (codeM : List Word) (Af : Word) (c p e0 e1 e2 e3 d0 d
       W.getReg 12#5 = e0 ∧ W.getReg 13#5 = e1 ∧ W.getReg 14#5 = e2 ∧ W.getReg 15#5 = e3 ∧
       W.getReg 16#5 = d0 ∧ W.getReg 17#5 = d1 ∧
       (∀ i : Reg, 18 ≤ i.toNat → i.toNat ≤ 25 → W.getReg i = 0) ∧
-      (∀ b : Word, b.toNat < ROM_END → W.mem b = U.mem b) := by
+      W.rom = U.rom := by
   have hl : Code.main.length = 98 := by decide +kernel
   have lf : Code.finish_success.length = 30 := by decide +kernel
   have le : Code.finish_success_extended.length = 33 := by decide +kernel
   obtain ⟨_, e97⟩ := List.getElem?_eq_some_iff.mp hj5
   have h2n : (U.getReg 2#5).toNat = 0x13fff80 := by rw [h2]; rfl
   have h19n : (U.getReg 19#5).toNat = 0x1401000 := by rw [h19]; rfl
-  simp only [ROM_END, RAM_END] at *
   have hc5 : CodeAt U (0x38#32 + BitVec.ofNat 32 (4 * 82)) ((Code.main.drop 82).take 15) :=
     hb5 ▸ codeAt_take (codeAt_drop hmain 82 (by rw [hlen]; bv_omega)) 15
   obtain ⟨T5, hrun5, hrel5, hrom5, hout5, -⟩ := block_jal _ Main5.instrs Main5.σ U _ (Af - 0x1bc#32) [rF, rBl]
@@ -49,15 +48,14 @@ theorem main_c (U : State) (codeM : List Word) (Af : Word) (c p e0 e1 e2 e3 d0 d
       rw [show ((Code.main.drop 82).take 15).length = 15 by decide +kernel,
         show (0x38#32 + BitVec.ofNat 32 (4 * 82) + BitVec.ofNat 32 (4 * 15) : Word) =
           0x38#32 + BitVec.ofNat 32 (4 * 97) by decide]
-      exact (hmain 97 (by omega)).trans e97)
+      exact (codeMem_rom hmain (by rw [hlen]; decide) 97 (by omega)).trans e97)
     dj5 (by simp; bv_omega) (by sym_side) (by simp) (by decide +kernel)
   simp only [List.length_take, List.length_drop, hl, show min 15 (98 - 82) = 15 from rfl] at hrun5
   set S1 := (T5.setPC (0x38#32 + BitVec.ofNat 32 (4 * 82) + BitVec.ofNat 32 (4 * 15) + (Af - 0x1bc#32))).setReg 1#5
     (0x38#32 + BitVec.ofNat 32 (4 * 82) + BitVec.ofNat 32 (4 * 15) + 4) with hS1
   have j1 : ∀ r : Reg, r ≠ 1#5 → S1.getReg r = T5.getReg r := fun r hr => by rw [hS1, jal_getReg _ _ _ _ hr]
   have hpc1 : S1.pc = Af := by rw [hS1, jal_pc]; bv_omega
-  have s1rom : ∀ b : Word, b.toNat < 4194304 → S1.mem b = U.mem b := fun b hb => by
-    rw [hS1, jal_mem]; exact hrom5 b (by simp only [ROM_END]; omega)
+  have s1rom : S1.rom = U.rom := by rw [hS1, set_rom, jump_rom]; exact hrom5
   have s1sp : S1.getReg 2#5 = 0x13fff80#32 := by
     rw [j1 _ (by decide), hrel5.reg_same _ Main5.run _ (by decide +kernel), h2]
   have s1a0 : S1.getReg 10#5 = 0x13fffa8#32 := by
@@ -92,8 +90,7 @@ theorem main_c (U : State) (codeM : List Word) (Af : Word) (c p e0 e1 e2 e3 d0 d
       (by rw [s1sp]; decide) (by rw [s1sp]; decide) (by rw [s1sp]; decide) (by decide) (by decide)
   rw [s1sp] at h22 h102 f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15
   simp only [BitVec.reduceAdd] at h22 h102 f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15
-  have s2rom : ∀ b : Word, b.toNat < 4194304 → S2.mem b = U.mem b := fun b hb => by
-    rw [hrom2 b (by simp only [ROM_END]; omega), s1rom b hb]
+  have s2rom : S2.rom = U.rom := hrom2.trans s1rom
   obtain ⟨m2, W, hrun2, hpcW, r10, r11, r12, r13, r14, r15, r16, r17, r18, r19, r20, r21, r22, r23, r24, r25,
     hromW⟩ := finish_extended_run (Af + 0x78#32) (by bv_omega) (by bv_omega) S2
       (codeAt_of_rom hext (by rw [le]; simp only [ROM_END]; bv_omega) s2rom) hpc2 (by rw [h102, h22]; rfl)
@@ -107,7 +104,6 @@ theorem main_c (U : State) (codeM : List Word) (Af : Word) (c p e0 e1 e2 e3 d0 d
   · intro i h1 h2'
     have : i = 18#5 ∨ i = 19#5 ∨ i = 20#5 ∨ i = 21#5 ∨ i = 22#5 ∨ i = 23#5 ∨ i = 24#5 ∨ i = 25#5 := by bv_omega
     rcases this with h|h|h|h|h|h|h|h <;> subst h <;> assumption
-  · intro b hb
-    rw [hromW b hb, s2rom b hb]
+  · exact hromW.trans s2rom
 
 end RV

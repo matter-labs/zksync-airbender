@@ -20,12 +20,12 @@ The proofs are `RV.program_correct` and `RV.program_correct_mop` in `slop/Slop/R
 namespace RV
 open ABI
 
-/-- A flat binary (such as `build/app.bin` = `Image.bytes`: the code, then the `.rodata` load image) is in memory
-from address 0. -/
+/-- A flat binary (such as `build/app.bin` = `Image.bytes`: the code, then the `.rodata` load image) is the ROM
+image from address 0. -/
 def ImageLoaded (bytes : Array (BitVec 8)) (s : State) : Prop :=
-  ∀ i (h : i < bytes.size), s.mem (BitVec.ofNat 32 i) = bytes[i]
+  ∀ i (h : i < bytes.size), s.rom (BitVec.ofNat 32 i) = bytes[i]
 
-/-- RAM is zero, as Airbender guarantees at start. -/
+/-- RAM is zero, as Airbender guarantees at start (the shadow RAM below `ROM_END` is arbitrary). -/
 def RamZero (s : State) : Prop := ∀ addr : Word, ROM_END ≤ addr.toNat → addr.toNat < RAM_END → s.mem addr = 0
 
 /-- A register value as a BabyBear element. -/

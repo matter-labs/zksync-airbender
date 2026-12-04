@@ -86,7 +86,7 @@ theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP :
         poly4 (ofLimbs (bb y0) (bb y1) (bb y2) (bb y3)) ∧
       W.getReg 16 = (blake5 #v[x, y0, y1, y2, y3])[0] ∧ W.getReg 17 = (blake5 #v[x, y0, y1, y2, y3])[1] ∧
       (∀ i : Reg, 18 ≤ i.toNat → i.toNat ≤ 25 → W.getReg i = 0) ∧
-      (∀ b : Word, b.toNat < ROM_END → W.mem b = s.mem b)) ∧
+      W.rom = s.rom) ∧
     (¬ (claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ pathOK #v[x, y0, y1, y2, y3] root path) →
       ∃ m W, run m s = some W ∧ AtFinishError W) := by
   have get : ∀ i (h : i < 98), codeM[i]? = some codeM[i]! := fun i h => by
@@ -96,8 +96,7 @@ theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP :
   -- `_start` and `init`, with the input empty
   set s0 := s.withInput [] with hs0
   obtain ⟨m0, S0, hrun0, hpc0, h20, hra0, hm0⟩ := start_run s0 hpc cStart
-  have hrom0 : ∀ b : Word, b.toNat < ROM_END → S0.mem b = s.mem b := fun b hb =>
-    hm0 b (by simp only [ROM_END] at hb; omega)
+  have hrom0 : S0.rom = s.rom := by rw [run_rom hrun0, hs0, withInput_rom]
   obtain ⟨mI, S2, hrunI, hpc2, h2S2, hcp2, hrom2⟩ := main_init S0 codeM codeI Ai src hI hIl hAi hAir hsrc hpc0 h20 hra0
     (codeAt_of_rom cMain (by rw [hlen]; simp only [ROM_END]; decide) hrom0) hlen hb0 _ (get 12 (by decide)) dj0
     (codeAt_of_rom cInit (by rw [hIl]; simp only [ROM_END]; omega) hrom0)
@@ -106,17 +105,17 @@ theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP :
   have hrunP := hlift s.input
   rw [show s0.withInput s.input = s from rfl] at hrunP
   set R := S2.withInput s.input with hR
-  have hromR : ∀ b : Word, b.toNat < ROM_END → R.mem b = s.mem b := fun b hb => by
-    rw [hR, withInput_mem, hrom2 b hb, hrom0 b hb]
+  have hromR : R.rom = s.rom := by rw [hR, withInput_rom, hrom2, hrom0]
   -- the input reads
   obtain ⟨R', hrunR, hpcR', hmR', hinR', h20R, h21R, h22R, h23R, h24R, hregR⟩ :=
     main_reads R codeM x y0 y1 y2 y3 (v0 :: v1 :: v2 :: v3 :: (pathInput root path ++ rest))
     (by rw [hR, withInput_pc, hpc2]) (codeAt_of_rom cMain (by rw [hlen]; simp only [ROM_END]; decide) hromR) hlen hbR
     (by rw [hR, withInput_input, hin])
-  have hromR' : ∀ b : Word, b.toNat < ROM_END → R'.mem b = s.mem b := fun b hb => by rw [hmR', hromR b hb]
+  have hromR' : R'.rom = s.rom := (run_rom hrunR).trans hromR
+  have lvR' : R'.loadView = R.loadView := by funext a; simp only [State.loadView, hmR', run_rom hrunR]
   -- `main`, parts A and B, with the input empty
   set Rq := R'.withInput [] with hRq
-  have hromRq : ∀ b : Word, b.toNat < ROM_END → Rq.mem b = s.mem b := fun b hb => by rw [hRq, withInput_mem]; exact hromR' b hb
+  have hromRq : Rq.rom = s.rom := by rw [hRq, withInput_rom]; exact hromR'
   obtain ⟨mA, T, hrunA, hpcT, h2T, h9T, hpT, hpT', hcsT, htabT, hhiT, hromT⟩ :=
     main_a S0 Rq codeM Ac Ap src x hAc hAc4 hAp hAp4 hApr hsrc (by rw [hRq, withInput_pc, hpcR'])
       (by rw [hRq, withInput_getReg, hregR _ (by decide) (by decide) (by decide) (by decide) (by decide), hR,
@@ -131,8 +130,8 @@ theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP :
       (codeAt_of_rom cAdd (by simp only [Code.add_mod, List.length_cons, List.length_nil, ROM_END]; bv_omega) hromRq)
       (codeAt_of_rom cCoef (by rw [coeffs_length]; simp only [ROM_END]; omega) hrom0)
       (codeAt_of_rom cCoef4 (by rw [coeffs4_length]; simp only [ROM_END]; bv_omega) hrom0)
-      (fun a ha => by rw [hRq, withInput_mem, hmR', hR, withInput_mem, hcp2 a ha]) hxP
-  have hromT' : ∀ b : Word, b.toNat < ROM_END → T.mem b = s.mem b := fun b hb => (hromT b hb).trans (hromRq b hb)
+      (fun a ha => by rw [hRq, withInput_loadView, lvR', hR, withInput_loadView, hcp2 a ha]) hxP
+  have hromT' : T.rom = s.rom := hromT.trans hromRq
   have kT : ∀ r : Reg, r = 20#5 ∨ r = 21#5 ∨ r = 22#5 ∨ r = 23#5 ∨ r = 24#5 → T.getReg r = R'.getReg r := fun r hr => by
     rw [hcsT r (by rcases hr with rfl|rfl|rfl|rfl|rfl <;> rv_callee_saved) (by rcases hr with rfl|rfl|rfl|rfl|rfl <;> decide),
       hRq, withInput_getReg]
@@ -141,15 +140,17 @@ theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP :
       x y0 y1 y2 y3 hpcT h2T h9T rfl ((kT _ (by decide)).trans h20R) ((kT _ (by decide)).trans h21R)
       ((kT _ (by decide)).trans h22R) ((kT _ (by decide)).trans h23R) ((kT _ (by decide)).trans h24R) htabT
       (fun a h1 h2 => by
-        rw [hhiT a (by omega), hRq, withInput_mem, hmR', hR, withInput_mem, hcp2 a (by omega),
-          blockCopy_outside _ _ _ _ _ (by bv_omega), hm0 a (by right; omega)]
+        rw [hhiT a (by omega), hRq, withInput_mem, hmR', hR, withInput_mem,
+          ← loadView_high _ _ (by simp only [ROM_END]; omega), hcp2 a (by omega),
+          blockCopy_outside _ _ _ _ _ (by bv_omega), loadView_high _ _ (by simp only [ROM_END]; omega),
+          hm0 a (by right; omega)]
         exact hram a (by simp only [ROM_END]; omega) (by simp only [RAM_END]; omega))
       (codeAt_of_rom cMain (by rw [hlen]; simp only [ROM_END]; decide) hromT') hlen hb3
       _ (get 33 (by decide)) dj3
       (codeAt_of_rom cEP (by simp only [ROM_END]; omega) hromT')
       (fun c hc => codeAt_of_rom (cCal c hc) (by have := hcalr c hc; simp only [ROM_END]; omega) hromT')
       (codeAt_of_rom cBl (by simp only [ROM_END]; omega) hromT') hy0p hy1p hy2p hy3p
-  have hromU' : ∀ b : Word, b.toNat < ROM_END → U.mem b = s.mem b := fun b hb => (hromU b hb).trans (hromT' b hb)
+  have hromU' : U.rom = s.rom := hromU.trans hromT'
   obtain ⟨-, hliftAB⟩ := run_lift _ Rq U (run_trans hrunA hrunB) rfl
   have hrunAB := hliftAB R'.input
   rw [show Rq.withInput R'.input = R' from rfl] at hrunAB
@@ -157,16 +158,14 @@ theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP :
   -- the claim reads
   obtain ⟨U2, hrunV, hpcU2, hmU2, hinU2, h10U2, h11U2, h12U2, h13U2, hregU2⟩ := main_reads_v U1 codeM v0 v1 v2 v3 (pathInput root path ++ rest)
     (by rw [hU1, withInput_pc, hpcU]) (codeAt_of_rom cMain (by rw [hlen]; simp only [ROM_END]; decide)
-      (fun b hb => by rw [hU1, withInput_mem]; exact hromU' b hb)) hlen hbV (by rw [hU1, withInput_input, hinR'])
-  have hromU2 : ∀ b : Word, b.toNat < ROM_END → U2.mem b = s.mem b := fun b hb => by
-    rw [hmU2, hU1, withInput_mem]; exact hromU' b hb
+      (by rw [hU1, withInput_rom]; exact hromU')) hlen hbV (by rw [hU1, withInput_input, hinR'])
+  have hromU2 : U2.rom = s.rom := by rw [run_rom hrunV, hU1, withInput_rom]; exact hromU'
   have rU2 : ∀ r : Reg, r ≠ 10#5 → r ≠ 11#5 → r ≠ 12#5 → r ≠ 13#5 → U2.getReg r = U.getReg r := fun r a b c d => by
     rw [hregU2 r a b c d, hU1, withInput_getReg]
   have mU2 : U2.mem = U.mem := by rw [hmU2, hU1, withInput_mem]
   -- `fs_check` (with the input empty, then lifted: it reads none)
   set U2q := U2.withInput [] with hU2q
-  have hromU2q : ∀ b : Word, b.toNat < ROM_END → U2q.mem b = s.mem b := fun b hb => by
-    rw [hU2q, withInput_mem]; exact hromU2 b hb
+  have hromU2q : U2q.rom = s.rom := by rw [hU2q, withInput_rom]; exact hromU2
   obtain ⟨mF, W1q, hrunFq, hokF, hbadF⟩ := main_f U2q codeM codeF codeEP calleesEP FEP Afs Aep Aerr hEP hEPr hEP4 hFEP
     hcalr hAfs (by simp only [ROM_END]; omega) hlenF hbFA hbFB _ (getF 53 (by decide)) djF53 _ (getF 112 (by decide))
     djF112 hAerr (by simp only [ROM_END]; omega) v0 v1 v2 v3 (by rw [hU2q, withInput_pc]; exact hpcU2)
@@ -198,13 +197,12 @@ theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP :
     exact hbadF (fun h => hc (hclaim.mpr h))
   obtain ⟨hpcW1q, hcsW1q, hmW1q, hromW1q⟩ := hokF (hclaim.mp hc)
   have hpcW1 : W1.pc = 0x178#32 := by rw [hW1, withInput_pc, hpcW1q]
-  have hromW1 : ∀ b : Word, b.toNat < ROM_END → W1.mem b = U2.mem b := fun b hb => by
-    rw [hW1, withInput_mem, hromW1q b hb, hU2q, withInput_mem]
+  have hromW1 : W1.rom = U2.rom := by rw [hW1, withInput_rom, hromW1q, hU2q, withInput_rom]
   have hcsW1 : ∀ i, calleeSaved i → W1.getReg i = U2.getReg i := fun i hi => by
     rw [hW1, withInput_getReg, hcsW1q i hi, hU2q, withInput_getReg]
   have hmW1 : ∀ a : Word, 0x13fff80 ≤ a.toNat → (a.toNat < 0x13fff98 ∨ 0x13fffa8 ≤ a.toNat) → W1.mem a = U2.mem a :=
     fun a h1 h2 => by rw [hW1, withInput_mem, hmW1q a h1 h2, hU2q, withInput_mem]
-  have hromW1' : ∀ b : Word, b.toNat < ROM_END → W1.mem b = s.mem b := fun b hb => (hromW1 b hb).trans (hromU2 b hb)
+  have hromW1' : W1.rom = s.rom := hromW1.trans hromU2
   have csW1 : ∀ r : Reg, calleeSaved r → W1.getReg r = U.getReg r := fun r hr => by
     rw [hcsW1 r hr, rU2 r (by rintro rfl; simp [calleeSaved] at hr) (by rintro rfl; simp [calleeSaved] at hr)
       (by rintro rfl; simp [calleeSaved] at hr) (by rintro rfl; simp [calleeSaved] at hr)]
@@ -231,7 +229,7 @@ theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP :
   · exact ⟨fun h => absurd h.2 hp, fun _ => ⟨_, W2, hrunW2, hbadM hp⟩⟩
   refine ⟨fun _ => ?_, fun h => absurd ⟨hc, hp⟩ h⟩
   obtain ⟨hpcW2, hcsW2, -, hmW2, hromW2⟩ := hokM hp
-  have hromW2' : ∀ b : Word, b.toNat < ROM_END → W2.mem b = s.mem b := fun b hb => (hromW2 b hb).trans (hromW1' b hb)
+  have hromW2' : W2.rom = s.rom := hromW2.trans hromW1'
   have csW2 : ∀ r : Reg, calleeSaved r → W2.getReg r = U.getReg r := fun r hr => (hcsW2 r hr).trans (csW1 r hr)
   have mW2 : ∀ a : Word, 0x13fff80 ≤ a.toNat → (a.toNat < 0x13fff98 ∨ 0x13fffa8 ≤ a.toNat) → a.toNat < 0x1401100 →
       W2.mem a = U.mem a := fun a h1 h2 h3 => by
@@ -254,7 +252,7 @@ theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP :
       _ (get 97 (by decide)) dj5
       (codeAt_of_rom cFin (by rw [lf]; simp only [ROM_END]; omega) hromW2')
       (codeAt_of_rom cExt (by rw [le]; simp only [ROM_END]; bv_omega) hromW2')
-  have hW : ∀ b : Word, b.toNat < ROM_END → W.mem b = s.mem b := fun b hb => (hromW b hb).trans (hromW2' b hb)
+  have hW : W.rom = s.rom := hromW.trans hromW2'
   refine ⟨_, W, run_trans hrunW2 hrunC, hpcW, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rz, hW⟩
   · rw [r10]; rfl
   · rw [r11]; exact hpT

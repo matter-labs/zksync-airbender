@@ -29,9 +29,9 @@ theorem run_callAtW {entry : Word} {code : List Word} {callees : List (Word × L
     (h : ∀ S1, S1.pc = S.getReg 1 → post S S1 → (∀ i, calleeSaved i → S1.getReg i = S.getReg i) →
       (∀ a : Word, a.toNat + frame < (S.getReg 2).toNat ∨ (S.getReg 2).toNat ≤ a.toNat →
         a.toNat < (S.getReg 10).toNat ∨ (S.getReg 10).toNat + len ≤ a.toNat → S1.mem a = S.mem a) →
-      ∃ m s', run m S1 = some s' ∧ P s') : ∃ m s', run m S = some s' ∧ P s' := by
+      S1.rom = S.rom → ∃ m s', run m S1 = some s' ∧ P s') : ∃ m s', run m S = some s' ∧ P s' := by
   obtain ⟨n, S1, h1, h2, h3, h4, h5⟩ := hI S hpc hcal hc hpre
-  exact run_of_run S S1 n P h1 (h S1 h2 h3 h4 h5)
+  exact run_of_run S S1 n P h1 (h S1 h2 h3 h4 h5 (run_rom h1))
 
 /-- `rv_frame` for `ReturnsW`. -/
 syntax "rv_frameW" (" with " term,*)? : tactic

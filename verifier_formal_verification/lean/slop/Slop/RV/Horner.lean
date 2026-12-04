@@ -104,27 +104,26 @@ theorem ext4_horner_impl (A : Word) (codeM : List Word) (calleesM : List (Word �
     exact ⟨by decide, e4_zero⟩
   rcases (by bv_omega : s.getReg 12#5 = 0#32 ∨ 1 ≤ (s.getReg 12#5).toNat) with hn | hn
   · -- `n = 0`: to the epilogue
-    have hbr := run_branch_t hcode1 hal hromL (fun _ _ => rfl) 13 0x02060a63#32 (by decide +kernel) hpc1 .eq 12#5
+    have hbr := run_branch_t hcode1 hal hromL rfl 13 0x02060a63#32 (by decide +kernel) hpc1 .eq 12#5
       0#5 0x34#32 decode_ext4_horner_02060a63 (by rw [s1r 12#5 (by decide +kernel), hn]; simp [Cond.holds, getReg_x0]) 26 (by decide)
     obtain ⟨m, T, hT, hP⟩ := horner_fin A s (S1.setPC (A + BitVec.ofNat 32 (4 * 26))) FM hal hAr' hcode1 rfl s1sp s1o
       hsp hlo hhi ho4 hos hor hra f1 f8 f9 f18 f19 f20 s1hi hacc.1
       (hacc.2.trans (by rw [hn]; simp)) (fun a ha => mS1 a (by omega))
     exact ⟨_, T, run_trans hrun1 (run_trans hbr hT), hP⟩
   · -- `n ≥ 1`: the loop's set-up, words 14 … 18
-    have hbf := run_branch_f hcode1 hal hromL (fun _ _ => rfl) 13 0x02060a63#32 (by decide +kernel) hpc1 .eq 12#5
+    have hbf := run_branch_f hcode1 hal hromL rfl 13 0x02060a63#32 (by decide +kernel) hpc1 .eq 12#5
       0#5 0x34#32 decode_ext4_horner_02060a63 (by
         rw [s1r 12#5 (by decide +kernel)]; simp only [Cond.holds, getReg_x0]
         exact decide_eq_false fun h => by rw [h] at hn; simp at hn)
     obtain ⟨S2, hrun2, hpc2, -, hrel2, hrom2, -, -⟩ := block_at Code.ext4_horner 14 5 HSet.instrs HSet.σ
       S1.nextInstr A [] [] HSet.dec HSet.run (by rw [hL]; omega) (by rw [next_pc, hpc1]; bv_omega) hal hromL
-      (codeAt_of_rom hcode1 hromL fun _ _ => rfl) (by simp) (by simp) (by decide +kernel)
+      (codeAt_of_rom hcode1 hromL rfl) (by simp) (by simp) (by decide +kernel)
     have s2r : ∀ r : Reg, (HSet.σ.reg r).val = r.toNat → S2.getReg r = S1.getReg r := fun r h =>
       Rel.reg_same HSet.instrs HSet.run hrel2 r h
     have s2m : S2.mem = S1.mem := Rel.mem_nil hrel2 (by decide +kernel)
     have hU : ∀ a : Word, (s.getReg 2#5).toNat ≤ a.toNat → S2.mem a = s.mem a := fun a ha => by
       rw [s2m]; exact mS1 a (Or.inr ha)
-    have hrS2 : ∀ b : Word, b.toNat < ROM_END → S2.mem b = s.mem b := fun b hb => by
-      rw [s2m]; exact mS1 b (Or.inl (by simp only [ROM_END] at hb; omega))
+    have hrS2 : S2.rom = s.rom := by rw [hrom2, next_rom, hrom1]
     have hcU : ∀ p : Word, (s.getReg 2#5).toNat ≤ p.toNat → p.toNat + 16 ≤ 4294967296 → _ :=
       fun p hp1 hp2 => e4At_congr (m := s.mem) (m' := S2.mem) (p := p) (by omega) (fun a ha1 ha2 => hU a (by omega))
     have h20 : S2.getReg 20#5 = s.getReg 11#5 + BitVec.ofNat 32 (16 * ((s.getReg 12#5).toNat - 1)) := by
@@ -152,8 +151,7 @@ theorem ext4_horner_impl (A : Word) (codeM : List Word) (calleesM : List (Word �
     have fr : ∀ k : Word, 4294967272 ≤ k.toNat → k.toNat ≤ 4294967292 →
         read S3.mem (s.getReg 2#5 + k) 4 = read S1.mem (s.getReg 2#5 + k) 4 := fun k hk1 hk2 => by
       rw [← s2m]; apply read_congr; intro j hj; apply hm3; right; bv_omega
-    have hfin := horner_fin A s S3 FM hal hAr' (codeAt_of_rom hcode hromL fun b hb => by
-        rw [hm3 b (by left; simp only [ROM_END] at hb; omega)]; exact hrS2 b hb)
+    have hfin := horner_fin A s S3 FM hal hAr' (codeAt_of_rom hcode hromL ((run_rom hrun3).trans hrS2))
       hpc3 h23 (by rw [hcs3 9#5 (by rv_callee_saved) (by decide) (by decide), s2r 9#5 (by decide +kernel), s1o])
       hsp hlo hhi ho4 hos hor hra
       ((fr _ (by decide) (by decide)).trans f1) ((fr _ (by decide) (by decide)).trans f8)

@@ -16,7 +16,7 @@ and compare the outputs with a direct computation. Prints one line per run and e
 def P : Nat := 2 ^ 31 - 1
 def p : Nat := BabyBearP
 
-/-- Memory: the image (zero elsewhere). -/
+/-- The ROM image (zero elsewhere). -/
 def mem0 (bytes : Array (BitVec 8)) : Word → BitVec 8 := fun a =>
   if h : a.toNat < bytes.size then bytes[a.toNat] else 0
 
@@ -53,7 +53,7 @@ def window (m : Word → BitVec 8) : Array (BitVec 8) :=
     if lo + i < 0x1400400 ∨ 0x1401000 ≤ lo + i then m (BitVec.ofNat 32 (lo + i)) else 0
 
 /-- `RV.run` in chunks of 100 steps (until `halt`), flattening registers and memory in between. -/
-def runFlat (base : Word → BitVec 8) (k : Nat) (s : State) (halt : Nat) : IO (Option State) := do
+def runFlat (k : Nat) (s : State) (halt : Nat) : IO (Option State) := do
   let mut s := s
   for c in [0:k] do
     if s.pc.toNat = halt then break
@@ -63,7 +63,7 @@ def runFlat (base : Word → BitVec 8) (k : Nat) (s : State) (halt : Nat) : IO (
       let regs : Array Word := (Array.range 32).map fun i => s'.regFile (BitVec.ofNat 5 i)
       let arr ← IO.lazyPure fun _ => window s'.mem
       if arr.size = 0 then return none
-      s := { s' with mem := fun a => if lo ≤ a.toNat ∧ a.toNat < hi then arr[a.toNat - lo]! else base a,
+      s := { s' with mem := fun a => if lo ≤ a.toNat ∧ a.toNat < hi then arr[a.toNat - lo]! else 0,
                      regFile := fun i => regs[i.toNat]! }
       if (← IO.getEnv "RUN_DEBUG").isSome then IO.eprintln s!"chunk {c} pc {s.pc.toNat}"
   return some s
@@ -97,17 +97,15 @@ def input (x : Nat) (y : List Nat) (c : Case) : List Word :=
 /-- A failing case must end in `zksync_os_finish_error`: the run gets stuck. -/
 def runBad (name : String) (bytes : Array (BitVec 8)) (halt : Nat) (x : Nat) (y : List Nat) (c : Case) :
     IO Bool := do
-  let base := mem0 bytes
-  let s0 : State := { pc := 0, regFile := fun _ => 0, mem := base, input := input x y c }
+  let s0 : State := { pc := 0, regFile := fun _ => 0, rom := mem0 bytes, mem := fun _ => 0, input := input x y c }
   let what := match c with | .badClaim => "wrong claim" | .badRoot => "wrong root" | _ => "33 levels"
-  match ← runFlat base 4000 s0 halt with
+  match ← runFlat 4000 s0 halt with
   | none => IO.println s!"{name} x = {x}, {what}: stuck OK"; return true
   | some s => IO.println s!"{name} x = {x}, {what}: pc = {s.pc.toNat} MISMATCH"; return false
 
 def runOne (name : String) (bytes : Array (BitVec 8)) (halt : Nat) (x : Nat) (y : List Nat) : IO Bool := do
-  let base := mem0 bytes
-  let s0 : State := { pc := 0, regFile := fun _ => 0, mem := base, input := input x y .ok }
-  match ← runFlat base 4000 s0 halt with
+  let s0 : State := { pc := 0, regFile := fun _ => 0, rom := mem0 bytes, mem := fun _ => 0, input := input x y .ok }
+  match ← runFlat 4000 s0 halt with
   | none => IO.println s!"{name} x = {x}, y = {y}: stuck"; return false
   | some s =>
     let got := [(s.getReg 10).toNat, (s.getReg 11).toNat % P, (s.getReg 12).toNat, (s.getReg 13).toNat,

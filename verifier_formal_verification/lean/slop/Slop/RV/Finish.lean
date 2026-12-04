@@ -38,7 +38,7 @@ theorem finish_success_run (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 0x
       read S'.mem (S.getReg 2#5 + 4294967264#32) 4 = 0 ∧ read S'.mem (S.getReg 2#5 + 4294967268#32) 4 = 0 ∧
       read S'.mem (S.getReg 2#5 + 4294967272#32) 4 = 0 ∧ read S'.mem (S.getReg 2#5 + 4294967276#32) 4 = 0 ∧
       read S'.mem (S.getReg 2#5 + 4294967280#32) 4 = 0 ∧ read S'.mem (S.getReg 2#5 + 4294967284#32) 4 = 0 ∧
-      (∀ b : Word, b.toNat < ROM_END → S'.mem b = S.mem b) := by
+      S'.rom = S.rom := by
   have hL : Code.finish_success.length = 30 := rfl
   have hrom : A.toNat + 4 * Code.finish_success.length ≤ ROM_END := by simp only [ROM_END, hL]; omega
   have hPn : (S.getReg 10#5).toNat = P.toNat := by rw [h10]

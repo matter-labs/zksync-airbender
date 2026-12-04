@@ -74,7 +74,7 @@ theorem block_from (code : List Word) (instrs : List Instr) (σ : SState) (S : S
     (hA : ∀ q ∈ aps, Apart (ctxOf S) initPool q.1 q.2)
     (hconds : σ.conds.all (checkCond rs aps) = true) :
     ∃ S', run code.length S = some S' ∧ S'.pc = A + BitVec.ofNat 32 (4 * code.length) ∧ Rel (ctxOf S) σ S' ∧
-      (∀ b : Word, b.toNat < ROM_END → S'.mem b = S.mem b) ∧
+      S'.rom = S.rom ∧
       (∀ b k, b < 32 → outOK σ rs aps b k = true →
         read S'.mem (S.getReg (BitVec.ofNat 5 b) + k) 4 = σ.pool.val (ctxOf S) (outNode σ b k)) ∧
       (∀ wr : List Region, writesIn wr σ = true → (∀ R ∈ wr, R.b < 32 ∧ R.Holds (ctxOf S) initPool) →
@@ -157,7 +157,7 @@ theorem block_jal (code : List Word) (instrs : List Instr) (σ : SState) (S : St
     (rs : List Region) (aps : List (Region × Region))
     (hdec : code.map decode = instrs.map some) (hrun : symRun instrs initState = some σ)
     (hpc : S.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * (code.length + 1) ≤ ROM_END)
-    (hcode : CodeAt S A code) (jw : Word) (hjw : read S.mem (A + BitVec.ofNat 32 (4 * code.length)) 4 = jw)
+    (hcode : CodeAt S A code) (jw : Word) (hjw : read S.rom (A + BitVec.ofNat 32 (4 * code.length)) 4 = jw)
     (hj : decode jw = some (.jal 1#5 off)) (htgt : (A + BitVec.ofNat 32 (4 * code.length) + off).toNat % 4 = 0)
     (hR : ∀ R ∈ rs, R.b < 32 ∧ R.Holds (ctxOf S) initPool)
     (hA : ∀ q ∈ aps, Apart (ctxOf S) initPool q.1 q.2)
@@ -165,7 +165,7 @@ theorem block_jal (code : List Word) (instrs : List Instr) (σ : SState) (S : St
     ∃ S', run (code.length + 1) S =
         some ((S'.setPC (A + BitVec.ofNat 32 (4 * code.length) + off)).setReg 1#5
           (A + BitVec.ofNat 32 (4 * code.length) + 4)) ∧
-      Rel (ctxOf S) σ S' ∧ (∀ b : Word, b.toNat < ROM_END → S'.mem b = S.mem b) ∧
+      Rel (ctxOf S) σ S' ∧ S'.rom = S.rom ∧
       (∀ b k, b < 32 → outOK σ rs aps b k = true →
         read S'.mem (S.getReg (BitVec.ofNat 5 b) + k) 4 = σ.pool.val (ctxOf S) (outNode σ b k)) ∧
       (∀ wr : List Region, writesIn wr σ = true → (∀ R ∈ wr, R.b < 32 ∧ R.Holds (ctxOf S) initPool) →
@@ -173,9 +173,7 @@ theorem block_jal (code : List Word) (instrs : List Instr) (σ : SState) (S : St
   obtain ⟨S', hrun', hpc', hrel', hrom', hout', hfr'⟩ := block_from code instrs σ S A rs aps hdec hrun hpc hal
     (by omega) hcode hR hA hconds
   refine ⟨S', ?_, hrel', hrom', hout', hfr'⟩
-  have hw : read S'.mem S'.pc 4 = jw := by
-    rw [read_congr S'.mem S.mem _ 4 (fun j hj => hrom' _ (by rw [hpc']; simp only [ROM_END] at *; bv_omega)), hpc',
-      hjw]
+  have hw : read S'.rom S'.pc 4 = jw := by rw [hrom', hpc', hjw]
   rw [run_add, hrun', Option.bind_some, run_succ,
     step_fetch S' jw (by rw [hpc']; bv_omega) (by rw [hpc']; simp only [ROM_END] at *; bv_omega) hw, hj,
     Option.bind_some, exec_jal S' _ _ (by rw [hpc']; exact htgt), hpc']
@@ -216,9 +214,9 @@ theorem returnsW_of_sym (body : List Word) (instrs : List Instr) (σ : SState) (
   have hreg : ∀ i : Reg, calleeSaved i ∨ i = 1#5 → S'.getReg i = s.getReg i := fun i hi => by
     rw [(hrel'.2.2.1 i).2, kept_val σ hkept i hi, val_var s σ.pool he _ i.isLt]; simp
   -- `ret`
-  have hfetch : read S'.mem S'.pc 4 = retWord := by
-    rw [read_congr S'.mem s.mem _ 4 (fun j hj => hromB _ (by rw [hpc']; bv_omega))]
-    have := hcode body.length (by simp)
+  have hfetch : read S'.rom S'.pc 4 = retWord := by
+    rw [hromB]
+    have := codeMem_rom hcode (by rw [hlen]; exact hrom) body.length (by simp)
     simpa [hpc'] using this
   have hra' : (S'.getReg 1#5).toNat % 4 = 0 := by rw [hreg 1#5 (.inr rfl)]; exact hra
   set T := (S'.setPC (S'.getReg 1#5)).setReg 0#5 (S'.pc + 4)

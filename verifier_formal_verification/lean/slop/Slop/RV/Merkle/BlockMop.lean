@@ -55,7 +55,7 @@ theorem merkle_block_mop (S : State) (A : Word) (hal : A.toNat % 4 = 0)
         wordsAt S.mem (S.getReg 11#5) 8 ++ wordsAt S.mem (S.getReg 12#5) 8 ∧
       read S'.mem (S.getReg 10#5 + 192#32) 4 = 0#32 ∧
       (∀ a : Word, a.toNat < (S.getReg 10#5).toNat ∨ (S.getReg 10#5).toNat + 196 ≤ a.toNat → S'.mem a = S.mem a) ∧
-      (∀ b : Word, b.toNat < ROM_END → S'.mem b = S.mem b) := by
+      S'.rom = S.rom := by
   have hlen : Code.merkle_step_mop.length = 72 := rfl
   rw [hlen] at hrom
   simp only [ROM_END, RAM_END] at *

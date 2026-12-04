@@ -67,7 +67,7 @@ theorem merkle_check_run (A : Word) (codeS : List Word) (calleesS : List (Word �
     (fun i hi => by
       simp only [mcRootReads, List.length_cons, List.length_nil] at hi
       rw [hpc1, show A + BitVec.ofNat 32 (4 * (0 + 15)) + BitVec.ofNat 32 (4 * i) =
-        A + BitVec.ofNat 32 (4 * (15 + i)) by bv_omega, hcode1 (15 + i) (by rw [hL]; omega), ← getElem!_pos]
+        A + BitVec.ofNat 32 (4 * (15 + i)) by bv_omega, codeMem_rom hcode1 hromL (15 + i) (by rw [hL]; omega), ← getElem!_pos]
       interval_cases i <;> simp only [mcRootReads, List.getElem_cons_succ, List.getElem_cons_zero] <;> decide +kernel)
   apply run_of_run s0 _ _ _ (run_trans hrun1 hR)
   obtain ⟨X, hX⟩ : ∃ X, X = (readsTo S1 (mcRootReads root (BitVec.ofNat 32 path.length))).withInput
@@ -83,7 +83,8 @@ theorem merkle_check_run (A : Word) (codeS : List Word) (calleesS : List (Word �
       exact readsTo_getReg _ S1 r v (by simp only [mcRootReads, List.map_cons, List.map_nil]; decide) h0 h
   have hXo : ∀ r, (∀ p ∈ mcRootReads root (BitVec.ofNat 32 path.length), p.1 ≠ r) → X.getReg r = S1.getReg r :=
     fun r h => by rw [hX, withInput_getReg]; exact readsTo_getReg_other _ S1 r h
-  have hcodeX : CodeAt X A Code.merkle_check := fun i h => by rw [hXm]; exact hcode1 i h
+  have hXrom : X.rom = S1.rom := by rw [hX]; exact run_rom hR
+  have hcodeX : CodeAt X A Code.merkle_check := codeAt_of_rom hcode1 hromL hXrom
   have hX27 : X.getReg 27#5 = BitVec.ofNat 32 path.length := hXr _ _ (by simp [mcRootReads]) (by decide)
   -- the depth check, words 24, 25 (at most 32: no branch to the error)
   obtain ⟨S2, hrun2, hpc2, hin2, hrel2, hrom2, -, -⟩ := block_at Code.merkle_check 24 1 MLim.instrs MLim.σ X A
@@ -95,7 +96,7 @@ theorem merkle_check_run (A : Word) (codeS : List Word) (calleesS : List (Word �
       rw [Rel.reg_cst hrel2 11#5 32#32 (by decide +kernel), s2r _ (by decide +kernel), hX27]
       simp only [Cond.holds, BitVec.ult, BitVec.toNat_ofNat]; simp; omega)
   apply run_of_run X _ _ _ (run_trans hrun2 hbf)
-  have hcode2 : CodeAt S2.nextInstr A Code.merkle_check := codeAt_of_rom hcodeX hromL (fun b hb => hrom2 b hb)
+  have hcode2 : CodeAt S2.nextInstr A Code.merkle_check := codeAt_of_rom hcodeX hromL (hrom2)
   -- the leaf's words into `a0 … a7`, `s10 = MERKLE - 0x100`, words 26 … 34
   have hlf' : (S2.nextInstr.getReg 10#5) = s0.getReg 10#5 := by
     rw [next_r, s2r _ (by decide +kernel), hXo _ (by simp [mcRootReads]),
@@ -111,7 +112,7 @@ theorem merkle_check_run (A : Word) (codeS : List Word) (calleesS : List (Word �
     rw [Rel.mem_nil hrel3 (by decide +kernel), next_mem, Rel.mem_nil hrel2 (by decide +kernel), hXm]
   have s3_26 : S3.getReg 26#5 = 0x1401000#32 := Rel.reg_cst hrel3 26#5 _ (by decide +kernel)
   have s3_26n : (S3.getReg 26#5).toNat = 0x1401000 := by rw [s3_26]; rfl
-  have hcode3 : CodeAt S3 A Code.merkle_check := codeAt_of_rom hcode2 hromL (fun b hb => hrom3 b hb)
+  have hcode3 : CodeAt S3 A Code.merkle_check := codeAt_of_rom hcode2 hromL (hrom3)
   -- the leaf into `MERKLE.state`, words 35 … 42
   obtain ⟨S4, hrun4, hpc4, hin4, hrel4, hrom4, hout4, hfr4⟩ := block_at Code.merkle_check 35 8 MStore.instrs
     MStore.σ S3 A [⟨26, 256, 288, 4⟩] [] MStore.dec MStore.run (by rw [hL]; omega) (by rw [hpc3]) hal
@@ -158,8 +159,7 @@ theorem merkle_check_run (A : Word) (codeS : List Word) (calleesS : List (Word �
       have ea := frame_addr (s0.getReg 2#5) c (by omega) (by omega)
       rw [read_congr _ S1.mem _ _ (fun j hj => mS4 _ (by left; rw [BitVec.toNat_add, ea, hMn]; simp; omega)),
         sv _ r hr hok hn]
-  have hrom4' : ∀ b : Word, b.toNat < ROM_END → S4.mem b = s0.mem b := fun b hb => by
-    rw [hrom4 b hb, hrom3 b hb, next_mem, hrom2 b hb, hXm, hrom1 b hb]
+  have hrom4' : S4.rom = s0.rom := by rw [hrom4, hrom3, next_rom, hrom2, hXrom, hrom1]
   have frC : MFrame s0 F len root S4 :=
     ⟨by rw [keep _ (by decide +kernel) (by decide +kernel) (by decide +kernel), hXo _ (by simp [mcRootReads]), s1sp],
       by rw [Rel.reg_same MStore.instrs MStore.run hrel4 _ (by decide +kernel), s3_26],
@@ -195,13 +195,13 @@ theorem merkle_check_run (A : Word) (codeS : List Word) (calleesS : List (Word �
   by_cases hp0 : path.length = 0
   · -- depth 0: to the end (word 68)
     have hpath : path = [] := List.eq_nil_of_length_eq_zero hp0
-    have hbt := run_branch_t hcode4 hal hromL (fun _ _ => rfl) 43 0x060d8263#32 (by decide +kernel) hpc4 .eq 27#5
+    have hbt := run_branch_t hcode4 hal hromL rfl 43 0x060d8263#32 (by decide +kernel) hpc4 .eq 27#5
       0#5 0x64#32 (by decide +kernel) (by rw [s4_27, r_zero5, hp0]; decide) 68 (by decide)
     have heE : CodeAt (S4.setPC (A + BitVec.ofNat 32 (4 * 68))) (A + 0x3d4#32) Code.finish_error :=
       codeAt_of_rom herr (by rw [hlE]; simp only [ROM_END] at hrom ⊢; bv_omega) hrom4'
     obtain ⟨m, T, hT, hfin⟩ := mc_exit s0 (S4.setPC (A + BitVec.ofNat 32 (4 * 68))) A F len root rest hal hrom
       (codeAt_of_rom hcode hromL hrom4') heE
-      (by rw [jump_pc]) (frC.of_eq (jump_mem _ _) (fun r _ => jump_r _ _ r))
+      (by rw [jump_pc]) (frC.of_eq (jump_mem _ _) (jump_rom _ _) (fun r _ => jump_r _ _ r))
       (by rw [show (S4.setPC (A + BitVec.ofNat 32 (4 * 68))).input = S4.input from rfl, s4in, hpath]; rfl)
       hF2 hsp0 hsp0' hsp16 hra
     refine ⟨1 + m, T, run_trans hbt hT, ?_⟩
@@ -210,13 +210,13 @@ theorem merkle_check_run (A : Word) (codeS : List Word) (calleesS : List (Word �
   · -- the loop, from word 46 with `s1 = MERKLE`
     have hz : BitVec.ofNat 32 path.length ≠ 0#32 := by
       intro h; apply hp0; have := congrArg BitVec.toNat h; simp at this; omega
-    have hbf := run_branch_f hcode4 hal hromL (fun _ _ => rfl) 43 0x060d8263#32 (by decide +kernel) hpc4 .eq 27#5
+    have hbf := run_branch_f hcode4 hal hromL rfl 43 0x060d8263#32 (by decide +kernel) hpc4 .eq 27#5
       0#5 0x64#32 (by decide +kernel) (by rw [s4_27, r_zero5]; simp [Cond.holds, hz])
     obtain ⟨S5, hrun5, hpc5, hin5, hrel5, hrom5, -, -⟩ := block_at Code.merkle_check 44 2 MS1.instrs MS1.σ
       S4.nextInstr A [] [] MS1.dec MS1.run (by rw [hL]; omega) (by rw [next_pc, hpc4]; bv_omega) hal hromL
-      (codeAt_of_rom hcode4 hromL (fun _ _ => rfl)) (by simp) (by simp) (by decide +kernel)
+      (codeAt_of_rom hcode4 hromL rfl) (by simp) (by simp) (by decide +kernel)
     have m5 : S5.mem = S4.mem := by rw [Rel.mem_nil hrel5 (by decide +kernel), next_mem]
-    have fr5 : MFrame s0 F len root S5 := frC.of_eq m5 (fun r hr => by
+    have fr5 : MFrame s0 F len root S5 := frC.of_eq m5 (by rw [hrom5, next_rom]) (fun r hr => by
       rcases hr with h|h|h|h|h|h|h|h|h|h <;> subst h <;>
         exact (Rel.reg_same MS1.instrs MS1.run hrel5 _ (by decide +kernel)).trans (next_r _ _))
     obtain ⟨m1, E, hE, pcE, frE, inE, nE⟩ := mc_loop A codeS calleesS FS al len hS s0 F _ root path rest hal hrom

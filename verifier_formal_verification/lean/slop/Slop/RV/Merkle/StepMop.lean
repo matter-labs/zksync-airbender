@@ -45,10 +45,11 @@ theorem merkle_from9_mop (A : Word) (s S : State) (L R : Word)
       (by rw [h12]; simp only [RAM_END]; omega) (by rw [h10, h12]; omega)
   -- the tail call `jal x0, blake2s_compress`
   set Ab := A + 284#32 + 0xFFFFF7D8#32 with hAb
-  have hfetch : read S'.mem S'.pc 4 = 0xfd8ff06f#32 := by
-    rw [hpc', read_congr S'.mem S.mem _ 4 (fun j hj => hromB _ (by simp only [ROM_END]; bv_omega))]
+  have hfetch : read S'.rom S'.pc 4 = 0xfd8ff06f#32 := by
+    rw [hpc', hromB]
     have hw : ∀ h : 71 < Code.merkle_step_mop.length, Code.merkle_step_mop[71]'h = 0xfd8ff06f#32 := by decide +kernel
-    exact (hcode 71 (by rw [show Code.merkle_step_mop.length = 72 from rfl]; omega)).trans (hw _)
+    exact (codeMem_rom hcode (by rw [show Code.merkle_step_mop.length = 72 from rfl]; simp only [ROM_END]; omega) 71
+      (by rw [show Code.merkle_step_mop.length = 72 from rfl]; omega)).trans (hw _)
   have hstep : step S' = some ((S'.setPC Ab).setReg 0#5 (S'.pc + 4)) := by
     rw [step_fetch S' _ (by rw [hpc']; bv_omega) (by rw [hpc']; simp only [ROM_END]; bv_omega) hfetch,
       show decode 0xfd8ff06f#32 = some (.jal 0#5 0xFFFFF7D8#32) by decide +kernel, Option.bind_some,
@@ -58,7 +59,7 @@ theorem merkle_from9_mop (A : Word) (s S : State) (L R : Word)
   have xr : ∀ r : Reg, X.getReg r = S'.getReg r := fun r => by rw [hX, setReg0_getReg, setPC_getReg']
   have xm : X.mem = S'.mem := by rw [hX, setPC_setReg_mem]
   have xsp : X.getReg 2#5 = s.getReg 2#5 := by rw [xr, r2, h2]; bv_omega
-  have xrom : ∀ b : Word, b.toNat < ROM_END → X.mem b = S.mem b := fun b hb => by rw [xm, hromB b hb]
+  have xrom : X.rom = S.rom := by rw [hX, set_rom, jump_rom]; exact hromB
   have xpc : X.pc = Ab := by rw [hX]; rfl
   obtain ⟨n, U, hrunU, hpcU, hpost, hcsU, hmemU⟩ := blake2s_compress_mop_impl Ab X xpc (by simp)
     ⟨by rw [xpc]; exact codeAt_of_rom hbl hAbr xrom,

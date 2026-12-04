@@ -24,18 +24,21 @@ theorem run_agree : ∀ (n : Nat) (s s' : RV.State) (σ : Airbender.Machine), Ai
     obtain ⟨σ', hσ', h'⟩ := run_agree n t s' σ1 h1 hr
     exact ⟨σ', by simp only [Airbender.run, hσ1, Option.bind_some, hσ'], h'⟩
 
-/-- Our view of an Airbender state. -/
-noncomputable def ofSail (σ : SailState) (input : List RV.Word) : RV.State :=
-  { pc := σ.regs .PC, regFile := fun i => Airbender.getReg σ i, mem := fun a => σ.mem a.toNat, input }
+/-- Our view of an Airbender machine: the ROM image and the loads read Sail's memory, RAM is `ramView`. -/
+noncomputable def ofSail (σ : SailState) (shadow : Airbender.Shadow) (input : List RV.Word) : RV.State :=
+  { pc := σ.regs .PC, regFile := fun i => Airbender.getReg σ i, rom := fun a => σ.mem a.toNat,
+    mem := Airbender.ramView σ shadow, input }
 
-theorem agree_ofSail (σ : SailState) (input : List RV.Word) (hs : Airbender.Configured σ) :
-    Airbender.Agree (ofSail σ input) ⟨σ, input⟩ := by
-  refine ⟨⟨hs, rfl, ?_, fun _ => rfl⟩, rfl⟩
-  intro i
-  simp only [RV.State.getReg, ofSail]
-  split_ifs with h
-  · subst h; rw [reg_eq, xget_zero]
-  · rfl
+theorem agree_ofSail (σ : SailState) (shadow : Airbender.Shadow) (input : List RV.Word) (hs : Airbender.Configured σ) :
+    Airbender.Agree (ofSail σ shadow input) ⟨σ, shadow, input⟩ := by
+  refine ⟨⟨hs, rfl, ?_, fun a => ?_⟩, fun a ha => ?_, rfl⟩
+  · intro i
+    simp only [RV.State.getReg, ofSail]
+    split_ifs with h
+    · subst h; rw [reg_eq, xget_zero]
+    · rfl
+  · simp only [RV.State.loadView, ofSail, Airbender.ramView]; split_ifs <;> rfl
+  · simp only [ofSail, Airbender.ramView, ha, ↓reduceIte]
 
 /-- The final theorem on our spec gives it on the Airbender machine, for any image: completeness by simulation;
 soundness because our run gets stuck at `zksync_os_finish_error`, where the machine is stuck too, and the machine is
@@ -43,15 +46,16 @@ deterministic. -/
 theorem program_correct_of (bytes : Array (BitVec 8)) (halt : Nat) (hb : bytes.size < 2 ^ 32)
     (h : RV.ProgramCorrectOf bytes halt) (hstuck : RV.StuckOnBadClaim bytes) :
     Airbender.ProgramCorrectOf bytes halt := by
-  intro σ x y0 y1 y2 y3 v0 v1 v2 v3 root path rest ⟨hs, hd, hpc, himg, hram, hxP, hy0p, hy1p, hy2p, hy3p⟩
+  intro σ shadow x y0 y1 y2 y3 v0 v1 v2 v3 root path rest ⟨hs, hd, hpc, himg, hram, hxP, hy0p, hy1p, hy2p, hy3p⟩
   set inp := x :: y0 :: y1 :: y2 :: y3 :: v0 :: v1 :: v2 :: v3 :: (Spec.pathInput root path ++ rest) with hinp
-  have hA := agree_ofSail σ inp hs
-  have himg' : RV.ImageLoaded bytes (ofSail σ inp) := by
+  have hA := agree_ofSail σ shadow inp hs
+  have himg' : RV.ImageLoaded bytes (ofSail σ shadow inp) := by
     intro i hi
     show σ.mem (BitVec.ofNat 32 i).toNat = _
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; exact himg i hi
-  have hram' : RV.RamZero (ofSail σ inp) := fun addr h1 h2 => hram addr.toNat h1 h2
-  have hA0 : RV.Assumptions bytes (ofSail σ inp) x y0 y1 y2 y3 v0 v1 v2 v3 root path rest :=
+  have hram' : RV.RamZero (ofSail σ shadow inp) := fun addr h1 h2 => by
+    simp only [ofSail, Airbender.ramView, show ¬addr.toNat < RV.ROM_END by omega, ↓reduceIte]; exact hram _ h1 h2
+  have hA0 : RV.Assumptions bytes (ofSail σ shadow inp) x y0 y1 y2 y3 v0 v1 v2 v3 root path rest :=
     ⟨hpc, himg', hram', rfl, hd, hxP, hy0p, hy1p, hy2p, hy3p⟩
   have H := h _ x y0 y1 y2 y3 v0 v1 v2 v3 root path rest hA0
   refine ⟨fun hc => ?_, fun hc => ?_⟩

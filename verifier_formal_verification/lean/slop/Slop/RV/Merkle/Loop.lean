@@ -41,17 +41,17 @@ theorem run_callAtW_input {entry : Word} {code : List Word} {callees : List (Wor
       (∀ i, calleeSaved i → U.getReg i = X.getReg i) →
       (∀ a : Word, a.toNat + frame < (X.getReg 2#5).toNat ∨ (X.getReg 2#5).toNat ≤ a.toNat →
         a.toNat < (X.getReg 10#5).toNat ∨ (X.getReg 10#5).toNat + len ≤ a.toNat → U.mem a = X.mem a) →
-      U.input = X.input → ∃ m s', run m U = some s' ∧ P s') :
+      U.rom = X.rom → U.input = X.input → ∃ m s', run m U = some s' ∧ P s') :
     ∃ m s', run m X = some s' ∧ P s' := by
   obtain ⟨n, U0, h1, h2, h3, h4, h5⟩ := hI (X.withInput []) (by rw [withInput_pc]; exact hpc)
-    (fun c hc' => fun i hi => by rw [withInput_mem]; exact hcal c hc' i hi)
-    (by obtain ⟨a, b, c, d, e, f, g⟩ := hc; exact ⟨fun i hi => by rw [withInput_mem, withInput_pc]; exact a i hi,
+    (fun c hc' => fun i hi => by rw [withInput_loadView]; exact hcal c hc' i hi)
+    (by obtain ⟨a, b, c, d, e, f, g⟩ := hc; exact ⟨fun i hi => by rw [withInput_loadView, withInput_pc]; exact a i hi,
       by rw [withInput_pc]; exact b, by rw [withInput_pc]; exact c, by rw [withInput_getReg]; exact d,
       by rw [withInput_getReg]; exact e, by rw [withInput_getReg]; exact f, by rw [withInput_getReg]; exact g⟩) hpre
   obtain ⟨e0, lift⟩ := run_lift n _ U0 h1 rfl
   have hrun := lift X.input
   rw [show (X.withInput []).withInput X.input = X from rfl] at hrun
-  refine run_of_run X _ n P hrun (h _ ?_ ?_ ?_ ?_ (by rw [withInput_input]))
+  refine run_of_run X _ n P hrun (h _ ?_ ?_ ?_ ?_ (by rw [run_rom hrun]) (by rw [withInput_input]))
   · rw [withInput_pc]; exact h2.trans (withInput_getReg _ _ _)
   · rw [show (U0.withInput X.input).withInput [] = U0 by rw [← e0]; rfl]; exact h3
   · intro i hi; rw [withInput_getReg, h4 i hi, withInput_getReg]
@@ -102,12 +102,12 @@ theorem readsTo_getReg : ∀ (ps : List (Reg × Word)) (R : State) (r : Reg) (v 
       rw [readsTo_getReg_other ps _ r (fun p hp e' => hn.1 ⟨p, hp, e'⟩), next_r, r_set_hit _ _ _ h0]
     · exact readsTo_getReg ps _ r v hn.2 h0 e
 
-/-- The frame facts survive a change of memory away from the saved words and `MERKLE`'s `len` bytes, the
-callee-saved registers kept. -/
+/-- The frame facts survive a change of memory away from the saved words and `MERKLE`'s `len` bytes, the ROM and
+the callee-saved registers kept. -/
 theorem MFrame.of_mem {s0 E E' : State} {F len : Nat} {root : Vector Word 8} (h : MFrame s0 F len root E)
     (hsp0 : ROM_END + F ≤ (s0.getReg 2#5).toNat) (hsp0' : (s0.getReg 2#5).toNat ≤ 0x1400000)
     (hm : ∀ a : Word, a.toNat + F < (s0.getReg 2#5).toNat ∨ (s0.getReg 2#5).toNat - 52 ≤ a.toNat →
-      a.toNat < MERKLE.toNat ∨ MERKLE.toNat + len ≤ a.toNat → E'.mem a = E.mem a)
+      a.toNat < MERKLE.toNat ∨ MERKLE.toNat + len ≤ a.toNat → E'.mem a = E.mem a) (hrom : E'.rom = E.rom)
     (hr : ∀ r : Reg, calleeSaved r → E'.getReg r = E.getReg r) : MFrame s0 F len root E' := by
   simp only [ROM_END] at hsp0
   have rd : ∀ c, 4 ≤ c → c ≤ 52 → ∀ v, read E.mem (s0.getReg 2#5 + BitVec.ofNat 32 (4294967296 - c)) 4 = v →
@@ -126,9 +126,7 @@ theorem MFrame.of_mem {s0 E E' : State} {F len : Nat} {root : Vector Word 8} (h 
     rd 24 (by decide) (by decide) _ v20, rd 28 (by decide) (by decide) _ v21, rd 32 (by decide) (by decide) _ v22,
     rd 36 (by decide) (by decide) _ v23, rd 40 (by decide) (by decide) _ v24, rd 44 (by decide) (by decide) _ v25,
     rd 48 (by decide) (by decide) _ v26, rd 52 (by decide) (by decide) _ v27,
-    fun x hx hy => (hm x (by omega) hy).trans (m x hx hy),
-    fun x hx => (hm x (by left; simp only [ROM_END] at hx; omega)
-      (by left; simp only [ROM_END] at hx; rw [show MERKLE.toNat = 0x1401100 from rfl]; omega)).trans (rom x hx)⟩
+    fun x hx hy => (hm x (by omega) hy).trans (m x hx hy), hrom.trans rom⟩
 
 theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Word)) (FS al len : Nat)
     (hS : ImplementsAtW (A + 0x1bc#32) codeS calleesS FS (merklePre al len) len merklePost)
@@ -168,7 +166,7 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
     (fun i hi => by
       simp only [mcReads, List.length_cons, List.length_nil] at hi
       rw [hpc, show A + 184#32 + BitVec.ofNat 32 (4 * i) = A + BitVec.ofNat 32 (4 * (46 + i)) by bv_omega,
-        hcodeL (46 + i) (by rw [hL]; omega), ← getElem!_pos]
+        codeMem_rom hcodeL hromL (46 + i) (by rw [hL]; omega), ← getElem!_pos]
       interval_cases i <;> simp only [mcReads, List.getElem_cons_succ, List.getElem_cons_zero] <;> decide +kernel)
   apply run_of_run L _ _ _ hR
   obtain ⟨X, hX⟩ : ∃ X, X = (readsTo L (mcReads side sib)).withInput (pathWords (path.drop (j + 1)) ++ rest) :=
@@ -187,7 +185,8 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
       rcases calleeSaved_cases r hr with h|h|h|h|h|h|h|h|h|h|h|h|h <;> subst h <;> simp [mcReads])
   have hX2 : (X.getReg 2#5).toNat = (s0.getReg 2#5).toNat - 96 := by
     rw [hXk _ (by rv_callee_saved), fr.sp]; bv_omega
-  have hcodeX : CodeAt X A Code.merkle_check := fun i h => by rw [hXm]; exact hcodeL i h
+  have hXrom : X.rom = L.rom := by rw [hX]; exact run_rom hR
+  have hcodeX : CodeAt X A Code.merkle_check := codeAt_of_rom hcodeL hromL hXrom
   -- the sibling's stores (below `sp`), the call's arguments (words 55 … 64), the call (65)
   obtain ⟨S1, hrun1, hpc1, hin1, hrel1, hrom1, hout1, hfr1⟩ := block_at Code.merkle_check 55 10 MSib.instrs
     MSib.σ X A [⟨2, 12, 44, 4⟩] [] MSib.dec MSib.run (by rw [hL]; omega) hXpc hal hromL hcodeX (by sym_side) (by simp)
@@ -198,6 +197,7 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
   obtain ⟨J, hJ⟩ : ∃ J, J = (S1.setPC (A + 0x1bc#32)).setReg 1#5 (A + BitVec.ofNat 32 (4 * 65 + 4)) := ⟨_, rfl⟩
   rw [← hJ]
   have hJm : J.mem = S1.mem := by rw [hJ]; rfl
+  have hJrom : J.rom = S1.rom := by rw [hJ]; rfl
   have hJr : ∀ r, r ≠ 1#5 → J.getReg r = S1.getReg r := fun r hr => by rw [hJ]; exact jal_getReg _ _ _ _ hr
   have hS1k : ∀ r, calleeSaved r → S1.getReg r = L.getReg r := fun r hr => by
     rw [Rel.reg_same MSib.instrs MSib.run hrel1 r (by
@@ -215,17 +215,15 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
   have hJ12 : J.getReg 12#5 = X.getReg 2#5 + 12#32 := by
     rw [hJr _ (by decide), Rel.reg_addr MSib.instrs MSib.run hrel1 12#5 2 12#32 (by decide) (by decide +kernel)
       (by decide +kernel)]
-  have hS1rom : ∀ b : Word, b.toNat < ROM_END → S1.mem b = s0.mem b := fun b hb =>
-    (hrom1 b hb).trans (by rw [hXm]; exact fr.rom b hb)
+  have hS1rom : S1.rom = s0.rom := hrom1.trans (hXrom.trans fr.rom)
   have mS1 : ∀ a : Word, a.toNat < (X.getReg 2#5).toNat + 12 ∨ (X.getReg 2#5).toNat + 44 ≤ a.toNat →
       S1.mem a = L.mem a := fun a ha => by
     rw [← hXm]
     exact out_frame hfr1 ⟨2, 12, 44, 1⟩ (by decide +kernel) (by decide) (by sym_side) a
       (by simp only [Region.Outside]; omega)
   apply run_callAtW_input hS J _ (by rw [hJ]; rfl)
-    (fun c hc => codeAt_of_rom (hcal c hc) (hcalr c hc) (fun b hb => by rw [hJm]; exact hS1rom b hb))
-    ⟨by rw [show J.pc = A + 0x1bc#32 by rw [hJ]; rfl]; exact codeAt_of_rom hcS hSr (fun b hb => by
-        rw [hJm]; exact hS1rom b hb),
+    (fun c hc => codeAt_of_rom (hcal c hc) (hcalr c hc) (hJrom.trans hS1rom))
+    ⟨by rw [show J.pc = A + 0x1bc#32 by rw [hJ]; rfl]; exact codeAt_of_rom hcS hSr (hJrom.trans hS1rom),
       by rw [show J.pc = A + 0x1bc#32 by rw [hJ]; rfl]; bv_omega,
       by rw [show J.pc = A + 0x1bc#32 by rw [hJ]; rfl]; simp only [ROM_END] at hSr ⊢; bv_omega,
       by show (J.getReg 1#5).toNat % 4 = 0; rw [hJ, jal_getReg1]; bv_omega,
@@ -235,7 +233,7 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
     (by
       simp only [merklePre, withInput_getReg, hJ10, hJ12, hJ2, RAM_END]
       refine ⟨hMal, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> bv_omega)
-  intro U hpcU hpost hcsU hmemU hinU
+  intro U hpcU hpost hcsU hmemU hromU hinU
   -- what `merkle_step` computed: the parent of the node and the sibling
   have sw : ∀ (k : Word) (r : Nat), r < 32 → outOK MSib.σ [⟨2, 12, 44, 4⟩] [] 2 k = true →
       outNode MSib.σ 2 k = r → read S1.mem (X.getReg 2#5 + k) 4 = X.getReg (BitVec.ofNat 5 r) :=
@@ -265,7 +263,7 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
   have ufr : MFrame s0 F len root U := MFrame.of_mem fr hsp0 hsp0' (fun a ha hb => by
       rw [hmemU a (by rw [hJ2]; bv_omega) (by rw [hJ10]; exact hb), hJm]
       exact mS1 a (by rw [hX2]; omega))
-    (fun r hr => by rw [hcsU r hr, hJr r (ne1 r hr), hS1k r hr])
+    (hromU.trans (hJrom.trans (hrom1.trans hXrom))) (fun r hr => by rw [hcsU r hr, hJr r (ne1 r hr), hS1k r hr])
   have hcodeU : CodeAt U A Code.merkle_check := codeAt_of_rom hcode hromL ufr.rom
   have hpcU' : U.pc = A + BitVec.ofNat 32 (4 * 66) := by rw [hpcU, hJ, jal_getReg1]
   have u27 : U.getReg 27#5 = BitVec.ofNat 32 (k + 1) := by
@@ -281,7 +279,7 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
   have s27 : S2.getReg 27#5 = BitVec.ofNat 32 (k + 1) + 4294967295#32 := by
     rw [Rel.reg_addr MDec.instrs MDec.run hrel2 27#5 27 4294967295#32 (by decide) (by decide +kernel)
       (by decide +kernel)]; exact congrArg (· + 4294967295#32) u27
-  have fr2 : MFrame s0 F len root S2 := ufr.of_eq m2 (fun r hr => by
+  have fr2 : MFrame s0 F len root S2 := ufr.of_eq m2 hrom2 (fun r hr => by
     rcases hr with h|h|h|h|h|h|h|h|h|h <;> subst h <;>
       exact Rel.reg_same MDec.instrs MDec.run hrel2 _ (by decide +kernel))
   by_cases hk : k = 0
@@ -289,7 +287,7 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
     have hbf := run_branch_f hcodeU hal hromL hrom2 67 0xfa0d96e3#32 (by decide +kernel) hpc2 .ne 27#5 0#5
       0xffffffac#32 (by decide +kernel) (by rw [s27, r_zero5]; decide)
     refine ⟨1 + 1, S2.nextInstr, run_trans hrun2 hbf, by rw [next_pc, hpc2]; bv_omega,
-      fr2.of_eq (next_mem _) (fun r _ => next_r _ r), ?_, ?_⟩
+      fr2.of_eq (next_mem _) (next_rom _) (fun r _ => next_r _ r), ?_, ?_⟩
     · rw [nextInstr_input, hin2, uin, List.drop_eq_nil_of_le (by omega)]; rfl
     · rw [next_mem, m2, hnode', List.take_of_length_le (by omega)]
   · have hs : BitVec.ofNat 32 (k + 1) + 4294967295#32 ≠ 0#32 := by bv_omega
@@ -297,7 +295,7 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
       0xffffffac#32 (by decide +kernel) (by rw [s27, r_zero5, holds_ne0]; simp [hs]) 46 (by decide)
     apply run_of_run U _ _ _ (run_trans hrun2 hbt)
     exact ih (j + 1) _ (by omega) (by omega) (by rw [jump_pc])
-      (fr2.of_eq (jump_mem _ _) (fun r _ => jump_r _ _ r))
+      (fr2.of_eq (jump_mem _ _) (jump_rom _ _) (fun r _ => jump_r _ _ r))
       (by rw [jump_r, Rel.reg_same MDec.instrs MDec.run hrel2 _ (by decide +kernel), u9])
       (by rw [jump_r, s27]; bv_omega) (by rw [jump_mem, m2, hnode'])
       (by rw [show (S2.setPC (A + BitVec.ofNat 32 (4 * 46))).input = S2.input from rfl, hin2, uin])

@@ -25,6 +25,42 @@ theorem r_zero5 (s : State) : s.getReg 0#5 = 0#32 := Eq.trans rfl rfl
 @[simp] theorem jump_r (s : State) t i : (s.setPC t).getReg i = s.getReg i := Eq.trans rfl rfl
 @[simp] theorem jump_pc (s : State) t : (s.setPC t).pc = t := Eq.trans rfl rfl
 @[simp] theorem jump_mem (s : State) t : (s.setPC t).mem = s.mem := Eq.trans rfl rfl
+-- the ROM image: nothing changes it
+@[simp] theorem set_rom (s : State) rd v : (s.setReg rd v).rom = s.rom := Eq.trans rfl rfl
+@[simp] theorem next_rom (s : State) : s.nextInstr.rom = s.rom := Eq.trans rfl rfl
+@[simp] theorem store_rom (s : State) a v n : (s.store a v n).rom = s.rom := Eq.trans rfl rfl
+@[simp] theorem jump_rom (s : State) t : (s.setPC t).rom = s.rom := Eq.trans rfl rfl
+-- what LOADs see: through register writes and jumps unchanged
+@[simp] theorem set_loadView (s : State) rd v : (s.setReg rd v).loadView = s.loadView := Eq.trans rfl rfl
+@[simp] theorem next_loadView (s : State) : s.nextInstr.loadView = s.loadView := Eq.trans rfl rfl
+@[simp] theorem jump_loadView (s : State) t : (s.setPC t).loadView = s.loadView := Eq.trans rfl rfl
+
+/-- A LOAD at or above `ROM_END` reads RAM. -/
+theorem read_loadView_ram (s : State) (a : Word) (n : Nat) (h : ROM_END ≤ a.toNat) (h2 : a.toNat + n ≤ 2 ^ 32) :
+    read s.loadView a n = read s.mem a n := by
+  apply read_congr; intro j hj
+  simp only [ROM_END] at *
+  have hc : ¬ (a + BitVec.ofNat 32 j).toNat < 4194304 := by bv_omega
+  simp only [State.loadView, ROM_END, hc, ↓reduceIte]
+/-- A store in RAM, as LOADs see it. -/
+theorem store_loadView (s : State) (a v : Word) (n : Nat) (h : ROM_END ≤ a.toNat) (h2 : a.toNat + n ≤ 2 ^ 32) :
+    (s.store a v n).loadView = write s.loadView a v n := by
+  funext b
+  by_cases hb : b.toNat < ROM_END
+  · have e1 : (s.store a v n).loadView b = s.rom b := by simp only [State.loadView, hb, ↓reduceIte]; rfl
+    have e2 : s.loadView b = s.rom b := by simp only [State.loadView, hb, ↓reduceIte]
+    rw [e1, write_other _ _ _ _ _ (fun i hi => by simp only [ROM_END] at *; bv_omega), e2]
+  · have e1 : (s.store a v n).loadView b = write s.mem a v n b := by
+      simp only [State.loadView, hb, ↓reduceIte]; rfl
+    rw [e1]; exact write_congr_at _ _ _ _ _ _ (by simp only [State.loadView, hb, ↓reduceIte])
+
+/-- A LOAD below `ROM_END` reads the ROM image. -/
+theorem read_loadView_rom (s : State) (a : Word) (n : Nat) (h : a.toNat + n ≤ ROM_END) :
+    read s.loadView a n = read s.rom a n := by
+  apply read_congr; intro j hj
+  simp only [ROM_END] at *
+  have hc : (a + BitVec.ofNat 32 j).toNat < 4194304 := by bv_omega
+  simp only [State.loadView, ROM_END, hc, ↓reduceIte]
 
 @[simp] theorem r_set (s : State) (rd : Reg) (v : Word) (i : Reg) :
     (s.setReg rd v).getReg i = if i = 0 then 0 else if i = rd then v else s.getReg i := by
@@ -68,12 +104,45 @@ theorem goto_ok (s : State) (t : Word) (h : t.toNat % 4 = 0) : s.jumpAligned t =
 theorem run_succ (n : Nat) (s : State) : run (n + 1) s = (step s).bind (run n) := rfl
 
 theorem step_fetch (s : State) (w : Word) (hpc : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 4 ≤ ROM_END)
-    (hw : read s.mem s.pc 4 = w) : step s = (decode w).bind (exec s) := by
+    (hw : read s.rom s.pc 4 = w) : step s = (decode w).bind (exec s) := by
   simp [step, hpc, hrom, hw]
 
 theorem step_ok (s : State) (hpc : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 4 ≤ ROM_END) :
-    step s = (decode (read s.mem s.pc 4)).bind (exec s) := by
+    step s = (decode (read s.rom s.pc 4)).bind (exec s) := by
   simp [step, hpc, hrom]
+
+/-! Nothing changes the ROM image. -/
+
+theorem storeAll_rom (s : State) (ws : List (Word × Word)) : (s.storeAll ws).rom = s.rom := by
+  induction ws generalizing s with
+  | nil => rfl
+  | cons aw ws ih => exact ih _
+
+theorem exec_rom {s t : State} {i : Instr} (h : exec s i = some t) : t.rom = s.rom := by
+  have hj : ∀ {x : Word} {u : State}, s.jumpAligned x = some u → u.rom = s.rom := by
+    intro x u h; unfold State.jumpAligned at h; split at h <;> cases h; rfl
+  cases i <;> simp only [exec, Option.map_eq_some_iff, Option.bind_eq_some_iff] at h
+  case jal | jalr => obtain ⟨u, hu, rfl⟩ := h; have e := hj hu; exact e
+  case branch => split at h; exact hj h; cases h; rfl
+  case load | store => repeat' (first | (split at h) | (cases h; rfl) | cases h)
+  case inputRead => split at h <;> cases h; rfl
+  case delegate =>
+    obtain ⟨e, -, he⟩ := h
+    unfold State.applyEffect at he; split at he <;> cases he; exact storeAll_rom _ _
+  all_goals cases h; rfl
+
+theorem step_rom {s t : State} (h : step s = some t) : t.rom = s.rom := by
+  unfold step at h; split at h
+  · obtain ⟨i, -, hi⟩ := Option.bind_eq_some_iff.mp h; exact exec_rom hi
+  · cases h
+
+theorem run_rom {n : Nat} {s t : State} (h : run n s = some t) : t.rom = s.rom := by
+  induction n generalizing s with
+  | zero => cases h; rfl
+  | succ n ih =>
+    simp only [run, Option.bind_eq_some_iff] at h
+    obtain ⟨u, hu, h⟩ := h
+    exact (ih h).trans (step_rom hu)
 
 /-! Goal-directed running: the goal is `∃ m s', run m S = some s' ∧ P s'`. -/
 
@@ -118,9 +187,9 @@ theorem run_call {code : List Word} {frame : Nat} {post : State → State → Pr
     (S : State) (P : State → Prop) (hc : Call S code frame)
     (h : ∀ S1, S1.pc = S.getReg 1 → post S S1 → (∀ i, calleeSaved i → S1.getReg i = S.getReg i) →
       (∀ a : Word, a.toNat + frame < (S.getReg 2).toNat ∨ (S.getReg 2).toNat ≤ a.toNat → S1.mem a = S.mem a) →
-      ∃ m s', run m S1 = some s' ∧ P s') : ∃ m s', run m S = some s' ∧ P s' := by
+      S1.rom = S.rom → ∃ m s', run m S1 = some s' ∧ P s') : ∃ m s', run m S = some s' ∧ P s' := by
   obtain ⟨n, S1, h1, h2, h3, h4, h5⟩ := hI S hc
-  exact run_of_run S S1 n P h1 (h S1 h2 h3 h4 h5)
+  exact run_of_run S S1 n P h1 (h S1 h2 h3 h4 h5 (run_rom h1))
 
 /-- A call to a function proven by `ImplementsAt` (fixed address, callees' code assumed). -/
 theorem run_callAt {entry : Word} {code : List Word} {callees : List (Word × List Word)} {frame : Nat}
@@ -129,13 +198,13 @@ theorem run_callAt {entry : Word} {code : List Word} {callees : List (Word × Li
     (hc : Call S code frame)
     (h : ∀ S1, S1.pc = S.getReg 1 → post S S1 → (∀ i, calleeSaved i → S1.getReg i = S.getReg i) →
       (∀ a : Word, a.toNat + frame < (S.getReg 2).toNat ∨ (S.getReg 2).toNat ≤ a.toNat → S1.mem a = S.mem a) →
-      ∃ m s', run m S1 = some s' ∧ P s') : ∃ m s', run m S = some s' ∧ P s' := by
+      S1.rom = S.rom → ∃ m s', run m S1 = some s' ∧ P s') : ∃ m s', run m S = some s' ∧ P s' := by
   obtain ⟨n, S1, h1, h2, h3, h4, h5⟩ := hI S hpc hcal hc
-  exact run_of_run S S1 n P h1 (h S1 h2 h3 h4 h5)
+  exact run_of_run S S1 n P h1 (h S1 h2 h3 h4 h5 (run_rom h1))
 
 /-- A word of a constant table (`CodeAt` of the table) at a symbolic index. -/
 theorem table_read {s : State} {a : Word} {C : List Word} (h : CodeAt s a C) (i : Nat) (hi : i < C.length) :
-    read s.mem (a + BitVec.ofNat 32 (4 * i)) 4 = C[i] := h i hi
+    read s.loadView (a + BitVec.ofNat 32 (4 * i)) 4 = C[i] := h i hi
 
 /-- `ImplementsAt` with a precondition on the call state (e.g. argument values). -/
 def ImplementsAtPre (entry : Word) (code : List Word) (callees : List (Word × List Word)) (frame : Nat)
@@ -148,9 +217,9 @@ theorem run_callAtPre {entry : Word} {code : List Word} {callees : List (Word ×
     (hc : Call S code frame) (hpre : pre S)
     (h : ∀ S1, S1.pc = S.getReg 1 → post S S1 → (∀ i, calleeSaved i → S1.getReg i = S.getReg i) →
       (∀ a : Word, a.toNat + frame < (S.getReg 2).toNat ∨ (S.getReg 2).toNat ≤ a.toNat → S1.mem a = S.mem a) →
-      ∃ m s', run m S1 = some s' ∧ P s') : ∃ m s', run m S = some s' ∧ P s' := by
+      S1.rom = S.rom → ∃ m s', run m S1 = some s' ∧ P s') : ∃ m s', run m S = some s' ∧ P s' := by
   obtain ⟨n, S1, h1, h2, h3, h4, h5⟩ := hI S hpc hcal hc hpre
-  exact run_of_run S S1 n P h1 (h S1 h2 h3 h4 h5)
+  exact run_of_run S S1 n P h1 (h S1 h2 h3 h4 h5 (run_rom h1))
 
 /-- Reads outside a callee's frame see the memory from before the call. -/
 theorem read_of_frame {m m' : Word → BitVec 8} {sp : Word} {F : Nat}
@@ -161,38 +230,58 @@ theorem read_of_frame {m m' : Word → BitVec 8} {sp : Word} {F : Nat}
   apply hmem
   bv_omega
 
-/-- Code in ROM is not affected by stores (which only go to RAM). -/
-theorem codeAt_store (s : State) (a : Word) (code : List Word) (b v : Word) (n : Nat)
-    (hc : CodeAt s a code) (ha : a.toNat + 4 * code.length ≤ ROM_END) (hb : writable b n) :
-    CodeAt (s.store b v n) a code := by
-  intro i hi
-  simp only [store_mem]
-  rw [read_write_disjoint]
-  · exact hc i hi
-  all_goals simp only [writable, ROM_END, RAM_END] at *; bv_omega
+/-- A RAM frame with the ROM image unchanged is a frame of what LOADs see. -/
+theorem loadView_of_frame {s s' : State} {P : Word → Prop} (hr : s'.rom = s.rom)
+    (hm : ∀ a : Word, P a → s'.mem a = s.mem a) : ∀ a : Word, P a → s'.loadView a = s.loadView a :=
+  fun a ha => by simp only [State.loadView, hr, hm a ha]
+
+theorem loadView_low (s : State) (a : Word) (h : a.toNat < ROM_END) : s.loadView a = s.rom a := by
+  simp only [State.loadView, h, ↓reduceIte]
+
+theorem loadView_high (s : State) (a : Word) (h : ROM_END ≤ a.toNat) : s.loadView a = s.mem a := by
+  simp only [State.loadView, show ¬a.toNat < ROM_END by omega, ↓reduceIte]
+
+/-- Below `ROM_END`, what LOADs see is the ROM image. -/
+theorem loadView_of_rom {s s' : State} (hr : s'.rom = s.rom) {b : Word} (hb : b.toNat < ROM_END) :
+    s'.loadView b = s.loadView b := by simp only [State.loadView, hb, ↓reduceIte, hr]
 
 /-- `CodeAt` on a raw memory. -/
 def CodeMem (m : Word → BitVec 8) (a : Word) (code : List Word) : Prop :=
   ∀ i (h : i < code.length), read m (a + BitVec.ofNat 32 (4 * i)) 4 = code[i]
 
-theorem codeMem_of_codeAt {s : State} {a code} (h : CodeAt s a code) : CodeMem s.mem a code := h
-
-/-- Code in ROM is not affected by a store to RAM. -/
-theorem codeMem_write {m : Word → BitVec 8} {a : Word} {code : List Word} (b v : Word) (n : Nat)
-    (hc : CodeMem m a code) (ha : a.toNat + 4 * code.length ≤ ROM_END) (hb : writable b n) :
-    CodeMem (write m b v n) a code := by
+/-- Code in ROM is in the ROM image (what fetch reads). -/
+theorem codeMem_rom {s : State} {a : Word} {code : List Word} (hc : CodeAt s a code)
+    (ha : a.toNat + 4 * code.length ≤ ROM_END) : CodeMem s.rom a code := by
   intro i hi
-  rw [read_write_disjoint]
-  · exact hc i hi
-  all_goals simp only [writable, ROM_END, RAM_END] at *; bv_omega
+  rw [← read_loadView_rom _ _ _ (by simp only [ROM_END] at *; bv_omega)]
+  exact hc i hi
 
-/-- Code (or a table) outside a callee's stack frame is not affected by the call. -/
+/-- Code in ROM stays: nothing writes the ROM image. -/
+theorem codeAt_of_rom {S S' : State} {a : Word} {code : List Word} (hc : CodeAt S a code)
+    (ha : a.toNat + 4 * code.length ≤ ROM_END) (hr : S'.rom = S.rom) : CodeAt S' a code := by
+  intro i hi
+  rw [read_loadView_rom _ _ _ (by simp only [ROM_END] at *; bv_omega), hr]
+  exact codeMem_rom hc ha i hi
+
+theorem codeAt_store (s : State) (a : Word) (code : List Word) (b v : Word) (n : Nat)
+    (hc : CodeAt s a code) (ha : a.toNat + 4 * code.length ≤ ROM_END) : CodeAt (s.store b v n) a code :=
+  codeAt_of_rom hc ha (store_rom s b v n)
+
+/-- Data in RAM (`CodeAt`) is in RAM. -/
+theorem codeMem_of_codeAt {s : State} {a code} (h : CodeAt s a code) (ha : ROM_END ≤ a.toNat)
+    (ha2 : a.toNat + 4 * code.length ≤ 2 ^ 32) : CodeMem s.mem a code := by
+  intro i hi
+  rw [← read_loadView_ram _ _ _ (by simp only [ROM_END] at *; bv_omega) (by bv_omega)]
+  exact h i hi
+
+/-- A table in RAM outside a callee's stack frame is not affected by the call. -/
 theorem codeAt_of_frame {S1 : State} {m : Word → BitVec 8} {sp : Word} {F : Nat} {a : Word} {code : List Word}
     (hc : CodeMem m a code) (hmem : ∀ b : Word, b.toNat + F < sp.toNat ∨ sp.toNat ≤ b.toNat → S1.mem b = m b)
-    (h : (a.toNat + 4 * code.length + F ≤ sp.toNat ∨ sp.toNat ≤ a.toNat) ∧ a.toNat + 4 * code.length ≤ 2 ^ 32) :
+    (h : (a.toNat + 4 * code.length + F ≤ sp.toNat ∨ sp.toNat ≤ a.toNat) ∧ a.toNat + 4 * code.length ≤ 2 ^ 32 ∧
+      ROM_END ≤ a.toNat) :
     CodeAt S1 a code := by
   intro i hi
-  rw [read_of_frame hmem _ _ (by bv_omega)]
+  rw [read_loadView_ram _ _ _ (by simp only [ROM_END] at *; bv_omega) (by bv_omega), read_of_frame hmem _ _ (by bv_omega)]
   exact hc i hi
 
 /-- Code (or a table) is not affected by a store that does not overlap it. -/
@@ -200,8 +289,15 @@ theorem codeAt_store_disj (s : State) (a : Word) (code : List Word) (b v : Word)
     (h : b.toNat + n ≤ a.toNat ∨ a.toNat + 4 * code.length ≤ b.toNat) (ha : a.toNat + 4 * code.length ≤ 2 ^ 32)
     (hb : b.toNat + n ≤ 2 ^ 32) : CodeAt (s.store b v n) a code := by
   intro i hi
-  simp only [store_mem]
-  rw [read_write_disjoint _ _ _ _ _ _ (by bv_omega) hb (by bv_omega)]
+  have e : ∀ x : Word, x.toNat + 4 ≤ 2 ^ 32 → (b.toNat + n ≤ x.toNat ∨ x.toNat + 4 ≤ b.toNat) →
+      read (s.store b v n).loadView x 4 = read s.loadView x 4 := by
+    intro x hx hd
+    apply read_congr; intro j hj
+    simp only [State.loadView, store_rom, store_mem]
+    split
+    · rfl
+    · exact write_other _ _ _ _ _ (fun k hk => by bv_omega)
+  rw [e _ (by bv_omega) (by bv_omega)]
   exact hc i hi
 
 theorem codeMem_write_disj {m : Word → BitVec 8} {a : Word} {code : List Word} (b v : Word) (n : Nat)
@@ -250,7 +346,8 @@ theorem exec_branch_f (s : State) c rs1 rs2 off (h : c.holds (s.getReg rs1) (s.g
 theorem exec_load (s : State) n sg rd rs1 off (hrd : ¬ rd = 0) (ha : aligned (s.getReg rs1 + off) n)
     (hr : readable (s.getReg rs1 + off) n) :
     exec s (.load n sg rd rs1 off) = some (s.setReg rd
-      (if sg then ((read s.mem (s.getReg rs1 + off) n).setWidth (8 * n)).signExtend 32 else read s.mem (s.getReg rs1 + off) n)).nextInstr := by
+      (if sg then ((read s.loadView (s.getReg rs1 + off) n).setWidth (8 * n)).signExtend 32
+        else read s.loadView (s.getReg rs1 + off) n)).nextInstr := by
   simp only [exec, hrd, ↓reduceIte]; split
   · rfl
   · rename_i h; exact absurd ⟨ha, hr⟩ h
@@ -281,11 +378,13 @@ theorem store_input (s : State) (a v : Word) (n : Nat) : (s.store a v n).input =
 
 attribute [rv_state] setReg_input nextInstr_input setPC_input store_input
 attribute [rv_state] r_zero5 next_pc set_pc store_pc jump_pc set_mem next_mem store_mem jump_mem next_r store_r jump_r
+  set_rom next_rom store_rom jump_rom set_loadView next_loadView jump_loadView
   ite_true ite_false BitVec.ofNat_eq_ofNat BitVec.add_assoc BitVec.add_zero Bool.false_eq_true
 attribute [rv_side] ROM_END RAM_END aligned writable readable and_not_one_of_aligned Cond.holds bne_iff_ne
   bne_eq_false_iff_eq beq_iff_eq beq_eq_false_iff_ne ne_eq
-attribute [rv_exec high] read_write_rom read_write_off read_write_off0l read_write_off0r
+attribute [rv_exec high] read_write_off read_write_off0l read_write_off0r
 attribute [rv_exec] step_ok Option.elim_some Option.bind_some read_write_disjoint read_write_same4
+  read_loadView_ram read_loadView_rom
   exec_lui exec_auipc exec_opImm exec_op exec_jal exec_jalr0 exec_jalr exec_load exec_load_x0 sext_word exec_store alu
   exec_branch_t exec_branch_f exec_mop
 end RV

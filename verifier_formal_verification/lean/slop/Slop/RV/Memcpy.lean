@@ -27,8 +27,8 @@ theorem memcpy_tail32 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 =
     (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (hR : R < 64) (hc4 : c % 4 = 0) (hcn : c + R ≤ n)
     (S : State) (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1936#32)
     (h11 : S.getReg 11#5 = s + BitVec.ofNat 32 c) (h13 : S.getReg 13#5 = d + BitVec.ofNat 32 c)
-    (h12 : S.getReg 12#5 = BitVec.ofNat 32 R) (hm : S.mem = blockCopy N d s c) :
-    ∃ m S', run m S = some S' ∧ (S'.pc = A + 1984#32 ∨ S'.pc = A + 2216#32) ∧ S'.mem = blockCopy N d s (c + R) ∧
+    (h12 : S.getReg 12#5 = BitVec.ofNat 32 R) (hm : S.loadView = blockCopy N d s c) :
+    ∃ m S', run m S = some S' ∧ (S'.pc = A + 1984#32 ∨ S'.pc = A + 2216#32) ∧ S'.loadView = blockCopy N d s (c + R) ∧
       CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 11#5 → i ≠ 12#5 → i ≠ 13#5 → i ≠ 14#5 → S'.getReg i = S.getReg i) := by
   have hRt : (BitVec.ofNat 32 R).toNat = R := by rw [BitVec.toNat_ofNat]; omega
@@ -53,7 +53,7 @@ theorem memcpy_tail32 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 =
       refine run_cont (memcpy_tail16 A d s N hA hAr hd4 hs4 n (c + 32) R hd hdn hsn hdisj hR (by omega) (by omega) S1 hc1
         (Or.inr hpc1) (by rw [h111]; bv_omega) (by rw [h131]; bv_omega)
         (by rw [hreg1 _ (by decide) (by decide) (by decide), ← hT]; rv_regs; exact h12)
-        (by rw [hm1, ← hT]; simp only [jump_mem, next_mem, set_mem]; rw [hm, blockCopy_append N d s c 32 (by omega) (by omega) (by omega)])) ?_
+        (by rw [hm1, ← hT]; simp only [jump_loadView, next_loadView, set_loadView]; rw [hm, blockCopy_append N d s c 32 (by omega) (by omega) (by omega)])) ?_
       intro S2 ⟨hpc2, hm2, hc2, hreg2⟩
       refine ⟨0, S2, rfl, hpc2, by rw [hm2, show c + 32 + R % 32 = c + R by omega], hc2, ?_⟩
       intro i h11 h12 h13 h14
@@ -67,7 +67,7 @@ theorem memcpy_tail32 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 =
       (by rw [← hT]; exact codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode)))
       (Or.inl (by rw [← hT]; rv_regs; rw [hpc]; bv_omega))
       (by rw [← hT]; rv_regs; exact h11) (by rw [← hT]; rv_regs; exact h13) (by rw [← hT]; rv_regs; exact h12)
-      (by rw [← hT]; simp only [next_mem, set_mem, hm])) ?_
+      (by rw [← hT]; simp only [next_loadView, set_loadView, hm])) ?_
     intro S2 ⟨hpc2, hm2, hc2, hreg2⟩
     refine ⟨0, S2, rfl, hpc2, by rw [hm2, show R % 32 = R by omega], hc2, ?_⟩
     intro i h11 h12 h13 h14
@@ -80,7 +80,7 @@ theorem memcpy_epi (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 �
     (h2 : S.getReg 2#5 = sp0 + 4294967280#32) (hra : read S.mem (sp0 + 4294967292#32) 4 = ra0)
     (hs0 : read S.mem (sp0 + 4294967288#32) 4 = s00) (hsp : sp0.toNat % 16 = 0) (hsp1 : 4194304 + 16 ≤ sp0.toNat)
     (hsp2 : sp0.toNat ≤ 4294967296) (hra4 : ra0.toNat % 4 = 0) :
-    ∃ m S', run m S = some S' ∧ S'.pc = ra0 ∧ S'.mem = S.mem ∧ S'.getReg 2#5 = sp0 ∧ S'.getReg 8#5 = s00 ∧
+    ∃ m S', run m S = some S' ∧ S'.pc = ra0 ∧ S'.loadView = S.loadView ∧ S'.getReg 2#5 = sp0 ∧ S'.getReg 8#5 = s00 ∧
       S'.getReg 1#5 = ra0 ∧ (∀ i : Reg, i ≠ 1#5 → i ≠ 2#5 → i ≠ 8#5 → S'.getReg i = S.getReg i) := by
   rcases hpc with hpc | hpc
   · rv_code_facts_range hcode Code.memcpy 496 500
@@ -107,25 +107,25 @@ theorem memcpy_finish (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 167
     (hsp : (S.getReg 2#5).toNat % 16 = 0) (hsp1 : 4194304 + 16 ≤ (S.getReg 2#5).toNat)
     (hsp2 : (S.getReg 2#5).toNat ≤ 4294967296) (hra : (S.getReg 1#5).toNat % 4 = 0)
     (hfd : d.toNat + n + 16 ≤ (S.getReg 2#5).toNat ∨ (S.getReg 2#5).toNat ≤ d.toNat)
-    (hTm : T.mem = write (write S.mem (S.getReg 2#5 + 4294967292#32) (S.getReg 1#5) 4)
+    (hTm : T.loadView = write (write S.loadView (S.getReg 2#5 + 4294967292#32) (S.getReg 1#5) 4)
       (S.getReg 2#5 + 4294967288#32) (S.getReg 8#5) 4) (hT2 : T.getReg 2#5 = S.getReg 2#5 + 4294967280#32)
     (hTr : ∀ i : Reg, i ≠ 2#5 → i ≠ 8#5 → i ≠ 11#5 → i ≠ 12#5 → i ≠ 13#5 → i ≠ 14#5 → i ≠ 15#5 →
       T.getReg i = S.getReg i)
     (hc1 : CodeAt S1 A Code.memcpy) (hpc1 : S1.pc = A + 1984#32 ∨ S1.pc = A + 2216#32)
-    (hm1 : S1.mem = blockCopy T.mem d s n)
+    (hm1 : S1.loadView = blockCopy T.loadView d s n)
     (hreg1 : ∀ i : Reg, i ≠ 11#5 → i ≠ 12#5 → i ≠ 13#5 → i ≠ 14#5 → i ≠ 15#5 → S1.getReg i = T.getReg i) :
     ∃ m S', run m S1 = some S' ∧ S'.pc = S.getReg 1#5 ∧
-      S'.mem = blockCopy (write (write S.mem (S.getReg 2#5 + 4294967292#32) (S.getReg 1#5) 4)
+      S'.loadView = blockCopy (write (write S.loadView (S.getReg 2#5 + 4294967292#32) (S.getReg 1#5) 4)
         (S.getReg 2#5 + 4294967288#32) (S.getReg 8#5) 4) d s n ∧
       S'.getReg 2#5 = S.getReg 2#5 ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 11#5 → i ≠ 12#5 → i ≠ 13#5 → i ≠ 14#5 → i ≠ 15#5 → S'.getReg i = S.getReg i) := by
   have h21 : S1.getReg 2#5 = S.getReg 2#5 + 4294967280#32 := by
     rw [hreg1 _ (by decide) (by decide) (by decide) (by decide) (by decide), hT2]
   have hra1 : read S1.mem (S.getReg 2#5 + 4294967292#32) 4 = S.getReg 1#5 := by
-    rw [hm1, read_blockCopy_outside _ _ _ _ _ _ (by bv_omega) (by bv_omega) (by bv_omega), hTm,
+    rw [← read_loadView_ram _ _ _ (by simp only [ROM_END]; bv_omega) (by bv_omega), hm1, read_blockCopy_outside _ _ _ _ _ _ (by bv_omega) (by bv_omega) (by bv_omega), hTm,
       read_write_disjoint _ _ _ _ _ _ (by bv_omega) (by bv_omega) (by bv_omega), read_write_same4]
   have hs01 : read S1.mem (S.getReg 2#5 + 4294967288#32) 4 = S.getReg 8#5 := by
-    rw [hm1, read_blockCopy_outside _ _ _ _ _ _ (by bv_omega) (by bv_omega) (by bv_omega), hTm, read_write_same4]
+    rw [← read_loadView_ram _ _ _ (by simp only [ROM_END]; bv_omega) (by bv_omega), hm1, read_blockCopy_outside _ _ _ _ _ _ (by bv_omega) (by bv_omega) (by bv_omega), hTm, read_write_same4]
   refine run_cont (memcpy_epi A hA hAr S1 hc1 hpc1 (S.getReg 2#5) (S.getReg 1#5) (S.getReg 8#5) h21 hra1 hs01
     hsp hsp1 hsp2 hra) ?_
   intro S2 ⟨hpc2, hm2, h22, h82, h12', hreg2⟩
@@ -152,7 +152,7 @@ theorem memcpy_aligned (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 16
     (hfd : d.toNat + n + 16 ≤ (S.getReg 2#5).toNat ∨ (S.getReg 2#5).toNat ≤ d.toNat)
     (hfs : s.toNat + n + 16 ≤ (S.getReg 2#5).toNat ∨ (S.getReg 2#5).toNat ≤ s.toNat) :
     ∃ m S', run m S = some S' ∧ S'.pc = S.getReg 1#5 ∧
-      S'.mem = blockCopy (write (write S.mem (S.getReg 2#5 + 4294967292#32) (S.getReg 1#5) 4)
+      S'.loadView = blockCopy (write (write S.loadView (S.getReg 2#5 + 4294967292#32) (S.getReg 1#5) 4)
         (S.getReg 2#5 + 4294967288#32) (S.getReg 8#5) 4) d s n ∧
       S'.getReg 2#5 = S.getReg 2#5 ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 11#5 → i ≠ 12#5 → i ≠ 13#5 → i ≠ 14#5 → i ≠ 15#5 → S'.getReg i = S.getReg i) := by
@@ -170,18 +170,13 @@ theorem memcpy_aligned (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 16
     rv_code_facts_range hcode Code.memcpy 93 95
     rv_steps 2 with hpc, h10
     rv_name T hT
-    refine run_cont (memcpy_tail32 A d s T.mem hA hAr hd4 hs4 n 0 n hd hdn hsn hdisj hsmall (by omega) (by omega) T
+    refine run_cont (memcpy_tail32 A d s T.loadView hA hAr hd4 hs4 n 0 n hd hdn hsn hdisj hsmall (by omega) (by omega) T
       ?_ (by rw [← hT]; rv_regs) (by rw [← hT]; rv_regs; (try rw [h11]); bv_omega)
       (by rw [← hT]; rv_regs; (try rw [h10]); bv_omega) (by rw [← hT]; rv_regs; exact h12) (blockCopy_zero _ _ _).symm) ?_
-    · rw [← hT]; intro i hi
-      rw [memcpy_length] at hi
-      simp only [rv_state]
-      rw [read_write_rom _ _ _ _ _ (by simp only [ROM_END]; bv_omega) (by simp only [writable, ROM_END, RAM_END]; bv_omega),
-        read_write_rom _ _ _ _ _ (by simp only [ROM_END]; bv_omega) (by simp only [writable, ROM_END, RAM_END]; bv_omega)]
-      exact hcode i (by rw [memcpy_length]; exact hi)
+    · exact codeAt_of_rom hcode (by rw [memcpy_length]; simp only [ROM_END]; omega) (by rw [← hT]; rv_rom_eq)
     · intro S1 ⟨hpc1, hm1, hc1, hreg1⟩
       refine memcpy_finish A hA hAr S T S1 d s n hd hdn hsp hsp1 hsp2 hra hfd
-        (by rw [← hT]; simp only [rv_state]) (by rw [← hT]; rv_regs) ?_ hc1 hpc1 (by rw [hm1, Nat.zero_add])
+        (by rw [← hT]; rv_loadView) (by rw [← hT]; rv_regs) ?_ hc1 hpc1 (by rw [hm1, Nat.zero_add])
         (fun i h11 h12 h13 h14 _ => hreg1 i h11 h12 h13 h14)
       intro i h2 h8 h11 h12 h13 h14 h15
       rw [← hT]
@@ -195,22 +190,17 @@ theorem memcpy_aligned (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 16
     rv_steps 2 with hpc, h10
     rv_name T hT
     have hTc : CodeAt T A Code.memcpy := by
-      rw [← hT]; intro i hi
-      rw [memcpy_length] at hi
-      simp only [rv_state]
-      rw [read_write_rom _ _ _ _ _ (by simp only [ROM_END]; bv_omega) (by simp only [writable, ROM_END, RAM_END]; bv_omega),
-        read_write_rom _ _ _ _ _ (by simp only [ROM_END]; bv_omega) (by simp only [writable, ROM_END, RAM_END]; bv_omega)]
-      exact hcode i (by rw [memcpy_length]; exact hi)
-    refine run_cont (memcpy_loop A d s T.mem hA hAr hd4 hs4 n hd hdn hsn hdisj (n / 64 - 1) T 0 (by omega)
+      exact codeAt_of_rom hcode (by rw [memcpy_length]; simp only [ROM_END]; omega) (by rw [← hT]; rv_rom_eq)
+    refine run_cont (memcpy_loop A d s T.loadView hA hAr hd4 hs4 n hd hdn hsn hdisj (n / 64 - 1) T 0 (by omega)
       (by omega) (by omega) hTc (by rw [← hT]; rv_regs) (by rw [← hT]; rv_regs; (try rw [h11]); bv_omega)
       (by rw [← hT]; rv_regs; (try rw [h10]); bv_omega) (by rw [← hT]; rv_regs; rw [h12, Nat.sub_zero])
       (by rw [← hT]; rv_regs) (blockCopy_zero _ _ _).symm) ?_
     intro S1 ⟨hpc1, h111, h131, h121, hm1, hc1, hreg1⟩
-    refine run_cont (memcpy_tail32 A d s T.mem hA hAr hd4 hs4 n (0 + 64 * (n / 64 - 1 + 1)) ((n - 0) % 64) hd hdn hsn
+    refine run_cont (memcpy_tail32 A d s T.loadView hA hAr hd4 hs4 n (0 + 64 * (n / 64 - 1 + 1)) ((n - 0) % 64) hd hdn hsn
       hdisj (by omega) (by omega) (by omega) S1 hc1 hpc1 h111 h131 h121 hm1) ?_
     intro S2 ⟨hpc2, hm2, hc2, hreg2⟩
     refine memcpy_finish A hA hAr S T S2 d s n hd hdn hsp hsp1 hsp2 hra hfd
-      (by rw [← hT]; simp only [rv_state]) (by rw [← hT]; rv_regs) ?_ hc2 hpc2
+      (by rw [← hT]; rv_loadView) (by rw [← hT]; rv_regs) ?_ hc2 hpc2
       (by rw [hm2, show 0 + 64 * (n / 64 - 1 + 1) + (n - 0) % 64 = n by omega])
       (fun i h11 h12 h13 h14 h15 => by rw [hreg2 i h11 h12 h13 h14, hreg1 i h15 h11 h12 h13])
     intro i h2 h8 h11 h12 h13 h14 h15

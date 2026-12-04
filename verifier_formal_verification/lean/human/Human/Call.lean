@@ -16,9 +16,10 @@ abbrev a1 : Reg := 11  -- second argument / result
 end ABI
 open ABI
 
-/-- The instruction words `code` are in memory starting at address `addr`. -/
+/-- The words `code` are what LOADs see (`loadView`) starting at address `addr` (in ROM, where `Call` puts code:
+what fetch reads). -/
 def CodeAt (s : State) (addr : Word) (code : List Word) : Prop :=
-  ∀ i (h : i < code.length), read s.mem (addr + BitVec.ofNat 32 (4 * i)) 4 = code[i]
+  ∀ i (h : i < code.length), read s.loadView (addr + BitVec.ofNat 32 (4 * i)) 4 = code[i]
 
 /-- sp, s0..s11 (x2, x8, x9, x18..x27): a function must give them back unchanged. -/
 def calleeSaved (i : Reg) : Prop := i = sp ∨ i = 8 ∨ i = 9 ∨ (18 ≤ i.toNat ∧ i.toNat ≤ 27)

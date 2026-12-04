@@ -89,12 +89,11 @@ theorem fs_check_run (A Aep Aerr : Word) (codeF codeEP : List Word) (calleesEP :
     k19⟩ := fs_part_a A (Aep - (A + BitVec.ofNat 32 (4 * 53))) s codeF hpc hal (by simp only [ROM_END]; omega) hcode
       (by omega) hbA j53 hj53 dj53 htgt hsp16 (by simp only [ROM_END]; omega) (by simp only [RAM_END]; omega) hst'
   have hpc1' : S1.pc = Aep := by rw [hpc1, eA]
-  have s1rom : ∀ b : Word, b.toNat < 4194304 → S1.mem b = s.mem b := fun b hb => hrom1 b (by simp only [ROM_END]; omega)
   have hsp1 : (S1.getReg 2#5).toNat = (s.getReg 2#5).toNat - 64 := by rw [r2]; bv_omega
   -- `ext4_poly(sp - 40, sp - 56)`
   obtain ⟨n2, S2, hrun2, hpc2, hpost2, hcs2, hmem2⟩ := hEP S1 hpc1'
-    (fun c hc => codeAt_of_rom (hcal c hc) (by have := hcalr c hc; simp only [ROM_END]; omega) s1rom)
-    ⟨(by rw [hpc1']; exact codeAt_of_rom hEPc (by simp only [ROM_END]; omega) s1rom),
+    (fun c hc => codeAt_of_rom (hcal c hc) (by have := hcalr c hc; simp only [ROM_END]; omega) hrom1)
+    ⟨(by rw [hpc1']; exact codeAt_of_rom hEPc (by simp only [ROM_END]; omega) hrom1),
       (by rw [hpc1']; exact hEP4), (by rw [hpc1']; simp only [ROM_END]; omega),
       (by show (S1.getReg 1#5).toNat % 4 = 0; rw [r1]; bv_omega),
       (by show (S1.getReg 2#5).toNat % 16 = 0; rw [r2]; bv_omega),
@@ -117,8 +116,7 @@ theorem fs_check_run (A Aep Aerr : Word) (codeF codeEP : List Word) (calleesEP :
   rw [hsp1, r10] at hmem2
   simp only [e4polyPost, r10, r11] at hpost2
   obtain ⟨hcanE, hvalE⟩ := hpost2
-  have s2rom : ∀ b : Word, b.toNat < 4194304 → S2.mem b = s.mem b := fun b hb => by
-    rw [hmem2 b (by left; omega) (by left; bv_omega), s1rom b hb]
+  have s2rom : S2.rom = s.rom := (run_rom hrun2).trans hrom1
   -- above `sp - 40 + 16`: as at the call of `fs_check`, or as part A left it
   have s2hi : ∀ a : Word, (s.getReg 2#5).toNat - 24 ≤ a.toNat → S2.mem a = S1.mem a := fun a ha =>
     hmem2 a (by right; omega) (by right; bv_omega)

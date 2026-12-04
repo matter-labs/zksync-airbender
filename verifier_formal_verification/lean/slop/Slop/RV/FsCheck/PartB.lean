@@ -60,9 +60,9 @@ theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.to
   have hL58 : ((Code.fs_check.drop 54).take 58).length = 58 := by decide +kernel
   have hL50 : ((Code.fs_check.drop 54).take 50).length = 50 := by decide +kernel
   have hL6 : ((Code.fs_check.drop 105).take 6).length = 6 := by decide +kernel
-  have w : ∀ k (hk : k < 58), read S2.mem (A + BitVec.ofNat 32 (4 * (54 + k))) 4 =
+  have w : ∀ k (hk : k < 58), read S2.rom (A + BitVec.ofNat 32 (4 * (54 + k))) 4 =
       ((Code.fs_check.drop 54).take 58)[k]'(by rw [hL58]; omega) := fun k hk => by
-    rw [← hc58 k (by rw [hL58]; omega)]; congr 1; bv_omega
+    rw [← codeMem_rom hc58 (by rw [hL58]; simp only [ROM_END]; bv_omega) k (by rw [hL58]; omega)]; congr 1; bv_omega
   ------------------------------------------------------------------ block B
   have hcB : CodeAt S2 (A + BitVec.ofNat 32 (4 * 54)) ((Code.fs_check.drop 54).take 50) := by
     have := codeAt_take hc58 50
@@ -72,7 +72,6 @@ theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.to
     (by decide +kernel)
   rw [hL50] at hrun3 hpc3
   have hpc3' : S3.pc = A + BitVec.ofNat 32 (4 * (54 + 50)) := by rw [hpc3]; bv_omega
-  have s3rom : ∀ b : Word, b.toNat < 4194304 → S3.mem b = S2.mem b := fun b hb => hrom3 b (by simp only [ROM_END]; omega)
   have s3fr : ∀ a : Word, a.toNat + 24 < (s.getReg 2#5).toNat ∨ (s.getReg 2#5).toNat ≤ a.toNat + 20 →
       S3.mem a = S2.mem a := fun a ha => by
     apply hfr3 [⟨2, 40, 44, 1⟩] (by decide +kernel) (by sym_side) a
@@ -85,8 +84,8 @@ theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.to
     simp only [ctxOf, limbsMatch, show (BitVec.ofNat 5 2 : Reg) = 2#5 from rfl, show (BitVec.ofNat 5 9 : Reg) = 9#5
       from rfl, h2, h9, BitVec.add_assoc, BitVec.reduceAdd]
   ------------------------------------------------------------------ the branch
-  have wb : read S3.mem S3.pc 4 = 0x02051063#32 := by
-    rw [read_congr S3.mem S2.mem _ 4 (fun j hj => s3rom _ (by rw [hpc3']; bv_omega)), hpc3']
+  have wb : read S3.rom S3.pc 4 = 0x02051063#32 := by
+    rw [hrom3, hpc3']
     exact w 50 (by decide)
   have hdb : decode 0x02051063#32 = some (.branch .ne 10#5 0#5 32#32) := by decide +kernel
   by_cases hok : limbsMatch S2.mem (s.getReg 2#5 + 4294967256#32) (s.getReg 11#5)
@@ -103,7 +102,7 @@ theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.to
     have hcE : CodeAt S4 (A + BitVec.ofNat 32 (4 * 105)) ((Code.fs_check.drop 105).take 6) := by
       intro k hk
       have hk' : k < 6 := by rw [hL6] at hk; exact hk
-      rw [hS4, next_mem, read_congr S3.mem S2.mem _ 4 (fun j hj => s3rom _ (by bv_omega)),
+      rw [read_loadView_rom _ _ _ (by simp only [ROM_END]; bv_omega), hS4, next_rom, hrom3,
         show A + BitVec.ofNat 32 (4 * 105) + BitVec.ofNat 32 (4 * k) = A + BitVec.ofNat 32 (4 * (54 + (51 + k)))
           by bv_omega, w (51 + k) (by omega)]
       interval_cases k <;> rfl
@@ -127,8 +126,8 @@ theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.to
     have r1 : S5.getReg 1#5 = s.getReg 1#5 := by
       rw [rv _ 32 (by decide +kernel)]; exact ld 32 60#32 _ (by decide +kernel) (by decide +kernel) (by decide)
         (by decide) (by simpa using k1)
-    have wr : read S5.mem S5.pc 4 = 0x00008067#32 := by
-      rw [s5m, s4m, read_congr S3.mem S2.mem _ 4 (fun j hj => s3rom _ (by rw [hpc5']; bv_omega)), hpc5']
+    have wr : read S5.rom S5.pc 4 = 0x00008067#32 := by
+      rw [hpc5', hrom5, hS4, next_rom, hrom3]
       exact w 57 (by decide)
     have hret : step S5 = some ((S5.setPC (S5.getReg 1#5)).setReg 0#5 (S5.pc + 4)) := by
       rw [step_fetch S5 _ (by rw [hpc5']; bv_omega) (by rw [hpc5']; simp only [ROM_END]; bv_omega) wr,
@@ -172,10 +171,9 @@ theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.to
         Option.bind_some, exec_branch_t _ _ _ _ _ (by simp [Cond.holds, hnz, r_zero5]) (by rw [hpc3']; bv_omega)]
     set S4 := S3.setPC (S3.pc + 32#32) with hS4
     have hpc4 : S4.pc = A + BitVec.ofNat 32 (4 * 112) := by rw [hS4, jump_pc, hpc3']; bv_omega
-    have wj : read S4.mem S4.pc 4 = j := by
-      rw [hS4, jump_mem, read_congr S3.mem S2.mem _ 4 (fun j hj => s3rom _ (by rw [← hS4, hpc4]; bv_omega)),
-        ← hS4, hpc4]
-      exact (hcode 112 (by omega)).trans e112
+    have wj : read S4.rom S4.pc 4 = j := by
+      rw [hS4, jump_rom, hrom3, ← hS4, hpc4]
+      exact (codeMem_rom hcode (by rw [hlen]; simp only [ROM_END]; omega) 112 (by omega)).trans e112
     have hoff : S4.pc + (Aerr - (A + BitVec.ofNat 32 (4 * 112))) = Aerr := by rw [hpc4]; bv_omega
     have hjs : step S4 = some ((S4.setPC Aerr).setReg 1#5 (S4.pc + 4)) := by
       rw [step_fetch S4 _ (by rw [hpc4]; bv_omega) (by rw [hpc4]; simp only [ROM_END]; bv_omega) wj, dj,
@@ -183,8 +181,7 @@ theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.to
     set S5 := (S4.setPC Aerr).setReg 1#5 (S4.pc + 4) with hS5
     have s5sp : S5.getReg 2#5 = s.getReg 2#5 + 4294967232#32 := by
       rw [hS5, jal_getReg _ _ _ _ (by decide), hS4, jump_r, hrel3.reg_same _ FsB.run _ (by decide +kernel), h2]
-    have s5rom : ∀ b : Word, b.toNat < 4194304 → S5.mem b = S2.mem b := fun b hb => by
-      rw [hS5, jal_mem, hS4, jump_mem]; exact s3rom b hb
+    have s5rom : S5.rom = S2.rom := by rw [hS5, set_rom, jump_rom, hS4, jump_rom, hrom3]
     have hLe4 : (Code.finish_error.take 4).length = 4 := by decide +kernel
     have hLe : Code.finish_error.length = 6 := by decide +kernel
     have herr5 : CodeAt S5 Aerr Code.finish_error :=
@@ -194,9 +191,9 @@ theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.to
       FinErr.dec FinErr.run (by rw [hS5, jal_pc]) hAerr (by rw [hLe4]; simp only [ROM_END]; omega)
       (codeAt_take herr5 4) (by sym_side) (by simp) (by decide +kernel)
     rw [hLe4] at hrun6 hpc6
-    have wu : read S6.mem S6.pc 4 = 0xc0001073#32 := by
-      rw [read_congr S6.mem S5.mem _ 4 (fun j hj => hrom6 _ (by rw [hpc6]; simp only [ROM_END]; bv_omega)), hpc6]
-      exact herr5 4 (by rw [hLe]; decide)
+    have wu : read S6.rom S6.pc 4 = 0xc0001073#32 := by
+      rw [hrom6, hpc6]
+      exact codeMem_rom herr5 (by rw [hLe]; simp only [ROM_END]; omega) 4 (by rw [hLe]; decide)
     refine ⟨50 + 1 + 1 + 4, S6, ?_, fun h => absurd h hok, fun _ => ?_⟩
     · have o1 : run 1 S3 = some S4 := by rw [run_succ, hst]; rfl
       have o2 : run 1 S4 = some S5 := by rw [run_succ, hjs]; rfl

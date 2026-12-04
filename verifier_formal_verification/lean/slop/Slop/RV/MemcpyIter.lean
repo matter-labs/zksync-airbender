@@ -25,11 +25,11 @@ theorem memcpy_iter (A : Word) (S : State) (p q r : Word)
     (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 64 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
     (hq : q.toNat + 64 ≤ 4294967296) (hdisj : q.toNat + 64 ≤ p.toNat ∨ p.toNat + 64 ≤ q.toNat) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 228#32 ∧ S'.getReg 11#5 = q + 64#32 ∧ S'.getReg 13#5 = p + 64#32 ∧
-      S'.getReg 12#5 = r + 4294967232#32 ∧ S'.mem = blockCopy S.mem p q 64 ∧
+      S'.getReg 12#5 = r + 4294967232#32 ∧ S'.loadView = blockCopy S.loadView p q 64 ∧
       (∀ i : Reg, i ≠ 15#5 → i ≠ 11#5 → i ≠ 12#5 → i ≠ 13#5 → S'.getReg i = S.getReg i) := by
   rv_code_facts_range hcode Code.memcpy 22 52
   obtain ⟨S1, hrun1, hpc1, hm1, hreg1⟩ := run_copy_pairs 15#5 11#5 13#5 (by decide) (by decide) (by decide) (by decide)
-    (by decide) S.mem p q 15 S (A + 88#32) 0 hpc (by bv_omega) (by simp only [ROM_END]; bv_omega)
+    (by decide) S.loadView p q 15 S (A + 88#32) 0 hpc (by bv_omega) (by simp only [ROM_END]; bv_omega)
     (by intro i hi; nat_cases i hi <;> simp only [rv_word, rv_state, Nat.reduceMul, Nat.reduceAdd, BitVec.reduceAdd,
       and_self, *])
     h11 h13 (blockCopy_zero _ _ _).symm hp4 hq4 (by omega) (by simp only [ROM_END]; omega)
@@ -46,7 +46,9 @@ theorem memcpy_iter (A : Word) (S : State) (p q r : Word)
   rv_steps 5 with hpc1, h11', h13', h12'
   rv_ret
   refine ⟨by rv_regs; rw [hpc1]; bv_omega, by rv_regs, by rv_regs, by rv_regs, ?_, ?_⟩
-  · simp only [rv_state, h11', h13', hm1]
+  · simp only [rv_state]
+    rw [store_loadView _ _ _ _ (by simp only [ROM_END]; bv_omega) (by bv_omega)]
+    simp only [rv_state, hm1]
     rw [read_blockCopy_outside _ _ _ _ _ _ (by bv_omega) (by bv_omega) (by bv_omega)]
     exact copy_step _ p q 60 4 (by omega) (by omega)
   · intro i h15 h11 h12 h13

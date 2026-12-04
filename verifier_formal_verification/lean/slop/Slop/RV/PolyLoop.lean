@@ -56,16 +56,17 @@ theorem poly_epi (A : Word) (S : State) (sp0 ra0 v8 v9 v18 v19 : Word) (hA4 : A.
     ∃ m S', run m S = some S' ∧ S'.pc = ra0 ∧ S'.getReg 2#5 = sp0 ∧ S'.getReg 8#5 = v8 ∧ S'.getReg 9#5 = v9 ∧
       S'.getReg 18#5 = v18 ∧ S'.getReg 19#5 = v19 ∧ S'.mem = S.mem ∧ S'.getReg 10#5 = S.getReg 10#5 ∧
       (∀ i : Reg, 20 ≤ i.toNat → i.toNat ≤ 27 → S'.getReg i = S.getReg i) := by
-  obtain ⟨S4, hrun1, hpc4, hS4r, hS4m⟩ : ∃ S4, run 1 S = some S4 ∧ S4.pc = A + 96#32 ∧
-      (∀ r : Reg, S4.getReg r = S.getReg r) ∧ S4.mem = S.mem :=
+  obtain ⟨S4, hrun1, hpc4, hS4r, hS4m, hS4rom⟩ : ∃ S4, run 1 S = some S4 ∧ S4.pc = A + 96#32 ∧
+      (∀ r : Reg, S4.getReg r = S.getReg r) ∧ S4.mem = S.mem ∧ S4.rom = S.rom :=
     ⟨_, run_jal hcode hA4 (by rw [show Code.poly_eval.length = 31 from rfl]; simp only [ROM_END]; omega)
-      (fun _ _ => rfl) 22 0x0080006f#32 (by decide +kernel) (by rw [hpc]; try rfl) 0#5 8#32
-      decode_poly_eval_0080006f (A + 96#32) (by bv_omega) (by bv_omega), by rw [x0_pc], fun r => x0_getReg S _ _ r, rfl⟩
+      rfl 22 0x0080006f#32 (by decide +kernel) (by rw [hpc]; try rfl) 0#5 8#32
+      decode_poly_eval_0080006f (A + 96#32) (by bv_omega) (by bv_omega), by rw [x0_pc], fun r => x0_getReg S _ _ r, rfl, rfl⟩
   have h2S4 : S4.getReg 2#5 = sp0 + 4294967264#32 := by rw [hS4r, h2]
   -- a stack slot: `S4`'s `sp + k` is `sp0 + c`
   have fr : ∀ k c : Word, 4294967264#32 + k = c → read S.mem (S4.getReg 2#5 + k) 4 = read S.mem (sp0 + c) 4 :=
     fun k c hk => by rw [h2S4, BitVec.add_assoc, hk]
-  have hcS4 : CodeAt S4 A Code.poly_eval := codeAt_mem_eq hS4m hcode
+  have hcS4 : CodeAt S4 A Code.poly_eval :=
+    codeAt_of_rom hcode (by rw [show Code.poly_eval.length = 31 from rfl]; simp only [ROM_END]; omega) hS4rom
   have hR : ∀ R ∈ [PolyR.rS], R.b < 32 ∧ R.Holds (ctxOf S4) initPool := by
     have h2n : (S4.getReg 2#5).toNat = sp0.toNat - 32 := by rw [h2S4]; bv_omega
     simp (disch := decide) only [List.forall_mem_cons, List.not_mem_nil, IsEmpty.forall_iff, implies_true,
@@ -132,10 +133,11 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
     have hcA : CodeAt S (A + 60#32) ((Code.poly_eval.drop 15).take 2) := by
       have h := codeAt_take (codeAt_drop hcode 15 (by omega)) 2
       rwa [show A + BitVec.ofNat 32 (4 * 15) = A + 60#32 by bv_omega] at h
-    have hjw : read S.mem (A + 60#32 + BitVec.ofNat 32 (4 * ((Code.poly_eval.drop 15).take 2).length)) 4 =
+    have hromP : A.toNat + 4 * Code.poly_eval.length ≤ ROM_END := by rw [hLp]; simp only [ROM_END]; omega
+    have hjw : read S.rom (A + 60#32 + BitVec.ofNat 32 (4 * ((Code.poly_eval.drop 15).take 2).length)) 4 =
         0xf81ff0ef#32 := by
       rw [hL2, show A + 60#32 + BitVec.ofNat 32 (4 * 2) = A + BitVec.ofNat 32 (4 * 17) by bv_omega]
-      exact hcode 17 (by decide)
+      exact codeMem_rom hcode hromP 17 (by decide)
     obtain ⟨Sj, hrj, hpcj, hraj, hmj, hr2, hr9, hr10, hr18, hr11, hr19, hr20⟩ : ∃ Sj, run 3 S = some Sj ∧
         Sj.pc = A + 4294967236#32 ∧ Sj.getReg 1#5 = A + 72#32 ∧ Sj.mem = S.mem ∧ Sj.getReg 2#5 = S.getReg 2#5 ∧
         Sj.getReg 9#5 = S.getReg 9#5 ∧ Sj.getReg 10#5 = S.getReg 10#5 ∧
@@ -163,7 +165,8 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
         rw [jal_getReg _ _ _ _ hne]
         exact RV.Block.regs_same_range PL1.instrs PL1.run hrel 20 27 (by decide +kernel) i h1 h2
     refine run_of_run S Sj 3 _ hrj ?_
-    have hadd' : CodeAt Sj (A + 4294967184#32) Code.add_mod := codeAt_mem_eq hmj hadd
+    have hadd' : CodeAt Sj (A + 4294967184#32) Code.add_mod :=
+      codeAt_of_rom hadd (by rw [show Code.add_mod.length = 13 from rfl]; simp only [ROM_END]; bv_omega) (run_rom hrj)
     refine run_callAt (mul_mod_impl (A + 4294967236#32) (by bv_omega)) Sj _ hpcj ?_ ?_ ?_
     · intro c hc
       rw [List.mem_singleton] at hc
@@ -174,13 +177,13 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
         (Sj.getReg 1#5).toNat % 4 = 0 ∧ (Sj.getReg 2#5).toNat % 16 = 0 ∧ ROM_END + 16 ≤ (Sj.getReg 2#5).toNat ∧
         (Sj.getReg 2#5).toNat ≤ RAM_END
       rw [hr2, hspv]
-      refine ⟨by rw [hpcj]; exact codeAt_mem_eq hmj hmul, by rw [hpcj]; bv_omega, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨by rw [hpcj]; exact codeAt_of_rom hmul (by rw [show Code.mul_mod.length = 15 from rfl]; simp only [ROM_END]; bv_omega) (run_rom hrj), by rw [hpcj]; bv_omega, ?_, ?_, ?_, ?_, ?_⟩
       · rw [hpcj, show Code.mul_mod.length = 15 from rfl]; simp only [ROM_END]; bv_omega
       · rw [hraj]; bv_omega
       · omega
       · simp only [ROM_END]; omega
       · simp only [RAM_END]; omega
-    intro S1 hpc1 hpost1 hcs1 hmem1
+    intro S1 hpc1 hpost1 hcs1 hmem1 hrom1
     have hpc1' : S1.pc = A + 72#32 := hpc1.trans hraj
     have e10 : Sj.getReg 10 = acc := hr10.trans h10
     have e11 : Sj.getReg 11 = x := hr11.trans h9
@@ -196,18 +199,16 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
     have h19' : S1.getReg 19#5 = T + BitVec.ofNat 32 (4 * j) := by
       rw [hcs1 19#5 (by rv_callee_saved), hr19, h19, Nat.add_sub_cancel]
     -- word 18 (`lw x11, 0(x19)`): the coefficient `C[j]`; word 19 (`jal add_mod`)
-    have hromP : A.toNat + 4 * Code.poly_eval.length ≤ ROM_END := by rw [hLp]; simp only [ROM_END]; omega
-    have hrS1 : ∀ b : Word, b.toNat < ROM_END → S1.mem b = S.mem b := fun b hb =>
-      hmemS1 b (Or.inl (by simp only [ROM_END] at hb; omega))
-    have hcj : read S1.mem (T + BitVec.ofNat 32 (4 * j)) 4 = C[j] := by
-      rw [read_of_frame hmemS1 _ 4 (by refine ⟨?_, ?_⟩ <;> bv_omega)]; exact hcoef j (by omega)
+    have hrS1 : S1.rom = S.rom := hrom1.trans (run_rom hrj)
+    have hcj : read S1.loadView (T + BitVec.ofNat 32 (4 * j)) 4 = C[j] := by
+      rw [read_of_frame (loadView_of_frame hrS1 hmemS1) _ 4 (by refine ⟨?_, ?_⟩ <;> bv_omega)]; exact hcoef j (by omega)
     have hTj : (T + BitVec.ofNat 32 (4 * j)).toNat = T.toNat + 4 * j := by bv_omega
     have hL1 : run 1 S1 = some (S1.setReg 11#5 C[j]).nextInstr := by
       rw [run_succ, step_at hcode hA4 hromP hrS1 18 0x0009a583#32 (by decide +kernel) hpc1', decode_poly_eval_0009a583,
         Option.bind_some, exec_load S1 4 true 11#5 19#5 0#32 (by decide) (by simp only [aligned, h19', BitVec.add_zero, hTj]; omega)
           (by simp only [readable, h19', BitVec.add_zero, hTj, RAM_END]; omega), h19', BitVec.add_zero, hcj]
       simp only [↓reduceIte, sext_word]; rfl
-    have hJ := run_jal hcode hA4 hromP (T := (S1.setReg 11#5 C[j]).nextInstr) (fun b hb => hrS1 b hb) 19
+    have hJ := run_jal hcode hA4 hromP (T := (S1.setReg 11#5 C[j]).nextInstr) (hrS1) 19
       0xf45ff0ef#32 (by decide +kernel) (by rw [next_pc, set_pc, hpc1']; bv_omega) 1#5 0xffffff44#32
       decode_poly_eval_f45ff0ef (A + 4294967184#32) (by bv_omega) (by bv_omega)
     obtain ⟨J, hJd⟩ : ∃ J, J = (((S1.setReg 11#5 C[j]).nextInstr.setPC (A + 4294967184#32)).setReg 1#5
@@ -216,6 +217,7 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
     have hJr : ∀ i : Reg, ¬ i = 0#5 → i ≠ 1#5 → i ≠ 11#5 → J.getReg i = S1.getReg i := fun i h0 h1 h11 => by
       rw [hJd, jal_getReg _ _ _ _ h1, next_r, r_set_miss _ _ _ _ h0 h11]
     have hJm : J.mem = S1.mem := by rw [hJd, jal_mem, next_mem, set_mem]
+    have hJrom : J.rom = S1.rom := by rw [hJd, set_rom, jump_rom, next_rom, set_rom]
     have hJ2 : J.getReg 2#5 = sp0 + 4294967264#32 := (hJr 2#5 (by decide) (by decide) (by decide)).trans h2'
     have hJsp : (J.getReg 2).toNat = sp0.toNat - 32 := by rw [show J.getReg 2 = J.getReg 2#5 from rfl, hJ2]; bv_omega
     have hcallJ : Call J Code.add_mod 16 := by
@@ -225,12 +227,12 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
         (J.getReg 2#5).toNat ≤ RAM_END
       rw [hJd, jal_pc, jal_getReg1, ← hJd, hJ2]
       refine ⟨codeAt_of_rom hadd (by rw [show Code.add_mod.length = 13 from rfl]; simp only [ROM_END]; bv_omega)
-        (fun b hb => by rw [hJm]; exact hrS1 b hb), by bv_omega, ?_, by bv_omega, by bv_omega, ?_, ?_⟩
+        (hJrom.trans hrS1), by bv_omega, ?_, by bv_omega, by bv_omega, ?_, ?_⟩
       · rw [show Code.add_mod.length = 13 from rfl]; simp only [ROM_END]; bv_omega
       · simp only [ROM_END]; bv_omega
       · simp only [RAM_END]; bv_omega
     refine run_of_run S1 J 2 _ (run_trans hL1 hJ) (run_call add_mod_impl J _ hcallJ ?_)
-    intro S2 hpc2 hpost2 hcs2 hmem2
+    intro S2 hpc2 hpost2 hcs2 hmem2 hrom2
     have hJ10 : J.getReg 10 = S1.getReg 10 := hJr 10#5 (by decide) (by decide) (by decide)
     have hJ11 : J.getReg 11 = C[j] := by rw [hJd, jal_getReg _ _ _ _ (by decide), next_r]; exact r_set_hit _ _ _ (by decide)
     simp only [addModPost, hJ10, hJ11] at hpost2
@@ -251,11 +253,10 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
       rw [hcs2 i (by unfold calleeSaved; bv_omega), hJr i (fun h => by subst h; exact absurd h1 (by decide))
         (fun h => by subst h; exact absurd h1 (by decide)) (fun h => by subst h; exact absurd h1 (by decide))]
       exact (hcs1 i (by unfold calleeSaved; bv_omega)).trans (hr20 i h1 h2)
-    have hROM2 : ∀ b : Word, b.toNat < ROM_END → S2.mem b = S.mem b := fun b hb =>
-      hslot0 b (Or.inl (by simp only [ROM_END] at hb; omega))
+    have hROM2 : S2.rom = S.rom := hrom2.trans (hJrom.trans hrS1)
     have hcode2 : CodeAt S2 A Code.poly_eval :=
       codeAt_of_rom hcode (by simp only [ROM_END]; rw [hLp]; omega) hROM2
-    obtain ⟨S3, hr3, hpc3, hrel3, -, -, hfr3⟩ := block_branch 20 1 PL2.instrs PL2.σ [] [] PL2.dec PL2.run
+    obtain ⟨S3, hr3, hpc3, hrel3, hrom3', -, hfr3⟩ := block_branch 20 1 PL2.instrs PL2.σ [] [] PL2.dec PL2.run
       (by decide) (by rw [hpc2']; try rfl) (by bv_omega)
       (by rw [show Code.poly_eval.length = 31 from rfl]; simp only [ROM_END]; bv_omega) hcode2
       0xfe0914e3#32 (by decide +kernel) .ne 18#5 0#5 0xffffffe8#32 decode_poly_eval_fe0914e3 15
@@ -280,9 +281,8 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
         rw [hmem3, hslot0 _ (Or.inr (by bv_omega))])
     rw [r0, holds_ne0, r18] at hr3
     -- the saved registers and the code, the same in both cases
-    have hrom3 : ∀ b : Word, b.toNat < ROM_END → S3.mem b = S.mem b := fun b hb => by rw [hmem3, hROM2 b hb]
-    have hcode3 : CodeAt S3 A Code.poly_eval :=
-      codeAt_of_rom hcode2 (by simp only [ROM_END]; rw [hLp]; omega) fun b _ => hmem3 b
+    have hrom3 : S3.rom = S.rom := hrom3'.trans hROM2
+    have hcode3 : CodeAt S3 A Code.poly_eval := codeAt_of_rom hcode2 hromP hrom3'
     have hx1 : read S3.mem (sp0 + 4294967292#32) 4 = ra0 := by
       rw [hslot _ (by decide)]; exact hm1
     have hx8 : read S3.mem (sp0 + 4294967288#32) 4 = v8 := by
@@ -329,7 +329,8 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
           hx1 hx8 hx9 hx18 hx19 hcode3
           (codeAt_of_rom hmul (by rw [show Code.mul_mod.length = 15 from rfl]; simp only [ROM_END]; bv_omega) hrom3)
           (codeAt_of_rom hadd (by rw [show Code.add_mod.length = 13 from rfl]; simp only [ROM_END]; bv_omega) hrom3)
-          (codeAt_of_mem_range hcoef (by omega) (fun a h1 h2 => by rw [jump_mem, hmem3, hslot0 a (by omega)]))
+          (codeAt_of_mem_range hcoef (by omega) (fun a h1 h2 => by
+            rw [jump_loadView]; simp only [State.loadView, hrom3, hmem3]; rw [hslot0 a (by omega)]))
           hsp hlo hhi hra hA4 hTs
       refine ⟨2 + n, s', run_trans hr3 hrun, hp, hA10, hB10, hx2s, hx8s, hx9s, hx18s, hx19s,
         fun i h1 h2 => (hregs i h1 h2).trans (by rw [jump_r]; exact hS3r i h1 h2), fun a ha => (hmems a ha).trans ?_⟩

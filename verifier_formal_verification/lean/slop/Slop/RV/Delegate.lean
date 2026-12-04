@@ -10,9 +10,9 @@ as (`readWords_storeAll`) and that other words keep their value (`read_storeAll_
 namespace RV
 
 theorem step_delegate (s t : State) (w : Word) (k : DelegationKind) (e : Effect)
-    (hpc : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 4 ≤ ROM_END) (hw : read s.mem s.pc 4 = w)
+    (hpc : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 4 ≤ ROM_END) (hw : read s.rom s.pc 4 = w)
     (hd : decode w = some (.delegate k))
-    (he : Delegation.effect k (s.getReg 10) (s.getReg 11) (s.getReg 12) s.mem = some e)
+    (he : Delegation.effect k (s.getReg 10) (s.getReg 11) (s.getReg 12) s.delegationRAM = some e)
     (ht : s.applyEffect e = some t) : step s = some t := by
   rw [step_fetch s w hpc hrom hw, hd, Option.bind_some]
   simp only [exec, he, Option.bind_some, ht]

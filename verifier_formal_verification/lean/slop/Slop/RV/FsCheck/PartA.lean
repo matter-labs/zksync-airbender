@@ -30,7 +30,7 @@ theorem fs_part_a (A off : Word) (s : State) (codeF : List Word) (hpc : s.pc = A
       S1.getReg 9#5 = s.getReg 11#5 ∧ S1.getReg 8#5 = s.getReg 2#5 ∧
       S1.getReg 18#5 = 0x78000000#32 ∧ S1.getReg 19#5 = 0x87ffffff#32 ∧
       (∀ r : Reg, 20 ≤ r.toNat → r.toNat ≤ 27 → S1.getReg r = s.getReg r) ∧
-      (∀ b : Word, b.toNat < ROM_END → S1.mem b = s.mem b) ∧
+      S1.rom = s.rom ∧
       (∀ a : Word, a.toNat + 64 < (s.getReg 2#5).toNat ∨ (s.getReg 2#5).toNat ≤ a.toNat → S1.mem a = s.mem a) ∧
       read S1.mem (s.getReg 2#5 + 4294967240#32) 4 = red (read s.mem (s.getReg 10#5) 4) ∧
       read S1.mem (s.getReg 2#5 + 4294967244#32) 4 = red (read s.mem (s.getReg 10#5 + 4#32) 4) ∧
@@ -48,7 +48,7 @@ theorem fs_part_a (A off : Word) (s : State) (codeF : List Word) (hpc : s.pc = A
   have hlA : (Code.fs_check.take 53).length = 53 := by decide +kernel
   have hc : CodeAt s A (Code.fs_check.take 53) := hb ▸ codeAt_take hcode 53
   obtain ⟨T, hrun, hrel, hromT, hout, hfr⟩ := block_jal _ FsA.instrs FsA.σ s A off [rF, rSt] [(rF, rSt)]
-    FsA.dec FsA.run hpc hal (by rw [hlA]; simp only [ROM_END]; omega) hc j (by rw [hlA]; exact (hcode 53 (by omega)).trans e53)
+    FsA.dec FsA.run hpc hal (by rw [hlA]; simp only [ROM_END]; omega) hc j (by rw [hlA, ← read_loadView_rom _ _ _ (by simp only [ROM_END]; bv_omega)]; exact (hcode 53 (by omega)).trans e53)
     dj (by rw [hlA]; exact htgt) (by sym_side) (by sym_side) (by decide +kernel)
   rw [hlA] at hrun
   set S1 := (T.setPC (A + BitVec.ofNat 32 (4 * 53) + off)).setReg 1#5 (A + BitVec.ofNat 32 (4 * 53) + 4) with hS1
@@ -63,7 +63,7 @@ theorem fs_part_a (A off : Word) (s : State) (codeF : List Word) (hpc : s.pc = A
   refine ⟨S1, hrun, by rw [hS1, jal_pc], by rw [hS1, jal_getReg1], ?_, ?_, ?_, ?_, ?_,
     (g _ (by decide)).trans (hrel.reg_cst 18#5 _ (by decide +kernel)),
     (g _ (by decide)).trans (hrel.reg_cst 19#5 _ (by decide +kernel)), ?_,
-    fun b hb => by rw [gm]; exact hromT b (by simp only [ROM_END]; omega), ?_,
+    by rw [hS1, set_rom, jump_rom]; exact hromT, ?_,
     (sp2 _ 54 (by decide +kernel) (by decide +kernel)).trans z0, (sp2 _ 57 (by decide +kernel) (by decide +kernel)).trans z1,
     (sp2 _ 71 (by decide +kernel) (by decide +kernel)).trans z2, (sp2 _ 72 (by decide +kernel) (by decide +kernel)).trans z3,
     (sp2 _ 1 (by decide +kernel) (by decide +kernel)).trans (vi 1 (by decide)),

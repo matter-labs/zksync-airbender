@@ -25,7 +25,7 @@ def MainBlakeOK (codeM codeB : List Word) (Ab : Word) : Prop :=
       wordsAt U.mem 0x1401000#32 8 =
         blake5 #v[S.getReg 20#5, S.getReg 21#5, S.getReg 22#5, S.getReg 23#5, S.getReg 24#5] ∧
       (∀ a : Word, 0x13fff80 ≤ a.toNat → (a.toNat < 0x1401000 ∨ 0x1401100 ≤ a.toNat) → U.mem a = S.mem a) ∧
-      (∀ b : Word, b.toNat < ROM_END → U.mem b = S.mem b)
+      U.rom = S.rom
 
 namespace MainBl
 abbrev rBl : Region := ⟨0, 0x1401000, 0x1401054, 4⟩
@@ -42,7 +42,6 @@ theorem main_blake (codeM : List Word) (Ab : Word) (hlen : codeM.length = 98)
   intro S2 hpc2' hmain hbl s2sp hz
   have hl : Code.main.length = 98 := by decide +kernel
   obtain ⟨_, e68⟩ := List.getElem?_eq_some_iff.mp hj4
-  simp only [ROM_END, RAM_END] at *
   have hpc2 : S2.pc = 0x38#32 + BitVec.ofNat 32 (4 * 34) := by rw [hpc2']; rfl
   have hc4 : CodeAt S2 (0x38#32 + BitVec.ofNat 32 (4 * 34)) ((Code.main.drop 34).take 34) :=
     hb4 ▸ codeAt_take (codeAt_drop hmain 34 (by rw [hlen]; bv_omega)) 34
@@ -53,15 +52,14 @@ theorem main_blake (codeM : List Word) (Ab : Word) (hlen : codeM.length = 98)
       rw [show ((Code.main.drop 34).take 34).length = 34 by decide +kernel,
         show (0x38#32 + BitVec.ofNat 32 (4 * 34) + BitVec.ofNat 32 (4 * 34) : Word) =
           0x38#32 + BitVec.ofNat 32 (4 * 68) by decide]
-      exact (hmain 68 (by omega)).trans e68)
+      exact (codeMem_rom hmain (by rw [hlen]; decide) 68 (by omega)).trans e68)
     dj4 (by simp; bv_omega) (by sym_side) (by simp) (by decide +kernel)
   simp only [List.length_take, List.length_drop, hl, show min 34 (98 - 34) = 34 from rfl] at hrun4
   set S3 := (T4.setPC (0x38#32 + BitVec.ofNat 32 (4 * 34) + BitVec.ofNat 32 (4 * 34) + (Ab - 0x148#32))).setReg 1#5
     (0x38#32 + BitVec.ofNat 32 (4 * 34) + BitVec.ofNat 32 (4 * 34) + 4) with hS3
   have j3' : ∀ r : Reg, r ≠ 1#5 → S3.getReg r = T4.getReg r := fun r hr => by rw [hS3, jal_getReg _ _ _ _ hr]
   have hpc3 : S3.pc = Ab := by rw [hS3, jal_pc]; bv_omega
-  have s3rom : ∀ b : Word, b.toNat < 4194304 → S3.mem b = S2.mem b := fun b hb => by
-    rw [hS3, jal_mem, hrom4 b (by simp only [ROM_END]; omega)]
+  have s3rom : S3.rom = S2.rom := by rw [hS3, set_rom, jump_rom]; exact hrom4
   have s3sp : S3.getReg 2#5 = 0x13fff80#32 := by
     rw [j3' _ (by decide), hrel4.reg_same _ Main4.run _ (by decide +kernel), s2sp]
   have s3a0 : S3.getReg 10#5 = 0x1401000#32 := by rw [j3' _ (by decide), hrel4.reg_cst 10#5 0x1401000#32 (by decide +kernel)]
@@ -132,7 +130,7 @@ theorem main_blake (codeM : List Word) (Ab : Word) (hlen : codeM.length = 98)
     all_goals exact rz _ (by decide) (by decide)
   have ht : read S3.mem (0x1401000#32 + 128#32) 4 = 0#32 := rz _ (by decide) (by decide)
   rw [hIV, hM, ht] at hpost5
-  refine ⟨_, U, run_trans hrun4 hrun5, ?_, ?_, fun r hr h19 => ?_, ?_, fun a h1 h2' => ?_, fun b hb => ?_⟩
+  refine ⟨_, U, run_trans hrun4 hrun5, ?_, ?_, fun r hr h19 => ?_, ?_, fun a h1 h2' => ?_, ?_⟩
   · rw [hpc5, hS3, jal_getReg1]; decide
   · rw [hcs5 _ (by rv_callee_saved), j3' _ (by decide), hrel4.reg_cst 19#5 0x1401000#32 (by decide +kernel)]
   · rw [hcs5 r hr, j3' r (by rintro rfl; simp [calleeSaved] at hr), hrel4.reg_same _ Main4.run r ?_]
@@ -141,7 +139,7 @@ theorem main_blake (codeM : List Word) (Ab : Word) (hlen : codeM.length = 98)
   · rw [hpost5.1]; rfl
   · rw [hmem5 a (by right; bv_omega) (by rcases h2' with h | h <;> [left; right] <;> bv_omega),
       s3out a (by rcases h2' with h | h <;> [left; right] <;> omega)]
-  · rw [hmem5 b (by left; bv_omega) (by left; bv_omega), s3rom b hb]
+  · exact (run_rom hrun5).trans s3rom
 
 /-- Blake2s by the round-function delegation (`Code.blake2s_compress_mop`, state +0, extended state +32, block +128,
 counter +192). -/
@@ -153,7 +151,6 @@ theorem main_blake_deleg (codeM : List Word) (Ab : Word) (hlen : codeM.length = 
   intro S2 hpc2' hmain hbl s2sp hz
   have hl : Code.main_mop.length = 98 := by decide +kernel
   obtain ⟨_, e68⟩ := List.getElem?_eq_some_iff.mp hj4
-  simp only [ROM_END, RAM_END] at *
   have hpc2 : S2.pc = 0x38#32 + BitVec.ofNat 32 (4 * 34) := by rw [hpc2']; rfl
   have hc4 : CodeAt S2 (0x38#32 + BitVec.ofNat 32 (4 * 34)) ((Code.main_mop.drop 34).take 34) :=
     hb4 ▸ codeAt_take (codeAt_drop hmain 34 (by rw [hlen]; bv_omega)) 34
@@ -164,15 +161,14 @@ theorem main_blake_deleg (codeM : List Word) (Ab : Word) (hlen : codeM.length = 
       rw [show ((Code.main_mop.drop 34).take 34).length = 34 by decide +kernel,
         show (0x38#32 + BitVec.ofNat 32 (4 * 34) + BitVec.ofNat 32 (4 * 34) : Word) =
           0x38#32 + BitVec.ofNat 32 (4 * 68) by decide]
-      exact (hmain 68 (by omega)).trans e68)
+      exact (codeMem_rom hmain (by rw [hlen]; decide) 68 (by omega)).trans e68)
     dj4 (by simp; bv_omega) (by sym_side) (by simp) (by decide +kernel)
   simp only [List.length_take, List.length_drop, hl, show min 34 (98 - 34) = 34 from rfl] at hrun4
   set S3 := (T4.setPC (0x38#32 + BitVec.ofNat 32 (4 * 34) + BitVec.ofNat 32 (4 * 34) + (Ab - 0x148#32))).setReg 1#5
     (0x38#32 + BitVec.ofNat 32 (4 * 34) + BitVec.ofNat 32 (4 * 34) + 4) with hS3
   have j3' : ∀ r : Reg, r ≠ 1#5 → S3.getReg r = T4.getReg r := fun r hr => by rw [hS3, jal_getReg _ _ _ _ hr]
   have hpc3 : S3.pc = Ab := by rw [hS3, jal_pc]; bv_omega
-  have s3rom : ∀ b : Word, b.toNat < 4194304 → S3.mem b = S2.mem b := fun b hb => by
-    rw [hS3, jal_mem, hrom4 b (by simp only [ROM_END]; omega)]
+  have s3rom : S3.rom = S2.rom := by rw [hS3, set_rom, jump_rom]; exact hrom4
   have s3sp : S3.getReg 2#5 = 0x13fff80#32 := by
     rw [j3' _ (by decide), hrel4.reg_same _ Main4D.run _ (by decide +kernel), s2sp]
   have s3a0 : S3.getReg 10#5 = 0x1401000#32 := by rw [j3' _ (by decide), hrel4.reg_cst 10#5 0x1401000#32 (by decide +kernel)]
@@ -243,7 +239,7 @@ theorem main_blake_deleg (codeM : List Word) (Ab : Word) (hlen : codeM.length = 
     all_goals exact rz _ (by decide) (by decide)
   have ht : read S3.mem (0x1401000#32 + 192#32) 4 = 0#32 := rz _ (by decide) (by decide)
   rw [hIV, hM, ht] at hpost5
-  refine ⟨_, U, run_trans hrun4 hrun5, ?_, ?_, fun r hr h19 => ?_, ?_, fun a h1 h2' => ?_, fun b hb => ?_⟩
+  refine ⟨_, U, run_trans hrun4 hrun5, ?_, ?_, fun r hr h19 => ?_, ?_, fun a h1 h2' => ?_, ?_⟩
   · rw [hpc5, hS3, jal_getReg1]; decide
   · rw [hcs5 _ (by rv_callee_saved), j3' _ (by decide), hrel4.reg_cst 19#5 0x1401000#32 (by decide +kernel)]
   · rw [hcs5 r hr, j3' r (by rintro rfl; simp [calleeSaved] at hr), hrel4.reg_same _ Main4D.run r ?_]
@@ -252,6 +248,6 @@ theorem main_blake_deleg (codeM : List Word) (Ab : Word) (hlen : codeM.length = 
   · exact hpost5.1
   · rw [hmem5 a (by right; bv_omega) (by rcases h2' with h | h <;> [left; right] <;> bv_omega),
       s3out a (by rcases h2' with h | h <;> [left; right] <;> omega)]
-  · rw [hmem5 b (by left; bv_omega) (by left; bv_omega), s3rom b hb]
+  · exact (run_rom hrun5).trans s3rom
 
 end RV

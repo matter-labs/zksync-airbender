@@ -69,9 +69,7 @@ theorem horner_loop (A T X sp0 : Word) (codeM : List Word) (calleesM : List (Wor
   have hc := hC (j + 1 - 1) (by omega)
   rw [hX, hc.2, hA] at hA1
   simp only [Nat.add_sub_cancel] at hA1 hc
-  have hrom1 : ∀ b : Word, b.toNat < ROM_END → S1.mem b = S.mem b := fun b hb => by
-    rw [hmem1 b (by rw [h2]; simp only [ROM_END] at hb; bv_omega) (by simp only [ROM_END] at hb; bv_omega)]
-  have hcode1 := codeAt_of_rom hcode (by simp only [Code.ext4_horner, List.length_cons, List.length_nil, ROM_END]; omega) hrom1
+  have hcode1 := codeAt_of_rom hcode (by simp only [Code.ext4_horner, List.length_cons, List.length_nil, ROM_END]; omega) S1_rom
   rv_clear_facts
   rv_code_facts_range hcode1 Code.ext4_horner 24 26
   rv_steps 1 with hpc1, hcs1, h20
@@ -102,9 +100,9 @@ theorem horner_loop (A T X sp0 : Word) (codeM : List Word) (calleesM : List (Wor
     have hcong : ∀ p : Word, sp0.toNat ≤ p.toNat → p.toNat + 16 ≤ 4294967296 → _ :=
       fun p hp1 hp2 => e4At_congr (m := S.mem) (p := p) (by omega) (fun a ha1 ha2 => hm2 a (by bv_omega))
     refine exists_run_mono (ih _ hj (by omega) (by rv_codeAt hcode1 Code.ext4_horner)
-      (codeAt_of_rom hcM (by simp only [ROM_END]; bv_omega) (fun b hb => by simp only [rv_state]; exact hrom1 b hb))
+      (codeAt_of_rom hcM (by simp only [ROM_END]; bv_omega) (by rv_rom_eq))
       (fun c hc => codeAt_of_rom (hcal' c hc) (by simp only [ROM_END]; exact hcal c hc)
-        (fun b hb => by simp only [rv_state]; exact hrom1 b hb))
+        (by rv_rom_eq))
       (by rv_regs) (by rv_regs; rw [hcsS 2#5 (by rv_callee_saved) (by decide), h2])
       (by rv_regs; rw [hcsS 18#5 (by rv_callee_saved) (by decide), h18])
       (by rv_regs; rw [hcs1 19#5 (by rv_callee_saved)]; rv_regs; bv_omega)

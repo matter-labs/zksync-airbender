@@ -15,13 +15,12 @@ theorem airbender_stuck {T : RV.State} {m : Airbender.Machine} (h : Airbender.Ag
   obtain ⟨ha, hrom, hw⟩ := hT
   have hA := h.1
   have hpc : m.sail.regs .PC = T.pc := hA.2.1
-  have hm : (fun a : RV.Word => m.sail.mem a.toNat) = T.mem := funext hA.2.2.2
   have hrd : readBytes m.sail.mem (m.sail.regs .PC).toNat 4 = 0xc0001073#32 := by
-    rw [← BitVec.setWidth_eq (readBytes _ _ 4), hpc, ← read_eq4 m.sail.mem T.mem hA.2.2.2 _
-      (by simp only [RV.ROM_END] at hrom; omega), hw]
-  have hdel : Airbender.delegation m.sail = none := by
+    rw [← BitVec.setWidth_eq (readBytes _ _ 4), hpc, ← read_eq4 m.sail.mem T.loadView hA.2.2.2 _
+      (by simp only [RV.ROM_END] at hrom; omega), RV.read_loadView_rom T T.pc 4 hrom, hw]
+  have hdel : Airbender.delegation m.sail m.shadow = none := by
     unfold Airbender.delegation
-    simp only [hpc, hm, hw, show RV.decode 0xc0001073#32 = none by decide +kernel]
+    simp only [hpc, fetch_rom_read hA hrom, hw, show RV.decode 0xc0001073#32 = none by decide +kernel]
     split_ifs <;> rfl
   have hf := fetch_rom m.sail hA.1 (by rw [hpc]; exact ha) (by rw [hpc]; simp only [Airbender.RAM_START]; exact hrom)
     (by rw [hrd]; decide)

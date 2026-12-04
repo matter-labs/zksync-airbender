@@ -117,9 +117,21 @@ macro_rules
          first | rv_decide_closed | (rv_clear_irrelevant; rv_omega))
       | fail "rv_disch")
 
+open Lean Elab Tactic Meta in
+/-- The facts `S₁.rom = S.rom` in the local context (what returned calls and cuts give): the ROM image of a later
+state is the one the fetch facts are about. -/
+def romFacts (withCut : Bool := false) : TacticM (Array Term) := withMainContext do
+  let mut out := #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail || (!withCut && d.userName.toString.startsWith "cut_") then continue
+    let ty ← instantiateMVars d.type
+    if let some (_, l, _) := ty.eq? then
+      if l.isAppOfArity ``State.rom 1 then out := out.push (← Term.exprToSyntax d.toExpr)
+  return out
+
 open Lean Elab Tactic in
-/-- `rv_code_facts h Code.f` with `h : CodeAt s a Code.f`: one fetch fact `cᵢ : read s.mem (a + 4i) 4 = wordᵢ` per
-instruction (numbered after the facts already in context). -/
+/-- `rv_code_facts h Code.f` with `h : CodeAt s a Code.f` (code in ROM): one fetch fact
+`cᵢ : read s.rom (a + 4i) 4 = wordᵢ` per instruction (numbered after the facts already in context). -/
 elab "rv_code_facts " h:ident code:ident : tactic => do
   let (n, start) ← withMainContext do
     let some d := (← getLCtx).findFromUserName? h.getId | throwError "rv_code_facts: no {h}"
@@ -130,11 +142,17 @@ elab "rv_code_facts " h:ident code:ident : tactic => do
     let mut k := 0
     while (← getLCtx).findFromUserName? (Name.mkSimple s!"c{k}") |>.isSome do k := k + 1
     pure (l, k)
+  let hr := mkIdent `hcode_rom
+  evalTactic (← `(tactic| have $hr:ident := codeMem_rom $h (by
+    rw [show List.length $code = $(Syntax.mkNumLit (toString n)) from rfl]; rv_disch)))
+  let rf ← (← romFacts true).mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
+  evalTactic (← `(tactic| try simp only [rv_state, $rf,*] at $hr:ident))
   for i in [0:n] do
     let c := mkIdent (Name.mkSimple s!"c{start + i}")
-    evalTactic (← `(tactic| have $c := $h $(Syntax.mkNumLit (toString i)) (by decide)))
+    evalTactic (← `(tactic| have $c := $hr:ident $(Syntax.mkNumLit (toString i)) (by decide)))
     evalTactic (← `(tactic| simp only [$code:ident, List.getElem_cons_zero, List.getElem_cons_succ, Nat.mul_zero,
       Nat.reduceMul, BitVec.ofNat_eq_ofNat, BitVec.add_zero, BitVec.reduceAdd] at $c:ident))
+  evalTactic (← `(tactic| clear $hr:ident))
 
 open Lean Elab Tactic in
 /-- `rv_code_facts_range h Code.f lo hi`: fetch facts `cᵢ` only for instructions `lo ≤ i < hi` of a (long) function
@@ -146,15 +164,21 @@ elab "rv_code_facts_range " h:ident code:ident lo:num hi:num : tactic => do
     let mut k := 0
     while (← getLCtx).findFromUserName? (Name.mkSimple s!"c{k}") |>.isSome do k := k + 1
     pure k
+  let hr := mkIdent `hcode_rom
+  evalTactic (← `(tactic| set_option maxRecDepth 100000 in have $hr:ident := codeMem_rom $h (by
+    rw [show List.length $code = $(Syntax.mkNumLit (toString words.length)) from rfl]; rv_disch)))
+  let rf ← (← romFacts true).mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
+  evalTactic (← `(tactic| try simp only [rv_state, $rf,*] at $hr:ident))
   for i in [lo.getNat:hi.getNat] do
     let c := mkIdent (Name.mkSimple s!"c{start + i - lo.getNat}")
     let w := Syntax.mkNumLit (toString (words[i]!).toNat)
     let iS := Syntax.mkNumLit (toString i)
     evalTactic (← `(tactic| set_option maxRecDepth 100000 in
       have $c : read _ (_ + BitVec.ofNat 32 (4 * $iS)) 4 = BitVec.ofNat 32 $w :=
-        ($h $iS (by decide)).trans (by rfl)))
+        ($hr:ident $iS (by decide)).trans (by rfl)))
     evalTactic (← `(tactic| simp only [Nat.mul_zero, Nat.reduceMul, BitVec.ofNat_eq_ofNat, BitVec.add_zero,
       BitVec.reduceAdd] at $c:ident))
+  evalTactic (← `(tactic| clear $hr:ident))
 
 open Lean Elab Tactic in
 /-- Clears the fetch facts `cᵢ` (e.g. after moving on to a new state whose code facts are derived afresh). -/
@@ -215,7 +239,7 @@ def factLemmas : TacticM (Array (TSyntax `Lean.Parser.Tactic.simpLemma)) := with
 
 open Lean Elab Tactic Meta in
 /-- For every store `write _ a _ n` in the goal, adds `hw : writable a n` once (proved by `rv_disch`), so that later
-side conditions about the same store (e.g. fetch-after-store, `read_write_rom`) close by `assumption`. -/
+side conditions about the same store (e.g. the bounds of `store_loadView`) close by `assumption`. -/
 def addWritableFacts : TacticM Unit := withMainContext do
   let tgt ← instantiateMVars (← getMainTarget)
   let mut seen : Array Expr := #[]
@@ -240,6 +264,12 @@ def addWritableFacts : TacticM Unit := withMainContext do
       seen := seen.push ty
 
 open Lean Elab Tactic in
+/-- `S'.rom = S.rom`: through state operations and the ROM facts in context. -/
+elab "rv_rom_eq" : tactic => do
+  let fs ← (← romFacts true).mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
+  evalTactic (← `(tactic| simp only [rv_state, $fs,*]))
+
+open Lean Elab Tactic in
 /-- The facts `cut_…` about the current state left by `rv_cut`. -/
 def cutLemmas : TacticM (Array Term) := withMainContext do
   let mut out := #[]
@@ -255,7 +285,7 @@ def rvStepSimp (ext : Array Term) : TacticM Unit := do
   -- side conditions only need register facts, not the (conditional, expensive) memory-frame rewrites
   let dext := ext.filter fun t => !(t.raw.getHead?.map (·.getId.toString.startsWith "read_of_frame")).getD false
   let cuts ← cutLemmas
-  let facts := (← factLemmas) ++ ex ++ (← cuts.mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term))
+  let facts := (← factLemmas) ++ ex ++ (← (cuts ++ (← romFacts)).mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term))
   let dext := dext ++ cuts
   evalTactic (← `(tactic| simp (config := { implicitDefEqProofs := false }) (disch := rv_disch with $dext,*) only [
     rv_exec, rv_state, reduceRSet, rv_word, and_not_one_of_aligned, BitVec.reduceAdd, BitVec.reduceEq,
@@ -332,7 +362,7 @@ def rvAbstractValues (bound : Nat := 25) : TacticM Unit := withMainContext do
     evalTactic (← `(tactic| generalize $h:ident : $es = $v:ident at $locs*))
 
 /-- `rv_cut`: in a goal `∃ m s', run m X = some s' ∧ …`, replaces the (grown) state term `X` by a fresh state with
-facts `cut_pc`, `cut_mem`, `cut_r1 … cut_r31`, `cut_input` giving its PC, memory, registers and input in normal form (in terms of the
+facts `cut_pc`, `cut_mem`, `cut_r1 … cut_r31`, `cut_input`, `cut_rom` giving its PC, memory, registers, input and ROM image in normal form (in terms of the
 start state). Later `rv_steps` use them, so the cost of a step no longer grows with the number of steps taken.
 Facts of an earlier cut are consumed and cleared. `rv_cut with h₁, …`: also normalize with `hᵢ` (e.g. a returned
 call's `∀ i, calleeSaved i → S₁.getReg i = …`, discharged by `rv_callee_saved`). -/
@@ -350,10 +380,10 @@ elab_rules : tactic | `(tactic| rv_cut $[with $xs,*]?) => withMainContext do
     if !d.isImplementationDetail && d.userName.toString.startsWith "cut_" then acc.push d.userName else acc
   let lhs (k : Nat) (S : Expr) : MetaM Expr :=
     if k = 0 then mkAppM ``State.pc #[S] else if k = 1 then mkAppM ``State.mem #[S]
-    else if k = 33 then mkAppM ``State.input #[S] else do
+    else if k = 33 then mkAppM ``State.input #[S] else if k = 34 then mkAppM ``State.rom #[S] else do
       mkAppM ``State.getReg #[S, ← mkAppOptM ``OfNat.ofNat #[mkApp (mkConst ``BitVec) (mkNatLit 5),
         mkRawNatLit (k - 1), none]]
-  let names := #["pc", "mem"] ++ (List.range 31).toArray.map (fun i => s!"r{i + 1}") ++ #["input"]
+  let names := #["pc", "mem"] ++ (List.range 31).toArray.map (fun i => s!"r{i + 1}") ++ #["input", "rom"]
   -- new goal: ∀ S, S.pc = X.pc → S.mem = X.mem → S.getReg 1 = X.getReg 1 → … → G[S]; the right-hand sides are
   -- then normalized by `simp` (with the facts of the previous cut)
   let newTy ← withLocalDeclD `S (mkConst ``State) fun S => do
@@ -370,7 +400,7 @@ elab_rules : tactic | `(tactic| rv_cut $[with $xs,*]?) => withMainContext do
   let (_, g2) ← g1.introN names.size tmp.toList
   replaceMainGoal [g2]
   let oldL ← old.mapM fun n => `(Lean.Parser.Tactic.simpLemma| $(mkIdent n):ident)
-  let extraL ← extra.mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
+  let extraL ← (extra ++ (← romFacts)).mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
   let allL := oldL ++ extraL
   let locs := tmp.map mkIdent
   evalTactic (← `(tactic| try simp (config := { implicitDefEqProofs := false }) (disch := rv_callee_saved) only [
@@ -386,23 +416,23 @@ elab_rules : tactic | `(tactic| rv_cut $[with $xs,*]?) => withMainContext do
   rvAbstractValues
 
 /-- `CodeAt S a code` for a state `S` built from one where `hc : CodeAt s a code` holds (through register writes,
-jumps, RAM stores and returned calls). -/
+jumps, RAM stores and returned calls): code in ROM by the ROM image, a table in RAM by the stores and frames. -/
 syntax "rv_codeAt " ident ident (" with " term,*)? : tactic
 macro_rules
   | `(tactic| rv_codeAt $hc:ident $code:ident $[with $xs,*]?) => do
     let xs' : Array Lean.Term := xs.map (·.getElems) |>.getD #[]
     let xs : Array (Lean.TSyntax `Lean.Parser.Tactic.simpLemma) ← xs'.mapM
       fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
-    `(tactic| (
+    `(tactic| first
+      | exact codeAt_of_rom $hc (by first | rv_decide_closed | ((try simp only [List.length_cons, List.length_nil, $code:ident]); rv_disch with $xs',*)) (by rv_rom_eq)
+      | (
       repeat first
         | with_reducible apply codeAt_set | with_reducible apply codeAt_next | with_reducible apply codeAt_jump
         | (refine codeAt_store_disj _ _ _ _ _ _ ?_ (by ((try simp only [List.length_cons, List.length_nil, $code:ident]); rv_disch with $xs',*)) (by ((try simp only [List.length_cons, List.length_nil, $code:ident]); rv_disch with $xs',*)) (by rv_disch with $xs',*))
-        | (with_reducible apply codeAt_store _ _ _ _ _ _ _ (by first | rv_decide_closed | ((try simp only [List.length_cons, List.length_nil, $code:ident]); rv_disch)) (by rv_disch))
         | (refine codeAt_of_frame ?_ ‹_› ?_
            repeat first
              | (refine codeMem_write_disj _ _ _ ?_ (by ((try simp only [List.length_cons, List.length_nil, $code:ident]); rv_disch with $xs',*)) (by ((try simp only [List.length_cons, List.length_nil, $code:ident]); rv_disch with $xs',*)) (by rv_disch with $xs',*))
-             | (with_reducible apply codeMem_write _ _ _ _ (by first | rv_decide_closed | ((try simp only [List.length_cons, List.length_nil, $code:ident]); rv_disch)) (by rv_disch))
-           try apply codeMem_of_codeAt)
+           try refine codeMem_of_codeAt ?_ ?_ ?_)
       all_goals first
         | ((try simp only [set_pc, next_pc, jump_pc, store_pc, BitVec.add_assoc, BitVec.reduceAdd,
               BitVec.ofNat_eq_ofNat]); exact $hc)
@@ -442,20 +472,32 @@ macro_rules
         (by rv_disch with $xs',*), (by rv_disch with $xs',*), (by rv_disch with $xs',*)⟩
       exact $cme (by simp only [rv_state]) $hc))
 
-/-- After `apply run_call f_impl` and `rv_call_ok`: name what the callee guarantees, in normal form. -/
+/-- After `apply run_call f_impl` and `rv_call_ok`: name what the callee guarantees, in normal form (and
+`S1_rom : S1.rom = S.rom`). -/
 syntax "rv_returned " ident ident ident ident ident (" with " term,*)? : tactic
 macro_rules
   | `(tactic| rv_returned $S1:ident $hpc:ident $hpost:ident $hcs:ident $hmem:ident $[with $xs,*]?) => do
     let xs' : Array Lean.Term := xs.map (·.getElems) |>.getD #[]
     let xs : Array (Lean.TSyntax `Lean.Parser.Tactic.simpLemma) ← xs'.mapM
       fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
+    let hrom := Lean.mkIdent (S1.getId.appendAfter "_rom")
     `(tactic| (
-      intro $S1:ident $hpc:ident $hpost:ident $hcs:ident $hmem:ident
+      intro $S1:ident $hpc:ident $hpost:ident $hcs:ident $hmem:ident $hrom:ident
       try simp only [mapsA0, reduceRSet, next_r, store_r, jump_r, BitVec.reduceEq, ite_true, ite_false,
         BitVec.ofNat_eq_ofNat] at $hpc:ident $hpost:ident ⊢
       try simp only [BitVec.ofNat_eq_ofNat] at $hcs:ident
       try simp (disch := rv_disch with $xs',*) only [BitVec.ofNat_eq_ofNat, reduceRSet, next_r, store_r, jump_r,
         set_mem, next_mem, store_mem, jump_mem, BitVec.reduceEq, ite_true, ite_false, $xs,*] at $hmem:ident))
+
+/-- What LOADs see in a state built by register writes, jumps and RAM stores (`with h₁, …`: facts for the stores'
+addresses). -/
+syntax "rv_loadView" (" with " term,*)? : tactic
+macro_rules
+  | `(tactic| rv_loadView $[with $xs,*]?) => do
+    let xs' : Array Lean.Term := xs.map (·.getElems) |>.getD #[]
+    let xs : Array (Lean.TSyntax `Lean.Parser.Tactic.simpLemma) ← xs'.mapM
+      fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
+    `(tactic| simp (disch := rv_disch with $xs',*) only [rv_state, store_loadView, $xs,*])
 
 /-- Register reads of the final state, for concrete register numbers (`rv_regs at h`: in a hypothesis). -/
 syntax "rv_regs" (" at " ident)? : tactic

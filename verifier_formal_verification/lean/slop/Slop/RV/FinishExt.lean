@@ -24,7 +24,7 @@ theorem finish_extended_run (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 0
     (hsp : (S.getReg 2#5).toNat % 16 = 0) (hsp1 : 4194304 + 64 ≤ (S.getReg 2#5).toNat)
     (hsp2 : (S.getReg 2#5).toNat + 128 ≤ 4294967296) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 0x80#32 ∧ S'.getReg 10#5 = r0 ∧ S'.getReg 11#5 = r1 ∧ S'.getReg 12#5 = r2 ∧ S'.getReg 13#5 = r3 ∧ S'.getReg 14#5 = r4 ∧ S'.getReg 15#5 = r5 ∧ S'.getReg 16#5 = r6 ∧ S'.getReg 17#5 = r7 ∧ S'.getReg 18#5 = r8 ∧ S'.getReg 19#5 = r9 ∧ S'.getReg 20#5 = r10 ∧ S'.getReg 21#5 = r11 ∧ S'.getReg 22#5 = r12 ∧ S'.getReg 23#5 = r13 ∧ S'.getReg 24#5 = r14 ∧ S'.getReg 25#5 = r15 ∧
-      (∀ b : Word, b.toNat < ROM_END → S'.mem b = S.mem b) := by
+      S'.rom = S.rom := by
   have hL : Code.finish_success_extended.length = 33 := by decide +kernel
   have h10n : (S.getReg 10#5).toNat = (S.getReg 2#5).toNat + 8 := by rw [h10]; bv_omega
   obtain ⟨S3, hrun3, hpc3, -, hrel3, hrom3, hout3, -⟩ := block_at Code.finish_success_extended 0 32 FinExt.instrs

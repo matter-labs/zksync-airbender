@@ -88,7 +88,7 @@ theorem blake2s_compress_mop_impl (A : Word) :
     (by rw [hpc1]; simp only [ROM_END] at hrom ⊢; rw [hL] at hrom; bv_omega)
     (fun k hk => by
       rw [show S.pc + BitVec.ofNat 32 (4 * k) = A + BitVec.ofNat 32 (4 * (18 + k)) by rw [hpc1]; bv_omega,
-        hcS (18 + k) (by rw [hL]; omega)]
+        codeMem_rom hcS (by rw [hL]; simp only [ROM_END] at hrom ⊢; omega) (18 + k) (by rw [hL]; omega)]
       interval_cases k <;> rfl) 7 le_rfl
   have tS : ∀ b : Word, b.toNat + 4 ≤ (s.getReg 10#5).toNat → read T.mem b 4 = read S.mem b 4 := fun b hb =>
     read_of_outside tm b 4 ⟨Or.inl hb, by omega⟩
@@ -97,7 +97,7 @@ theorem blake2s_compress_mop_impl (A : Word) :
   -- words 25 … 28: `ra`, `s0` back, `sp` up, `ret`
   obtain ⟨U, hrunU, upc, hrelU, -, -, -⟩ := block_ret (C := Code.blake2s_compress_mop) 25 3 BDEpi.instrs BDEpi.σ
     [⟨2, 8, 16, 4⟩] [] BDEpi.dec BDEpi.run (by rw [hL]; omega) (by rw [tpc, hpc1]; bv_omega) hal hrom
-    (codeAt_of_rom hcode hrom (fun b hb => by rw [tm b (Or.inl (by simp only [ROM_END] at hb; omega)), hrom1 b hb]))
+    (codeAt_of_rom hcode hrom ((run_rom hrunT).trans hrom1))
     rfl (by sym_side) (by simp) (by decide +kernel) (fun S' h => by
       rw [Rel.reg_load BDEpi.instrs BDEpi.run h 1#5 2 12#32 (by decide) (by decide +kernel) (by decide +kernel),
         tS _ (by rw [t2]; bv_omega), t2, show s.getReg 2#5 + 4294967280#32 + 12#32 = s.getReg 2#5 + 4294967292#32 by

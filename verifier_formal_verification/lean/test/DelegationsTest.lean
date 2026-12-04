@@ -25,7 +25,7 @@ def calls (k : DelegationKind) (base size : Nat) : Nat → State → Option Stat
     calls k base size n { s with mem := memOf base (wordsAt s.mem base size) }
 
 def start (base : Nat) (ws : Array Word) (x10 x11 x12 : Word) : State :=
-  (((({ pc := 0, regFile := fun _ => 0, mem := memOf base ws } : State).setReg 10 x10).setReg 11 x11).setReg 12 x12)
+  (((({ pc := 0, regFile := fun _ => 0, rom := fun _ => 0, mem := memOf base ws } : State).setReg 10 x10).setReg 11 x11).setReg 12 x12)
 
 def B : Nat := 0x1401000
 

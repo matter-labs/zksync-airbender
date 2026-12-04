@@ -12,7 +12,7 @@ variable (c : Ctx)
 
 def SCond.Holds (σ : SState) : SCond → Prop
   | .aligned b k n => RV.aligned (σ.pool.val c b + k) n
-  | .readable b k n => RV.readable (σ.pool.val c b + k) n
+  | .readable b k n => ROM_END ≤ (σ.pool.val c b + k).toNat ∧ RV.readable (σ.pool.val c b + k) n  -- a RAM read
   | .writable b k n => RV.writable (σ.pool.val c b + k) n
   | .disj b₁ k₁ n₁ b₂ k₂ n₂ =>
     (σ.pool.val c b₁ + k₁).toNat + n₁ ≤ 2 ^ 32 ∧ (σ.pool.val c b₂ + k₂).toNat + n₂ ≤ 2 ^ 32 ∧
@@ -303,8 +303,7 @@ theorem step_two {σ σ1 σ2 : SState} {S : State} (hrel : Rel c σ S) (hcok : C
 theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ S) (hcok : CondsOK σ)
     (hstep : symStep σ i = some σ') :
     CondsOK σ' ∧ Ext c σ.pool σ'.pool ∧ (∀ x ∈ σ.conds, x ∈ σ'.conds) ∧
-    ∃ S', S'.pc = S.pc + 4 ∧ Rel c σ' S' ∧ ((∀ x ∈ σ'.conds, x.Holds c σ') → exec S i = some S' ∧
-      ∀ b : Word, b.toNat < ROM_END → S'.mem b = S.mem b) := by
+    ∃ S', S'.pc = S.pc + 4 ∧ Rel c σ' S' ∧ ((∀ x ∈ σ'.conds, x.Holds c σ') → exec S i = some S') := by
   cases i with
   | lui rd imm =>
     simp only [symStep, bind, Option.bind, pure] at hstep
@@ -312,7 +311,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
     · cases hstep
     · rename_i a ha; obtain ⟨σ1, v⟩ := a; cases hstep
       obtain ⟨h1, h2, h3, h4⟩ := step_cst c hrel hcok _ _ ha rd
-      exact ⟨h1, h2, h3, (S.setReg rd imm).nextInstr, rfl, h4, fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
+      exact ⟨h1, h2, h3, (S.setReg rd imm).nextInstr, rfl, h4, fun _ => rfl⟩
   | opImm o rd rs1 imm =>
     simp only [symStep, bind, Option.bind, pure] at hstep
     split at hstep
@@ -321,7 +320,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
       · cases hstep
       · rename_i a ha; obtain ⟨σ1, x⟩ := a; cases hstep
         obtain ⟨h1, h2, h3, h4⟩ := step_cst c hrel hcok _ _ ha rd
-        refine ⟨h1, h2, h3, (S.setReg rd (alu o (S.getReg rs1) imm)).nextInstr, rfl, ?_, fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
+        refine ⟨h1, h2, h3, (S.setReg rd (alu o (S.getReg rs1) imm)).nextInstr, rfl, ?_, fun _ => rfl⟩
         rw [(hrel.2.2.1 rs1).2, (hrel.2.2.1 rs1).1.2.2.2 a0 ha0]; exact h4
     have hr := hrel.2.2.1 rs1
     split at hstep
@@ -331,7 +330,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
           ⟨hr.1.2.1, hr.1.2.1, by simp, by simp⟩
         refine ⟨fun y hy => by rw [SState.setReg_pool]; exact hcok y (by simpa using hy),
           by rw [SState.setReg_pool]; exact Ext.refl c _ hrel.1, fun y hy => by simpa using hy,
-          (S.setReg rd (alu .add (S.getReg rs1) imm)).nextInstr, rfl, ?_, fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
+          (S.setReg rd (alu .add (S.getReg rs1) imm)).nextInstr, rfl, ?_, fun _ => rfl⟩
         have hv : alu .add (S.getReg rs1) imm = σ.pool.val c (σ.reg rs1).base := by
           rw [hr.2, hr.1.2.2.1]; simp only [alu]; rw [BitVec.add_assoc, hk]; simp
         rw [hv]; exact hrel.setReg c rd _ hok
@@ -345,7 +344,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
               ⟨v, (σ.reg rs1).base, (σ.reg rs1).off + imm, none⟩ rfl
               (fun hv hext hval hle => ⟨hv, lt_of_lt_of_le hr.1.2.1 hle, by rw [hval, hext _ hr.1.2.1]; rfl, by simp⟩)
             refine ⟨g1, g2, g3, (S.setReg rd (alu .add (S.getReg rs1) imm)).nextInstr, rfl, ?_,
-              fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
+              fun _ => rfl⟩
             have hv : alu .add (S.getReg rs1) imm = alu .add (σ.pool.val c (σ.reg rs1).base) ((σ.reg rs1).off + imm) := by
               rw [hr.2, hr.1.2.2.1]; simp only [alu]; rw [BitVec.add_assoc]
             rw [hv]; exact g4
@@ -357,7 +356,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
         · rename_i a2 h2; obtain ⟨σ2, v⟩ := a2; cases hstep
           obtain ⟨g1, g2, g3, g4⟩ := step_two c hrel hcok _ _ _ hr.1.1 ci v h1 h2 rd ⟨v, v, 0, none⟩ rfl
             (fun hv _ _ _ => ⟨hv, hv, by simp, by simp⟩)
-          refine ⟨g1, g2, g3, (S.setReg rd (alu _ (S.getReg rs1) imm)).nextInstr, rfl, ?_, fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
+          refine ⟨g1, g2, g3, (S.setReg rd (alu _ (S.getReg rs1) imm)).nextInstr, rfl, ?_, fun _ => rfl⟩
           rw [hr.2]; exact g4
   | op o rd rs1 rs2 =>
     simp only [symStep, bind, Option.bind, pure] at hstep
@@ -368,7 +367,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
       · rename_i a ha; obtain ⟨σ1, x⟩ := a; cases hstep
         obtain ⟨h1, h2, h3, h4⟩ := step_cst c hrel hcok _ _ ha rd
         refine ⟨h1, h2, h3, (S.setReg rd (alu o (S.getReg rs1) (S.getReg rs2))).nextInstr, rfl, ?_,
-          fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
+          fun _ => rfl⟩
         rw [(hrel.2.2.1 rs1).2, (hrel.2.2.1 rs2).2, (hrel.2.2.1 rs1).1.2.2.2 a0 ha0, (hrel.2.2.1 rs2).1.2.2.2 b0 hb0]
         exact h4
     split at hstep
@@ -377,7 +376,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
       obtain ⟨-, -, -, -, hv, vv, -⟩ := add_rel c hrel hcok _ _ ha
       obtain ⟨h1, h2, h3, h4⟩ := step_reg c hrel hcok _ v ha rd ⟨v, v, 0, none⟩ rfl ⟨hv, hv, by simp, by simp⟩
       refine ⟨h1, h2, h3, (S.setReg rd (alu o (S.getReg rs1) (S.getReg rs2))).nextInstr, rfl, ?_,
-        fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
+        fun _ => rfl⟩
       rw [opNode_eval, ← (hrel.2.2.1 rs1).2, ← (hrel.2.2.1 rs2).2] at h4; exact h4
   | mop o rd rs1 rs2 =>
     simp only [symStep, bind, Option.bind, pure] at hstep
@@ -390,7 +389,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
         obtain ⟨-, -, -, -, hv, vv, -⟩ := add_rel c hrel hcok _ _ ha
         obtain ⟨h1, h2, h3, h4⟩ := step_reg c hrel hcok _ v ha rd ⟨v, v, 0, none⟩ rfl ⟨hv, hv, by simp, by simp⟩
         refine ⟨h1, h2, h3, (S.setReg rd (mopVal o (S.getReg rs1) (S.getReg rs2) (S.getReg rd))).nextInstr, rfl, ?_,
-          fun _ => ⟨by simp only [exec, hrd, ite_false], fun _ _ => rfl⟩⟩
+          fun _ => by simp only [exec, hrd, ite_false]⟩
         simp only [Node.eval] at h4
         rw [← (hrel.2.2.1 rs1).2, ← (hrel.2.2.1 rs2).2] at h4
         convert h4 using 3
@@ -418,17 +417,14 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
     · have ha := hh (.aligned (σ.reg rs1).base ((σ.reg rs1).off + off) n) (by simp)
       have hwr := hh (.writable (σ.reg rs1).base ((σ.reg rs1).off + off) n) (by simp)
       simp only [SCond.Holds] at ha hwr
-      refine ⟨by simp only [exec, haddr]; rw [ite_eq_left ⟨ha, hwr⟩], fun b hb => ?_⟩
-      simp only [State.nextInstr, State.store]
-      simp only [RV.writable, ROM_END, RAM_END] at hwr hb
-      exact write_outside _ _ _ _ _ (by rw [haddr]; omega) (by rw [haddr]; omega)
+      simp only [exec, haddr]; rw [ite_eq_left ⟨ha, hwr⟩]
   | load n sg rd rs1 off =>
     simp only [symStep, bind, Option.bind, pure] at hstep
     split at hstep
     · rename_i h0
       cases hstep
       exact ⟨hcok, Ext.refl c _ hrel.1, fun _ h => h, S.nextInstr, rfl, hrel,
-        fun _ => ⟨by simp only [exec, h0, ite_true], fun _ _ => rfl⟩⟩
+        fun _ => by simp only [exec, h0, ite_true]⟩
     · rename_i hrd
       have hrok := (hrel.2.2.1 rs1).1
       have haddr : S.getReg rs1 + off = σ.pool.val c (σ.reg rs1).base + ((σ.reg rs1).off + off) := by
@@ -461,8 +457,8 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
           have hal := hh' (.aligned (σ.reg rs1).base ((σ.reg rs1).off + off) n) (g1 _ (by simp))
           have hrb := hh' (.readable (σ.reg rs1).base ((σ.reg rs1).off + off) n) (g1 _ (by simp))
           simp only [SCond.Holds] at hal hrb
-          refine ⟨?_, fun _ _ => rfl⟩
-          simp only [exec, haddr]; rw [ite_eq_right hrd, ite_eq_left ⟨hal, hrb⟩]
+          simp only [exec, haddr]; rw [ite_eq_right hrd, ite_eq_left ⟨hal, hrb.2⟩,
+            read_loadView_ram _ _ _ hrb.1 (by simp only [RV.readable, RAM_END] at hrb; omega)]
           have hv : (if sg then (read S.mem (σ.pool.val c (σ.reg rs1).base + ((σ.reg rs1).off + off)) n).setWidth (8 * n)
               |>.signExtend 32 else read S.mem (σ.pool.val c (σ.reg rs1).base + ((σ.reg rs1).off + off)) n) =
               σ.pool.val c x.val := by
@@ -484,8 +480,8 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
             have hal := hh' (.aligned (σ.reg rs1).base ((σ.reg rs1).off + off) n) (g1 _ (by simp))
             have hrb := hh' (.readable (σ.reg rs1).base ((σ.reg rs1).off + off) n) (g1 _ (by simp))
             simp only [SCond.Holds] at hal hrb
-            refine ⟨?_, fun _ _ => rfl⟩
-            simp only [exec, haddr]; rw [ite_eq_right hrd, ite_eq_left ⟨hal, hrb⟩]
+            simp only [exec, haddr]; rw [ite_eq_right hrd, ite_eq_left ⟨hal, hrb.2⟩,
+              read_loadView_ram _ _ _ hrb.1 (by simp only [RV.readable, RAM_END] at hrb; omega)]
             have hval : σ2.pool.val c v = (if sg then (read S.mem (σ.pool.val c (σ.reg rs1).base +
                 ((σ.reg rs1).off + off)) n).setWidth (8 * n) |>.signExtend 32
                 else read S.mem (σ.pool.val c (σ.reg rs1).base + ((σ.reg rs1).off + off)) n) := by

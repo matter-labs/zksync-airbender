@@ -77,11 +77,12 @@ theorem and_not_one_of_aligned (x : Word) (h : x.toNat % 4 = 0) : x &&& ~~~1#32 
     simp [this]
   · simp [h0]
 
-/-- Instruction fetch from ROM is not affected by stores (which go to RAM). -/
-theorem read_write_rom (m : Word → BitVec 8) (a v c : Word) (n : Nat) (hc : c.toNat + 4 ≤ ROM_END)
-    (ha : writable a n) : read (write m a v n) c 4 = read m c 4 := by
-  simp only [writable, ROM_END, RAM_END] at hc ha
-  exact read_write_disjoint m a v c n 4 (by omega) (by omega) (by omega)
+/-- A write at `b` depends only on the old byte at `b`. -/
+theorem write_congr_at (m m' : Word → BitVec 8) (a v : Word) (n : Nat) (b : Word) (h : m b = m' b) :
+    write m a v n b = write m' a v n b := by
+  induction n generalizing m m' a v with
+  | zero => exact h
+  | succ n ih => simp only [write]; apply ih; split <;> [rfl; exact h]
 
 theorem read_write_same4 (m : Word → BitVec 8) (a v : Word) : read (write m a v 4) a 4 = v := by
   simp only [read, write]

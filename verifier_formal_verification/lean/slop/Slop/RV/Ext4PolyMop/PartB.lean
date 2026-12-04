@@ -61,9 +61,9 @@ theorem poly_mop_part_b (A : Word) (s S2 : State) (hpc : S2.pc = A + 120#32)
     fun r i h => by rw [(hrel3.2.2.1 r).2, h]
   have r1 : S3.getReg 1#5 = s.getReg 1#5 := by rw [rv 1#5 41 (by decide +kernel), l41, k1]
   -- `ret`
-  have hw : read S3.mem S3.pc 4 = 0x00008067#32 := by
-    rw [read_congr S3.mem S2.mem _ 4 (fun j hj => hrom3 _ (by rw [hpc3]; simp only [ROM_END]; bv_omega)), hpc3]
-    have := hcode 47 (by rw [hlen]; omega)
+  have hw : read S3.rom S3.pc 4 = 0x00008067#32 := by
+    rw [hrom3, hpc3]
+    have := codeMem_rom hcode (by rw [hlen]; simp only [ROM_END]; bv_omega) 47 (by rw [hlen]; omega)
     rw [word47] at this
     rw [show A + BitVec.ofNat 32 (4 * 30) + BitVec.ofNat 32 (4 * 17) = A + BitVec.ofNat 32 (4 * 47) by
       rw [BitVec.add_assoc]; rfl]

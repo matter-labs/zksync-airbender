@@ -65,9 +65,7 @@ theorem ext4_poly_impl (A : Word) (hA : 0x68c ≤ A.toNat) (hAr : A.toNat + 560 
   simp only [hornerPost, r10, r11, r12, r13] at hpost2
   obtain ⟨hcanon2, hval2⟩ := hpost2
   have cs : ∀ i : Reg, calleeSaved i → S2.getReg i = S1.getReg i := hcs2
-  have hrom2 : ∀ b : Word, b.toNat < ROM_END → S2.mem b = s.mem b := fun b hb => by
-    rw [hmem2 b (by left; rw [r2]; simp only [ROM_END] at hb; bv_omega)
-      (by left; rw [r10]; simp only [ROM_END] at hb; bv_omega), hrom1 b hb]
+  have hrom2 : S2.rom = s.rom := (run_rom hrun2).trans hrom1
   -- the frame of `ext4_poly` above the callee's, outside `e`: unchanged by `ext4_horner`
   have keep : ∀ k : Word, 36 ≤ k.toNat → k.toNat ≤ 60 →
       read S2.mem (s.getReg 2#5 + 4294967232#32 + k) 4 = read S1.mem (s.getReg 2#5 + 4294967232#32 + k) 4 :=

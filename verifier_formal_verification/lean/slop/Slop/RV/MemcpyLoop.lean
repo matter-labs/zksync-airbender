@@ -18,14 +18,14 @@ theorem memcpy_iter_blk (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4
     (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (S : State) (k : Nat) (hk4 : k % 4 = 0) (hk : k + 64 ≤ n)
     (hc : CodeAt S A Code.memcpy) (hpc : S.pc = A + 88#32) (h11 : S.getReg 11#5 = s + BitVec.ofNat 32 k)
     (h13 : S.getReg 13#5 = d + BitVec.ofNat 32 k) (h12 : S.getReg 12#5 = BitVec.ofNat 32 (n - k))
-    (hm : S.mem = blockCopy N d s k) :
+    (hm : S.loadView = blockCopy N d s k) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 228#32 ∧ S'.getReg 11#5 = s + BitVec.ofNat 32 (k + 64) ∧
       S'.getReg 13#5 = d + BitVec.ofNat 32 (k + 64) ∧ S'.getReg 12#5 = BitVec.ofNat 32 (n - (k + 64)) ∧
-      S'.mem = blockCopy N d s (k + 64) ∧ CodeAt S' A Code.memcpy ∧
+      S'.loadView = blockCopy N d s (k + 64) ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 15#5 → i ≠ 11#5 → i ≠ 12#5 → i ≠ 13#5 → S'.getReg i = S.getReg i) := by
   obtain ⟨m, S1, hrun, hpc1, h11', h13', h12', hm1, hreg⟩ := memcpy_iter A S _ _ _ hA hAr hc hpc h11 h13 h12
     (by bv_omega) (by bv_omega) (by bv_omega) (by bv_omega) (by bv_omega) (by bv_omega)
-  have hm2 : S1.mem = blockCopy N d s (k + 64) := by
+  have hm2 : S1.loadView = blockCopy N d s (k + 64) := by
     rw [hm1, hm, blockCopy_append N d s k 64 (by omega) (by omega) (by omega)]
   refine ⟨m, S1, hrun, hpc1, ?_, ?_, ?_, hm2, ?_, hreg⟩
   · rw [h11']; bv_omega
@@ -44,10 +44,10 @@ theorem memcpy_loop (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0
     ∀ (S : State) (k : Nat), k % 4 = 0 → (n - k) / 64 = t + 1 → k ≤ n →
     CodeAt S A Code.memcpy → S.pc = A + 88#32 → S.getReg 11#5 = s + BitVec.ofNat 32 k →
     S.getReg 13#5 = d + BitVec.ofNat 32 k → S.getReg 12#5 = BitVec.ofNat 32 (n - k) → S.getReg 14#5 = 63#32 →
-    S.mem = blockCopy N d s k →
+    S.loadView = blockCopy N d s k →
     ∃ m S', run m S = some S' ∧ S'.pc = A + 1936#32 ∧ S'.getReg 11#5 = s + BitVec.ofNat 32 (k + 64 * (t + 1)) ∧
       S'.getReg 13#5 = d + BitVec.ofNat 32 (k + 64 * (t + 1)) ∧ S'.getReg 12#5 = BitVec.ofNat 32 ((n - k) % 64) ∧
-      S'.mem = blockCopy N d s (k + 64 * (t + 1)) ∧ CodeAt S' A Code.memcpy ∧
+      S'.loadView = blockCopy N d s (k + 64 * (t + 1)) ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 15#5 → i ≠ 11#5 → i ≠ 12#5 → i ≠ 13#5 → S'.getReg i = S.getReg i) := by
   induction t with
   | zero =>
@@ -90,7 +90,7 @@ theorem memcpy_loop (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0
     rv_steps 1 with hpc1
     obtain ⟨m2, S2, hrun2, hpc2, h112, h132, h122, hm2, hc2, hreg2⟩ := ih (S1.setPC (A + 88#32)) (k + 64) (by omega)
       (by omega) (by omega) (codeAt_jump _ _ _ _ hc1) (by rv_regs) (by rv_regs; rw [h11'])
-      (by rv_regs; rw [h13']) (by rv_regs; rw [h12']) (by rv_regs; rw [h14']) (by rw [jump_mem, hm1])
+      (by rv_regs; rw [h13']) (by rv_regs; rw [h12']) (by rv_regs; rw [h14']) (by rw [jump_loadView, hm1])
     refine ⟨m2, S2, hrun2, hpc2, ?_, ?_, ?_, ?_, hc2, ?_⟩
     · rw [h112, show k + 64 + 64 * (t + 1) = k + 64 * (t + 1 + 1) by omega]
     · rw [h132, show k + 64 + 64 * (t + 1) = k + 64 * (t + 1 + 1) by omega]
