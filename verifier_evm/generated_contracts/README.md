@@ -67,11 +67,11 @@ state-gas reservoir to CREATE when that cap is enabled. The plain CREATE test
 asserts the size dependency and reports the deployed size and CREATE gas delta.
 
 With Foundry v1.9.0, solc 0.8.38 and these settings, the pessimistic verifier has a
-49,391-byte runtime and 55,818-byte initcode. The CREATE test reports 79,180,101 gas.
-The canonical 64,451-byte proof has a calldata floor of 4,139,864 gas.
-A raw verification transaction uses 4,139,864 gas. The deployment receipt uses 76,701,896 gas.
-The Anvil receipt does not expose a separate state-gas total. These figures
-describe Foundry's Amsterdam model.
+49,250-byte runtime and 55,677-byte initcode, and its CREATE test reports 78,955,337 gas.
+The Ethproofs verifier has a 50,053-byte runtime and 56,624-byte initcode, and its CREATE
+test reports 80,244,595 gas. The canonical 64,451-byte pessimistic proof has a calldata
+floor of 4,139,864 gas, which a raw verification transaction pays. These figures describe
+Foundry's Amsterdam model.
 
 Send the raw bytes in `single_tx_calldata.hex` to the verifier, without an ABI selector.
 On success it returns the 64-byte tuple `(publicInput, auxInput)`: final registers
