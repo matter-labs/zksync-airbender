@@ -23,6 +23,8 @@ pub(super) struct FsvPrograms {
     compression_step: Option<VerifiedFsvProgram>,
     /// The mode's last compression statement linked for the L1 wrap ROM.
     pub(super) compression_wrap: Option<VerifiedFsvProgram>,
+    /// The multi-batch aggregation guest, loaded only for sessions that aggregate.
+    aggregation: Option<VerifiedFsvProgram>,
 }
 
 impl FsvPrograms {
@@ -94,7 +96,26 @@ impl FsvPrograms {
                 FsvProfile::L1Wrap,
                 BlakeMode::BlakeSpecialOpcodes,
             ),
+            aggregation: None,
         }
+    }
+
+    /// Also load the multi-batch aggregation guest of `soundness_mode`.
+    pub(super) fn with_aggregation(mut self, soundness_mode: SoundnessMode) -> Self {
+        self.aggregation = Some(load_fsv_exact(
+            fsv_dir(),
+            &FsvDescriptor::new(
+                soundness_mode,
+                FsvProgram::AggregationLayer,
+                BlakeMode::Compression,
+            ),
+        ));
+        self
+    }
+
+    /// The aggregation guest, when this session aggregates.
+    pub(super) fn aggregation(&self) -> Option<&VerifiedFsvProgram> {
+        self.aggregation.as_ref()
     }
 
     pub(super) fn compression_program(&self, role: CompressionRole) -> (&[u32], &[u32]) {
@@ -146,6 +167,7 @@ impl FsvPrograms {
             (FsvProgram::UnrolledBaseLayer, SetupMachine::Unified) => &self.bridge_base,
             (FsvProgram::UnrolledRecursionLayer, SetupMachine::Unified) => &self.bridge_recursion,
             (FsvProgram::UnifiedRecursionLayer, SetupMachine::Unified) => &self.unified,
+            (FsvProgram::AggregationLayer, SetupMachine::Unified) => &self.aggregation,
             other => unreachable!("unsupported pipeline guest {other:?}"),
         };
         guest

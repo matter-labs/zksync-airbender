@@ -134,6 +134,7 @@ pub(super) fn compression_artifact(target: ProofTarget, n: usize) -> ProofArtifa
             input_is_base: target == ProofTarget::Base,
             timings: ProofTimingsMs::default(),
             program_cycles: 0,
+            aggregation: None,
         },
     )
 }

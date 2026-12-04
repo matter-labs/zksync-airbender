@@ -150,9 +150,9 @@ class DecoderFixtureInventoryTest(unittest.TestCase):
             for family in (decoder.REDUCED_FAMILIES if config == 'reduced' else ('unified',))
             for cache in ('plain', 'cached')
         }
-        self.assertEqual(len(expected_verifiers), 10)
+        self.assertEqual(len(expected_verifiers), 12)
         self.assertEqual(committed, expected_committed)
-        self.assertEqual(len(committed), 44)
+        self.assertEqual(len(committed), 48)
         with tempfile.TemporaryDirectory() as directory:
             text = Path(directory) / 'multiblock_batch.text'
             text.write_bytes(struct.pack('<I', 0x13))
@@ -163,7 +163,7 @@ class DecoderFixtureInventoryTest(unittest.TestCase):
                 for config, families in [('full', decoder.POOLED_FAMILIES), ('unified', ('unified',))]
                 for family in families for cache in ('plain', 'cached')
             })
-            self.assertEqual(len(small) + len(committed) + len(production), 170)
+            self.assertEqual(len(small) + len(committed) + len(production), 174)
 
 
 class DecoderProcessTest(unittest.TestCase):

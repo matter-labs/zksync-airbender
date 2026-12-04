@@ -158,6 +158,7 @@ test_utils = { path = "./test_utils" }
 fft = { path = "./fft" }
 prover = { path = "./prover", default-features = false }
 cs = { path = "./cs", default-features = false }
+reduced_keccak = { path = "./reduced_keccak" }
 transcript = { path = "./transcript", default-features = false }
 verifier_common = { path = "./verifier_common", default-features = false }
 

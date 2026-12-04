@@ -201,6 +201,46 @@ enum Commands {
         #[clap(flatten)]
         settings: BackendSettings,
     },
+    /// Aggregate final unified-layer artifacts of several batches into one multi-batch proof.
+    Aggregate {
+        /// `recursion-unified` artifacts to aggregate, in batch order (at least two).
+        #[arg(short, long, num_args = 1.., required = true)]
+        proof: Vec<String>,
+        /// Flat ROM image (`objcopy -O binary`); pair with `--text`, or use `--elf` instead.
+        #[arg(short, long, required_unless_present = "elf", conflicts_with = "elf")]
+        bin: Option<String>,
+        /// Text section dump; derived from `--bin` when omitted.
+        #[arg(long, conflicts_with = "elf")]
+        text: Option<String>,
+        /// The linked ELF file, replacing `--bin`/`--text`.
+        #[arg(long)]
+        elf: Option<String>,
+        #[arg(long, default_value = "output")]
+        output_dir: String,
+        #[arg(long, default_value = "proof.json")]
+        output_file: String,
+        /// Stage the aggregated proof is continued to.
+        #[arg(long, value_enum, default_value = "recursion-unified")]
+        target: ProofTarget,
+        #[arg(long, value_enum)]
+        backend: Option<ProverBackend>,
+        #[clap(flatten)]
+        soundness: SoundnessArgs,
+        #[clap(flatten)]
+        settings: BackendSettings,
+    },
+    /// Print the recursion chain hashes an L1 verifier pins for a program: one per single-batch
+    /// recursion path, and one for aggregated proofs.
+    L1ChainHashes {
+        #[arg(short, long, required_unless_present = "elf", conflicts_with = "elf")]
+        bin: Option<String>,
+        #[arg(long, conflicts_with = "elf")]
+        text: Option<String>,
+        #[arg(long)]
+        elf: Option<String>,
+        #[clap(flatten)]
+        soundness: SoundnessArgs,
+    },
     /// Verify a single proof artifact.
     Verify {
         #[arg(short, long)]
@@ -348,6 +388,7 @@ fn make_prover_config(
         replay_threads: settings.replay_threads,
         #[cfg(feature = "gpu")]
         gpu_memory_preset: settings.gpu_memory_preset.into(),
+        aggregation: false,
     }
 }
 
@@ -508,6 +549,61 @@ fn run_cli() {
                 .unwrap_or_else(|e| panic!("Continuation failed: {}", e));
 
             write_artifact(&artifact, &output_dir, &output_file);
+        }
+        Commands::Aggregate {
+            proof,
+            bin,
+            text,
+            elf,
+            output_dir,
+            output_file,
+            target,
+            backend,
+            soundness: SoundnessArgs { soundness_mode },
+            settings,
+        } => {
+            let prover_config = ProgramProverConfig {
+                aggregation: true,
+                ..make_prover_config(soundness_mode, target, backend, settings)
+            };
+            let artifacts: Vec<ProofArtifact> =
+                proof.iter().map(|path| read_artifact(path)).collect();
+            let source = program_source(bin, text, elf);
+
+            let mut prover = ProgramProver::new(source, prover_config)
+                .unwrap_or_else(|e| panic!("Failed to create prover: {}", e));
+            let artifact = prover
+                .aggregate(&artifacts)
+                .unwrap_or_else(|e| panic!("Aggregation failed: {}", e));
+
+            write_artifact(&artifact, &output_dir, &output_file);
+        }
+        Commands::L1ChainHashes {
+            bin,
+            text,
+            elf,
+            soundness: SoundnessArgs { soundness_mode },
+        } => {
+            let source = program_source(bin, text, elf);
+            let hashes =
+                prover_pipeline::l1_verification_chain_hashes_in_mode(&source, soundness_mode)
+                    .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
+            let hex = |words: &[u32; 8]| -> String {
+                words
+                    .iter()
+                    .flat_map(|word| word.to_le_bytes())
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect()
+            };
+            for (unrolled_layers, hash) in hashes.single_batch.iter().enumerate() {
+                let label = if unrolled_layers == 2 {
+                    "2+".to_string()
+                } else {
+                    unrolled_layers.to_string()
+                };
+                println!("single batch, {label} unrolled layers: 0x{}", hex(hash));
+            }
+            println!("aggregated: 0x{}", hex(&hashes.aggregated));
         }
         Commands::Verify {
             proof,

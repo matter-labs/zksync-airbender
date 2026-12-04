@@ -35,6 +35,8 @@ cargo build --release -p cli --no-default-features \
 - `prove`
 - `prove-batch`
 - `continue-proof`
+- `aggregate`
+- `l1-chain-hashes`
 - `verify`
 - `trusted-params`
 - `run`
@@ -190,12 +192,42 @@ There is no native verifier for the Proth120 proof: `verify` on an L1 artifact
 checks the compression sidecar, the recursion chain and the bundle's operation mode,
 and says that the Proth proof was not verified.
 
+## Multi-Batch Proofs
+
+`aggregate` verifies two or more `recursion-unified` artifacts of the same program and proves
+them as one statement, then continues that proof to `--target` (`recursion-unified`,
+`compression` or `l1`). The inputs may come from batches that needed different numbers of
+unrolled layers. The aggregation guest checks that each input's recursion chain is one of the
+program's three trusted unified chains, outputs the keccak of the inputs' public inputs (what L1
+computes as `keccak256(abi.encodePacked(publicInputs))`) and starts its chain at a commitment to
+that chain set. The artifact lists the aggregated batches in its `aggregation` field, which
+`verify` checks against the proven output.
+
+```bash
+cargo run --release -p cli -- aggregate \
+  --proof output/batch_1.json --proof output/batch_2.json \
+  --bin examples/basic_fibonacci/app.bin \
+  --target l1 \
+  --output-dir output \
+  --output-file aggregated.json
+
+cargo run --release -p cli -- verify \
+  --proof output/aggregated.json \
+  --bin examples/basic_fibonacci/app.bin
+```
+
+`l1-chain-hashes` prints, for one program and soundness mode, the recursion chain values an L1
+verifier pins: one per single-batch recursion path (zero, one, or at least two unrolled layers)
+and one for aggregated proofs. Each is printed as the 32 bytes of registers x18..x25, every word
+little-endian, which is how the EVM verifier reports `auxInput`.
+
 ## Trusted Params
 
 `trusted-params` writes the trusted verification parameters of one program and soundness
 mode through `--target` (default `recursion-unified`); `--backend cpu|gpu` selects
 how setup caps are computed. Compression records are available in both modes;
-the L1 wrap has no trusted record. `verify --trusted-params <file>` uses these
+the L1 wrap has no trusted record. From `recursion-unified` on, the records include the
+aggregation guest, so the same file also verifies `aggregate` artifacts. `verify --trusted-params <file>` uses these
 records instead of recomputing setups.
 
 ## Prove Batch

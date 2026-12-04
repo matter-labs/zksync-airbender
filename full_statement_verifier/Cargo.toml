@@ -12,6 +12,8 @@ categories.workspace = true
 [dependencies]
 common_constants = { workspace = true }
 verifier_common = { workspace = true, default-features = false }
+# Keccak over u32 words for the multi-batch aggregation statement (no_std, runs in recursion).
+reduced_keccak = { workspace = true }
 serde = { workspace = true, default-features = false, features = ["derive", "alloc"] }
 
 # Host-only (pulls the full prover stack) — gated behind `host_utils`, never in RISC-V builds.
@@ -22,6 +24,7 @@ riscv_transpiler = { workspace = true, optional = true }
 sha3 = { workspace = true, optional = true }
 
 [dev-dependencies]
+sha3 = { workspace = true }
 prover = { workspace = true, features = ["test", "deterministic_pow"] }
 serde_json = "*"
 riscv_transpiler = { workspace = true, features = ["jit"] }
