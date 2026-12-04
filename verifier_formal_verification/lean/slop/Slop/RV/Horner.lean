@@ -24,8 +24,8 @@ theorem horner_fin (A : Word) (s E : State) (FM : Nat) (hA : A.toNat % 4 = 0) (h
     (hcode : CodeAt E A Code.ext4_horner) (hpc : E.pc = A + 104#32)
     (h2 : E.getReg 2#5 = s.getReg 2#5 + 4294967248#32) (h9 : E.getReg 9#5 = s.getReg 10#5)
     (hsp : (s.getReg 2#5).toNat % 16 = 0) (hlo : 4194304 + 48 + FM ≤ (s.getReg 2#5).toNat)
-    (hhi : (s.getReg 2#5).toNat ≤ 1073741824) (ho4 : (s.getReg 10#5).toNat % 4 = 0)
-    (hos : (s.getReg 2#5).toNat ≤ (s.getReg 10#5).toNat) (hor : (s.getReg 10#5).toNat + 16 ≤ 1073741824)
+    (hhi : (s.getReg 2#5).toNat ≤ 4294967296) (ho4 : (s.getReg 10#5).toNat % 4 = 0)
+    (hos : (s.getReg 2#5).toNat ≤ (s.getReg 10#5).toNat) (hor : (s.getReg 10#5).toNat + 16 ≤ 4294967296)
     (hra : (s.getReg 1#5).toNat % 4 = 0)
     (h1 : read E.mem (s.getReg 2#5 + 4294967292#32) 4 = s.getReg 1#5)
     (h8 : read E.mem (s.getReg 2#5 + 4294967288#32) 4 = s.getReg 8#5)
@@ -66,7 +66,7 @@ theorem ext4_horner_impl (A : Word) (codeM : List Word) (calleesM : List (Word �
   have hsp : (s.getReg 2#5).toNat % 16 = 0 := hsp
   have hlo : ROM_END + (48 + FM) ≤ (s.getReg 2#5).toNat := hlo
   replace hlo : 4194304 + 48 + FM ≤ (s.getReg 2#5).toNat := by simp only [ROM_END] at hlo; omega
-  have hhi : (s.getReg 2#5).toNat ≤ 1073741824 := hhi
+  have hhi : (s.getReg 2#5).toNat ≤ 4294967296 := hhi
   have hL : Code.ext4_horner.length = 42 := rfl
   have hAr' : A.toNat + 168 ≤ 4194304 := by omega
   -- the prologue, words 0 … 12: the frame (6 saved registers), `acc = 0`, `s0`, `s1 = out`
@@ -125,7 +125,7 @@ theorem ext4_horner_impl (A : Word) (codeM : List Word) (calleesM : List (Word �
       rw [s2m]; exact mS1 a (Or.inr ha)
     have hrS2 : ∀ b : Word, b.toNat < ROM_END → S2.mem b = s.mem b := fun b hb => by
       rw [s2m]; exact mS1 b (Or.inl (by simp only [ROM_END] at hb; omega))
-    have hcU : ∀ p : Word, (s.getReg 2#5).toNat ≤ p.toNat → p.toNat + 16 ≤ 1073741824 → _ :=
+    have hcU : ∀ p : Word, (s.getReg 2#5).toNat ≤ p.toNat → p.toNat + 16 ≤ 4294967296 → _ :=
       fun p hp1 hp2 => e4At_congr (m := s.mem) (m' := S2.mem) (p := p) (by omega) (fun a ha1 ha2 => hU a (by omega))
     have h20 : S2.getReg 20#5 = s.getReg 11#5 + BitVec.ofNat 32 (16 * ((s.getReg 12#5).toNat - 1)) := by
       rw [(hrel2.2.2.1 20#5).2]

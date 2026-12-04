@@ -23,9 +23,9 @@ theorem horner_loop (A T X sp0 : Word) (codeM : List Word) (calleesM : List (Wor
     (hA4 : A.toNat % 4 = 0) (hAr : A.toNat + 168 + 4 * codeM.length ≤ 4194304)
     (hcal : ∀ c ∈ calleesM, c.1.toNat + 4 * c.2.length ≤ 4194304)
     (C : ℕ → E4) (x : E4) (n : Nat)
-    (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 + FM ≤ sp0.toNat) (hhi : sp0.toNat ≤ 1073741824)
-    (hX4 : X.toNat % 4 = 0) (hXs : sp0.toNat ≤ X.toNat) (hXr : X.toNat + 16 ≤ 1073741824)
-    (hT4 : T.toNat % 4 = 0) (hTs : sp0.toNat ≤ T.toNat) (hTr : T.toNat + 16 * n ≤ 1073741824) :
+    (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 + FM ≤ sp0.toNat) (hhi : sp0.toNat ≤ 4294967296)
+    (hX4 : X.toNat % 4 = 0) (hXs : sp0.toNat ≤ X.toNat) (hXr : X.toNat + 16 ≤ 4294967296)
+    (hT4 : T.toNat % 4 = 0) (hTs : sp0.toNat ≤ T.toNat) (hTr : T.toNat + 16 * n ≤ 4294967296) :
     ∀ k (S : State), 1 ≤ k → k ≤ n →
       CodeAt S A Code.ext4_horner → CodeAt S (A + 168#32) codeM → (∀ c ∈ calleesM, CodeAt S c.1 c.2) →
       S.pc = A + 76#32 → S.getReg 2#5 = sp0 + 4294967248#32 → S.getReg 18#5 = X →
@@ -62,7 +62,7 @@ theorem horner_loop (A T X sp0 : Word) (codeM : List Word) (calleesM : List (Wor
   rv_regs at hpost1
   obtain ⟨hcA1, hA1⟩ := hpost1
   -- what the call left unchanged: `x`, the table, the saved registers
-  have hmemX : ∀ p : Word, sp0.toNat ≤ p.toNat → p.toNat + 16 ≤ 1073741824 →
+  have hmemX : ∀ p : Word, sp0.toNat ≤ p.toNat → p.toNat + 16 ≤ 4294967296 →
       ∀ a : Word, p.toNat ≤ a.toNat → a.toNat < p.toNat + 16 → S1.mem a = S.mem a := by
     intro p hp1 hp2 a ha1 ha2
     rw [hmem1 a (by rw [h2]; bv_omega) (by bv_omega)]
@@ -99,7 +99,7 @@ theorem horner_loop (A T X sp0 : Word) (codeM : List Word) (calleesM : List (Wor
     have hm2 : ∀ a : Word, a.toNat + 48 + FM < sp0.toNat ∨ sp0.toNat ≤ a.toNat + 24 →
         ((S1.setReg 20#5 (T + (BitVec.ofNat 32 (16 * (j + 1 - 1)) + 4294967280#32))).nextInstr.setPC
           (A + 76#32)).mem a = S.mem a := fun a ha => by simp only [rv_state]; exact hmemS a ha
-    have hcong : ∀ p : Word, sp0.toNat ≤ p.toNat → p.toNat + 16 ≤ 1073741824 → _ :=
+    have hcong : ∀ p : Word, sp0.toNat ≤ p.toNat → p.toNat + 16 ≤ 4294967296 → _ :=
       fun p hp1 hp2 => e4At_congr (m := S.mem) (p := p) (by omega) (fun a ha1 ha2 => hm2 a (by bv_omega))
     refine exists_run_mono (ih _ hj (by omega) (by rv_codeAt hcode1 Code.ext4_horner)
       (codeAt_of_rom hcM (by simp only [ROM_END]; bv_omega) (fun b hb => by simp only [rv_state]; exact hrom1 b hb))

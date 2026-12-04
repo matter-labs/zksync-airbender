@@ -20,7 +20,7 @@ theorem load_val (σm : Nat → BitVec 8) (sm : BitVec 32 → BitVec 8) (hm : �
     first | rw [read_eq1 σm sm hm a h] | rw [read_eq2 σm sm hm a h] | rw [read_eq4 σm sm hm a h]
     cases sg <;> simp [extend_value, zero_extend, sign_extend, Sail.BitVec.zeroExtend, Sail.BitVec.signExtend]
 
-theorem ram_end_lt : RV.RAM_END < 2 ^ 32 := by decide
+theorem ram_end_le : RV.RAM_END ≤ 2 ^ 32 := by decide
 
 theorem kind_load (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
     (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (n : Nat) (sg : Bool) (hn : n = 1 ∨ n = 2 ∨ n = 4)
@@ -43,7 +43,7 @@ theorem kind_load (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 =
       (by rw [hx]; exact hal) (by rw [hx]; exact hrd)
     rw [hx] at e
     have hv : extend_value (!sg) (readBytes (σ.set .nextPC (σ.regs .PC + 4)).mem (s.getReg rs1 + x.signExtend 32).toNat n)
-        = _ := load_val σ.mem s.mem h.2.2.2 _ n hn (by have := ram_end_lt; simp only [RV.readable] at hrd; omega) sg
+        = _ := load_val σ.mem s.mem h.2.2.2 _ n hn (by have := ram_end_le; simp only [RV.readable] at hrd; omega) sg
     rw [hv] at e
     exact step_write h ha h2 _ hdec rd _ e
 
@@ -74,7 +74,7 @@ theorem kind_store (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 
     rw [xget_set_nextPC, agree_xget h]
   · intro a
     show writeBytes σ.mem _ n _ a.toNat = RV.write s.mem _ (s.getReg rs2) n a
-    have := ram_end_lt
+    have := ram_end_le
     simp only [RV.RAM_END] at hw2 this
     rcases hn with rfl | rfl | rfl
     · exact write_eq1 σ.mem s.mem h.2.2.2 _ _ (by omega) a

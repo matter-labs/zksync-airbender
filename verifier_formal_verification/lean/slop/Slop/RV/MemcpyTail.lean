@@ -28,7 +28,7 @@ theorem getReg_ite_zero (S : State) (i : Reg) : (if i = 0 then 0 else S.getReg i
 /-- The last decision of `memcpy`'s tail (bit 0 of the remaining count `R`, at `+0x7b8` or `+0x898`), then the
 1-byte block if needed: ends at one of the two epilogues. -/
 theorem memcpy_tail1 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
-    (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 1073741824) (hsn : s.toNat + n ≤ 1073741824)
+    (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 4294967296) (hsn : s.toNat + n ≤ 4294967296)
     (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (hR : R < 64) (hcn : c + R % 2 ≤ n)
     (S : State) (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1976#32 ∨ S.pc = A + 2200#32)
     (h11 : S.getReg 11#5 = s + BitVec.ofNat 32 c) (h13 : S.getReg 13#5 = d + BitVec.ofNat 32 c)
@@ -90,7 +90,7 @@ theorem memcpy_tail1 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 
 needed, then the lower bits. -/
 theorem memcpy_tail2 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hd4 : d.toNat % 4 = 0) (hs4 : s.toNat % 4 = 0)
-    (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 1073741824) (hsn : s.toNat + n ≤ 1073741824)
+    (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 4294967296) (hsn : s.toNat + n ≤ 4294967296)
     (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (hR : R < 64) (hc4 : c % 4 = 0) (hcn : c + R % 4 ≤ n)
     (S : State) (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1968#32 ∨ S.pc = A + 2176#32)
     (h11 : S.getReg 11#5 = s + BitVec.ofNat 32 c) (h13 : S.getReg 13#5 = d + BitVec.ofNat 32 c)
@@ -171,7 +171,7 @@ theorem memcpy_tail2 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 
 needed, then the lower bits. -/
 theorem memcpy_tail4 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hd4 : d.toNat % 4 = 0) (hs4 : s.toNat % 4 = 0)
-    (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 1073741824) (hsn : s.toNat + n ≤ 1073741824)
+    (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 4294967296) (hsn : s.toNat + n ≤ 4294967296)
     (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (hR : R < 64) (hc4 : c % 4 = 0) (hcn : c + R % 8 ≤ n)
     (S : State) (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1960#32 ∨ S.pc = A + 2152#32)
     (h11 : S.getReg 11#5 = s + BitVec.ofNat 32 c) (h13 : S.getReg 13#5 = d + BitVec.ofNat 32 c)
@@ -253,7 +253,7 @@ theorem memcpy_tail4 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 
 needed, then the lower bits. -/
 theorem memcpy_tail8 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hd4 : d.toNat % 4 = 0) (hs4 : s.toNat % 4 = 0)
-    (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 1073741824) (hsn : s.toNat + n ≤ 1073741824)
+    (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 4294967296) (hsn : s.toNat + n ≤ 4294967296)
     (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (hR : R < 64) (hc4 : c % 4 = 0) (hcn : c + R % 16 ≤ n)
     (S : State) (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1952#32 ∨ S.pc = A + 2120#32)
     (h11 : S.getReg 11#5 = s + BitVec.ofNat 32 c) (h13 : S.getReg 13#5 = d + BitVec.ofNat 32 c)
@@ -335,7 +335,7 @@ theorem memcpy_tail8 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 
 needed, then the lower bits. -/
 theorem memcpy_tail16 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hd4 : d.toNat % 4 = 0) (hs4 : s.toNat % 4 = 0)
-    (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 1073741824) (hsn : s.toNat + n ≤ 1073741824)
+    (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 4294967296) (hsn : s.toNat + n ≤ 4294967296)
     (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (hR : R < 64) (hc4 : c % 4 = 0) (hcn : c + R % 32 ≤ n)
     (S : State) (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1944#32 ∨ S.pc = A + 2072#32)
     (h11 : S.getReg 11#5 = s + BitVec.ofNat 32 c) (h13 : S.getReg 13#5 = d + BitVec.ofNat 32 c)

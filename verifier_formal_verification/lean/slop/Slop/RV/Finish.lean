@@ -27,7 +27,7 @@ theorem finish_success_run (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 0x
     (h4 : read S.mem (P + 16#32) 4 = w4) (h5 : read S.mem (P + 20#32) 4 = w5)
     (h6 : read S.mem (P + 24#32) 4 = w6) (h7 : read S.mem (P + 28#32) 4 = w7)
     (hsp : (S.getReg 2#5).toNat % 16 = 0) (hsp1 : 4194304 + 128 ≤ (S.getReg 2#5).toNat)
-    (hP : (S.getReg 2#5).toNat ≤ P.toNat) (hP4 : P.toNat % 4 = 0) (hP2 : P.toNat + 32 ≤ 1073741824) :
+    (hP : (S.getReg 2#5).toNat ≤ P.toNat) (hP4 : P.toNat % 4 = 0) (hP2 : P.toNat + 32 ≤ 4294967296) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 0x78#32 ∧ S'.getReg 2#5 = S.getReg 2#5 + 4294967216#32 ∧
       S'.getReg 10#5 = S.getReg 2#5 + 4294967224#32 ∧
       read S'.mem (S.getReg 2#5 + 4294967224#32) 4 = w0 ∧ read S'.mem (S.getReg 2#5 + 4294967228#32) 4 = w1 ∧

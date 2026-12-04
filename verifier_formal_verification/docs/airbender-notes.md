@@ -35,8 +35,9 @@ Sources: `docs/simulator_supported_instructions.md`, `docs/machine_configuration
   Guest still ships a trap handler (`asm_reduced.S` `machine_default_start_trap`, uses
   csrrw mscratch/csrw mepc/mret) but it is never reachable in the standard machine and `_setup_interrupts`
   never writes mtvec. The PoC should NOT include it.
-- Memory: ROM `[0, 2M)` holds code+rodata, fetched via fixed table; RAM `[2M, 1G)` (2^30 bytes total
-  address space, "addresses are 30-bit values"). Registers live in "RAM with is_register tag".
+- Memory: ROM `[0, 2^22)` holds code+rodata, fetched via fixed table (`common_constants/src/rom.rs`); RAM
+  `[2^22, 2^32)` (the verifier initialises `MAX_NUM_INIT_WORDS = 2^30` words). Registers live in "RAM with
+  is_register tag".
   PC starts at 0 (`entry_point: 0` in `tools/cli/src/main.rs` `run_binary`).
 - CSRs (only CSRRW; `state.rs`):
   - `0x7c0` NON_DETERMINISM_CSR: the oracle/input channel. `csrrw rd,0x7c0,x0` reads next word,

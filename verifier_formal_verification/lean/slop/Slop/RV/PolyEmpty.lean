@@ -13,7 +13,7 @@ namespace RV
 def polyPre (C : List Word) : State → Prop := fun s =>
   CodeAt s (s.getReg 10) C ∧ s.getReg 11 = BitVec.ofNat 32 C.length ∧
     ((s.getReg 10).toNat + 4 * C.length + 48 ≤ (s.getReg 2).toNat ∨ (s.getReg 2).toNat ≤ (s.getReg 10).toNat) ∧
-    (s.getReg 10).toNat + 4 * C.length ≤ 1073741824 ∧
+    (s.getReg 10).toNat + 4 * C.length ≤ 4294967296 ∧
     (s.getReg 10).toNat % 4 = 0 ∧ (s.getReg 12).toNat ≤ P
 
 def polyPost (C : List Word) : State → State → Prop := fun s s' =>

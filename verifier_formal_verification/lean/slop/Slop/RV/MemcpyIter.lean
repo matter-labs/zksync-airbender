@@ -22,8 +22,8 @@ theorem memcpy_iter (A : Word) (S : State) (p q r : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 88#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
     (h12 : S.getReg 12#5 = r)
-    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 64 ≤ 1073741824) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
-    (hq : q.toNat + 64 ≤ 1073741824) (hdisj : q.toNat + 64 ≤ p.toNat ∨ p.toNat + 64 ≤ q.toNat) :
+    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 64 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
+    (hq : q.toNat + 64 ≤ 4294967296) (hdisj : q.toNat + 64 ≤ p.toNat ∨ p.toNat + 64 ≤ q.toNat) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 228#32 ∧ S'.getReg 11#5 = q + 64#32 ∧ S'.getReg 13#5 = p + 64#32 ∧
       S'.getReg 12#5 = r + 4294967232#32 ∧ S'.mem = blockCopy S.mem p q 64 ∧
       (∀ i : Reg, i ≠ 15#5 → i ≠ 11#5 → i ≠ 12#5 → i ≠ 13#5 → S'.getReg i = S.getReg i) := by

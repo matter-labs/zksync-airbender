@@ -49,7 +49,7 @@ open PolyR
 theorem poly_epi (A : Word) (S : State) (sp0 ra0 v8 v9 v18 v19 : Word) (hA4 : A.toNat % 4 = 0)
     (hAr : A.toNat + 124 ≤ 4194304) (hcode : CodeAt S A Code.poly_eval) (hpc : S.pc = A + 88#32)
     (h2 : S.getReg 2#5 = sp0 + 4294967264#32) (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 ≤ sp0.toNat)
-    (hhi : sp0.toNat ≤ 1073741824) (hra : ra0.toNat % 4 = 0)
+    (hhi : sp0.toNat ≤ 4294967296) (hra : ra0.toNat % 4 = 0)
     (h1 : read S.mem (sp0 + 4294967292#32) 4 = ra0) (h8 : read S.mem (sp0 + 4294967288#32) 4 = v8)
     (h9 : read S.mem (sp0 + 4294967284#32) 4 = v9) (h18 : read S.mem (sp0 + 4294967280#32) 4 = v18)
     (h19 : read S.mem (sp0 + 4294967276#32) 4 = v19) :
@@ -101,7 +101,7 @@ theorem poly_epi (A : Word) (S : State) (sp0 ra0 v8 v9 v18 v19 : Word) (hA4 : A.
 /-- The Horner loop of `poly_eval` placed at any address `A` (callees at their relative offsets), over any table
 `C` of field elements at any readable address `T` outside the loop's stack frame; `k` coefficients remain. -/
 theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.toNat + 124 ≤ 4194304)
-    (hT : T.toNat + 4 * C.length ≤ 1073741824) (hT4 : T.toNat % 4 = 0) (hC : ∀ i (h : i < C.length), C[i].toNat ≤ P) (k : Nat) :
+    (hT : T.toNat + 4 * C.length ≤ 4294967296) (hT4 : T.toNat % 4 = 0) (hC : ∀ i (h : i < C.length), C[i].toNat ≤ P) (k : Nat) :
     ∀ (S : State) (sp0 ra0 v8 v9 v18 v19 x acc : Word),
     1 ≤ k → k ≤ C.length →
     S.pc = A + 60#32 → S.getReg 2#5 = sp0 + 4294967264#32 → S.getReg 9#5 = x → S.getReg 18#5 = BitVec.ofNat 32 k →
@@ -112,7 +112,7 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
     read S.mem (sp0 + 4294967276#32) 4 = v19 →
     CodeAt S A Code.poly_eval → CodeAt S (A + 4294967236#32) Code.mul_mod →
     CodeAt S (A + 4294967184#32) Code.add_mod → CodeAt S T C →
-    sp0.toNat % 16 = 0 → 4194304 + 48 ≤ sp0.toNat → sp0.toNat ≤ 1073741824 → ra0.toNat % 4 = 0 →
+    sp0.toNat % 16 = 0 → 4194304 + 48 ≤ sp0.toNat → sp0.toNat ≤ 4294967296 → ra0.toNat % 4 = 0 →
     A.toNat % 4 = 0 → (T.toNat + 4 * C.length + 48 ≤ sp0.toNat ∨ sp0.toNat ≤ T.toNat) →
     ∃ n s', run n S = some s' ∧ s'.pc = ra0 ∧ (s'.getReg 10#5).toNat ≤ P ∧
       (s'.getReg 10#5).toNat % P = polyW C x.toNat % P ∧
@@ -125,7 +125,7 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
     intro S sp0 ra0 v8 v9 v18 v19 x acc hk1 hk hpc h2 h9 h18 h19 h10 hacc1 hacc2 hx hm1 hm2 hm3 hm4 hm5
       hcode hmul hadd hcoef hsp hlo hhi hra hA4 hTs
     have hLp : Code.poly_eval.length = 31 := rfl
-    have hCb : C.length ≤ 268435456 := by omega
+    have hCb : C.length ≤ 1073741824 := by omega
     have hspv : (S.getReg 2#5).toNat = sp0.toNat - 32 := by rw [h2]; bv_omega
     -- words 15–17: `addi x18`, `addi x11`, `jal mul_mod`: one block, then the call
     have hL2 : ((Code.poly_eval.drop 15).take 2).length = 2 := rfl

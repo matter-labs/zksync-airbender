@@ -30,9 +30,9 @@ def Apart (p : Pool) (R₁ R₂ : Region) : Prop :=
   ((p.val c R₁.b).toNat : Int) + R₁.hi ≤ ((p.val c R₂.b).toNat : Int) + R₂.lo ∨
     ((p.val c R₂.b).toNat : Int) + R₂.hi ≤ ((p.val c R₁.b).toNat : Int) + R₁.lo
 
-/-- `R` covers the `n` bytes at offset `k`. -/
+/-- `R` covers the `n > 0` bytes at offset `k` (nonempty, so the address does not wrap when RAM ends at `2^32`). -/
 def Region.covers (R : Region) (b : Nat) (k : Word) (n : Nat) : Bool :=
-  R.b = b && decide (R.lo ≤ k.toInt) && decide (k.toInt + n ≤ R.hi)
+  R.b = b && decide (R.lo ≤ k.toInt) && decide (k.toInt + n ≤ R.hi) && decide (0 < n)
 
 def checkCond (rs : List Region) (aps : List (Region × Region)) : SCond → Bool
   | .aligned b k n => rs.any fun R => R.covers b k n && decide (R.al % n = 0) && decide (k.toInt % n = 0)
@@ -45,7 +45,7 @@ def checkCond (rs : List Region) (aps : List (Region × Region)) : SCond → Boo
 theorem addr_toNat (p : Pool) (R : Region) (hR : R.Holds c p) (b : Nat) (k : Word) (n : Nat)
     (hc : R.covers b k n = true) : ((p.val c b + k).toNat : Int) = (p.val c b).toNat + k.toInt := by
   simp only [Region.covers, Bool.and_eq_true, decide_eq_true_eq] at hc
-  obtain ⟨⟨rfl, h1⟩, h2⟩ := hc
+  obtain ⟨⟨⟨rfl, h1⟩, h2⟩, h0⟩ := hc
   obtain ⟨g1, g2, -, -⟩ := hR
   simp only [ROM_END, RAM_END] at g1 g2
   have hk := BitVec.toInt_eq_toNat_cond k
@@ -59,7 +59,7 @@ theorem covers_bounds (p : Pool) (R : Region) (hR : R.Holds c p) (b : Nat) (k : 
       ((p.val c b + k).toNat : Int) = ((p.val c R.b).toNat : Int) + k.toInt := by
   have ha := addr_toNat c p R hR b k n hc
   simp only [Region.covers, Bool.and_eq_true, decide_eq_true_eq] at hc
-  obtain ⟨⟨rfl, h1⟩, h2⟩ := hc
+  obtain ⟨⟨⟨rfl, h1⟩, h2⟩, -⟩ := hc
   obtain ⟨g1, g2, -, -⟩ := hR
   refine ⟨by omega, by omega, ha⟩
 

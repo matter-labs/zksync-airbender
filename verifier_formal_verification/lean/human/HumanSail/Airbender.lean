@@ -38,7 +38,7 @@ def region (base size : Nat) (readable writable executable : Bool) : PMA_Region 
     supports_pte_read := false, supports_pte_write := false,
     misaligned_atomicity_granule_size_exp := 0, vector_misaligned_atomicity_granule_size_exp := 0 }
 
-/-- Memory map (`rust/lds/memory.x`): ROM `[0, 4 MiB)` holds the program, RAM `[4 MiB, 1 GiB)`. Nothing else.
+/-- Memory map: ROM `[0, 2^22)` holds the program, RAM `[2^22, 2^32)`. Nothing else.
 The same map as our spec's (`RV.ROM_END`, `RV.RAM_END` in `Human/RV32.lean`). -/
 def RAM_START : Nat := RV.ROM_END
 def RAM_END   : Nat := RV.RAM_END

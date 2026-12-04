@@ -88,7 +88,7 @@ theorem merkle_from9 (A : Word) (s S : State) (L R : Word)
       a.toNat < (X.getReg 10#5).toNat ∨ (X.getReg 10#5).toNat + 132 ≤ a.toNat → U.mem a = X.mem a := hmemU
   simp only [blakePost, xr, r10, r11, r12, h10] at hpost
   -- the halves, read where `merkle_check` put them: untouched by the prologue's two stack words
-  have hhalf : ∀ P : Word, (s.getReg 2#5).toNat ≤ P.toNat → P.toNat + 32 ≤ 1073741824 →
+  have hhalf : ∀ P : Word, (s.getReg 2#5).toNat ≤ P.toNat → P.toNat + 32 ≤ 4294967296 →
       wordsAt S.mem P 8 = readWords s.mem P 8 := fun P h1 h2' => by
     apply Vector.ext; intro i hi
     simp only [wordsAt, readWords, Vector.getElem_ofFn]

@@ -8,9 +8,11 @@ namespace RV
 abbrev Word := BitVec 32
 abbrev Reg  := BitVec 5
 
-/-- Airbender memory map: ROM `[0, 4 MiB)` (code + constants, read-only), RAM `[4 MiB, 1 GiB)`. -/
+/-- Airbender memory map: ROM `[0, 2^22)` (code + constants, read-only; `common_constants/src/rom.rs`), RAM
+`[2^22, 2^32)` (the rest of the address space: the verifier initialises `MAX_NUM_INIT_WORDS = 2^30` words,
+`full_statement_verifier/src/unrolled_circuit_params.rs`). -/
 def ROM_END : Nat := 0x400000
-def RAM_END : Nat := 0x40000000
+def RAM_END : Nat := 0x100000000
 
 /-- Accessing `numBytes` bytes starting at address `addr`: allowed to read (ROM or RAM), allowed to write (RAM only),
 aligned (the address is a multiple of the access size). -/

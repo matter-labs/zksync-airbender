@@ -286,7 +286,7 @@ theorem main_a (S R : State) (codeM : List Word) (Ac Ap src : Word) (x : Word)
       · show (S5.getReg 10#5).toNat + 4 * Code.COEFFS.length + 48 ≤ (S5.getReg 2#5).toNat ∨
           (S5.getReg 2#5).toNat ≤ (S5.getReg 10#5).toNat
         rw [a0, s5sp]; right; decide
-      · show (S5.getReg 10#5).toNat + 4 * Code.COEFFS.length ≤ 1073741824
+      · show (S5.getReg 10#5).toNat + 4 * Code.COEFFS.length ≤ 4294967296
         rw [a0, coeffs_length]; decide
       · show (S5.getReg 10#5).toNat % 4 = 0
         rw [a0]; decide

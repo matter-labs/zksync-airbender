@@ -16,8 +16,8 @@ set_option maxHeartbeats 400000
 theorem memcpy_blk32 (A : Word) (S : State) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2000#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
-    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 32 ≤ 1073741824) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
-    (hq : q.toNat + 32 ≤ 1073741824) (hdisj : q.toNat + 32 ≤ p.toNat ∨ p.toNat + 32 ≤ q.toNat) :
+    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 32 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
+    (hq : q.toNat + 32 ≤ 4294967296) (hdisj : q.toNat + 32 ≤ p.toNat ∨ p.toNat + 32 ≤ q.toNat) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 2072#32 ∧ S'.getReg 11#5 = q + 32#32 ∧ S'.getReg 13#5 = p + 32#32 ∧
       S'.mem = blockCopy S.mem p q 32 ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 14#5 → i ≠ 11#5 → i ≠ 13#5 → S'.getReg i = S.getReg i) := by
@@ -56,8 +56,8 @@ theorem memcpy_blk32 (A : Word) (S : State) (p q : Word)
 theorem memcpy_blk16 (A : Word) (S : State) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2080#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
-    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 16 ≤ 1073741824) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
-    (hq : q.toNat + 16 ≤ 1073741824) (hdisj : q.toNat + 16 ≤ p.toNat ∨ p.toNat + 16 ≤ q.toNat) :
+    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 16 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
+    (hq : q.toNat + 16 ≤ 4294967296) (hdisj : q.toNat + 16 ≤ p.toNat ∨ p.toNat + 16 ≤ q.toNat) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 2120#32 ∧ S'.getReg 11#5 = q + 16#32 ∧ S'.getReg 13#5 = p + 16#32 ∧
       S'.mem = blockCopy S.mem p q 16 ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 14#5 → i ≠ 11#5 → i ≠ 13#5 → S'.getReg i = S.getReg i) := by
@@ -96,8 +96,8 @@ theorem memcpy_blk16 (A : Word) (S : State) (p q : Word)
 theorem memcpy_blk8 (A : Word) (S : State) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2128#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
-    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 8 ≤ 1073741824) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
-    (hq : q.toNat + 8 ≤ 1073741824) (hdisj : q.toNat + 8 ≤ p.toNat ∨ p.toNat + 8 ≤ q.toNat) :
+    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 8 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
+    (hq : q.toNat + 8 ≤ 4294967296) (hdisj : q.toNat + 8 ≤ p.toNat ∨ p.toNat + 8 ≤ q.toNat) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 2152#32 ∧ S'.getReg 11#5 = q + 8#32 ∧ S'.getReg 13#5 = p + 8#32 ∧
       S'.mem = blockCopy S.mem p q 8 ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 14#5 → i ≠ 11#5 → i ≠ 13#5 → S'.getReg i = S.getReg i) := by
@@ -136,8 +136,8 @@ theorem memcpy_blk8 (A : Word) (S : State) (p q : Word)
 theorem memcpy_blk4 (A : Word) (S : State) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2160#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
-    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 4 ≤ 1073741824) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
-    (hq : q.toNat + 4 ≤ 1073741824) (hdisj : q.toNat + 4 ≤ p.toNat ∨ p.toNat + 4 ≤ q.toNat) :
+    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 4 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
+    (hq : q.toNat + 4 ≤ 4294967296) (hdisj : q.toNat + 4 ≤ p.toNat ∨ p.toNat + 4 ≤ q.toNat) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 2176#32 ∧ S'.getReg 11#5 = q + 4#32 ∧ S'.getReg 13#5 = p + 4#32 ∧
       S'.mem = blockCopy S.mem p q 4 ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 14#5 → i ≠ 11#5 → i ≠ 13#5 → S'.getReg i = S.getReg i) := by
@@ -159,8 +159,8 @@ theorem memcpy_blk4 (A : Word) (S : State) (p q : Word)
 theorem memcpy_blk2 (A : Word) (S : State) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2184#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
-    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 2 ≤ 1073741824) (hp4 : p.toNat % 2 = 0) (hq4 : q.toNat % 2 = 0)
-    (hq : q.toNat + 2 ≤ 1073741824) :
+    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 2 ≤ 4294967296) (hp4 : p.toNat % 2 = 0) (hq4 : q.toNat % 2 = 0)
+    (hq : q.toNat + 2 ≤ 4294967296) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 2200#32 ∧ S'.getReg 11#5 = q + 2#32 ∧ S'.getReg 13#5 = p + 2#32 ∧
       S'.mem = blockCopy S.mem p q 2 ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 14#5 → i ≠ 11#5 → i ≠ 13#5 → S'.getReg i = S.getReg i) := by
@@ -183,7 +183,7 @@ theorem memcpy_blk2 (A : Word) (S : State) (p q : Word)
 theorem memcpy_blk1 (A : Word) (S : State) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2208#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
-    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 1 ≤ 1073741824) (hq : q.toNat + 1 ≤ 1073741824) :
+    (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 1 ≤ 4294967296) (hq : q.toNat + 1 ≤ 4294967296) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 2216#32 ∧ S'.getReg 13#5 = p ∧
       S'.mem = blockCopy S.mem p q 1 ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 11#5 → S'.getReg i = S.getReg i) := by
