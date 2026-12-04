@@ -30,12 +30,12 @@ echo "== 3. Lean build: spec, proofs, the Sail equivalence and the tests in one 
 echo "== 3b. Module budget: every module compiles in at most 30 s of CPU, alone (lean/scripts/module_budget.py)"
 (cd lean && python3 scripts/module_budget.py check) || { echo "FAIL: module budget"; exit 1; }
 
-echo "== 4. Final theorems (plain-Rust image, field-opcode image), delegation runs, standards' test vectors: statements and axioms"
+echo "== 4. Final theorems (plain-Rust image, field-opcode image), delegation runs, one-hot Blake2s round, standards' test vectors: statements and axioms"
 thms=("program_correct : RV.ProgramCorrect" "program_correct_mop : RV.ProgramCorrectMop"
   "blake_compress_run : RV.BlakeCompressRun" "blake_hash_run : RV.BlakeHashRun"
   "blake_compress_run10 : RV.BlakeCompressRun10" "blake_hash_run10 : RV.BlakeHashRun10"
   "keccak_special5_run : RV.KeccakSpecial5Run" "keccak_f1600_run : RV.KeccakF1600Run" "calls_run : RV.CallsRun"
-  "standard_vectors : RV.StandardVectors")
+  "Delegation.blake_round_one_hot : RV.Delegation.BlakeRoundOneHotClaim" "standard_vectors : RV.StandardVectors")
 out=$(cd lean && { printf 'import Slop.RV.FinalPlain\nimport Slop.RV.FinalMop\nimport Slop.Deleg\n'
   for t in "${thms[@]}"; do printf '#check (RV.%s : %s)\n#print axioms RV.%s\n' "${t%% *}" "${t##* }" "${t%% *}"; done
   } | lake env lean --stdin)

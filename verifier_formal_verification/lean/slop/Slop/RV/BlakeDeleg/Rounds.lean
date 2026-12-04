@@ -22,7 +22,7 @@ def blakeV0 (h : Vector Word 8) (e : Vector Word 16) : Vector Word 16 :=
   #v[h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], IV 0, IV 1, IV 2, IV 3, e[12], IV 5, e[14], IV 7]
 
 /-- Call `r` of a 7-round compression of the state at `p` (extended state at `p + 32`) with the block at `p + 128`. -/
-theorem blakeRound_call (mem : Word → BitVec 8) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.toNat % 128 = 0)
+theorem blakeRound_call (mem : Word → BitVec 8) (p : Word) (ha : p.toNat % 128 = 0)
     (hr : p.toNat + 192 ≤ RAM_END) (r : Nat) (h7 : r < 7) :
     let h := readWords mem p 8
     let e := readWords mem (p + 32#32) 16
@@ -36,12 +36,12 @@ theorem blakeRound_call (mem : Word → BitVec 8) (p : Word) (hp : ROM_END ≤ p
     simp only [RAM_END] at hr; rw [BitVec.toNat_add]; simp; omega
   have hne : p ≠ p + 128#32 := fun he => by
     have := congrArg BitVec.toNat he; rw [h128] at this; omega
-  have c1 : ROM_END ≤ (p + 128#32).toNat := by rw [h128]; simp only [ROM_END] at hp ⊢; omega
   have c2 : (p + 128#32).toNat + 64 ≤ RAM_END := by rw [h128]; simp only [RAM_END] at hr ⊢; omega
   have c3 : (p + 128#32).toNat % 64 = 0 := by rw [h128]; omega
   interval_cases r
   all_goals
-    simp only [Delegation.blakeRound, blakeCtl, hp, ha, c1, c2, c3, ne_eq, hne, not_false_eq_true, true_and]
+    simp only [Delegation.blakeRound, Delegation.blakeRoundPointers, Delegation.blakeRoundBody, blakeCtl, ha, c2, c3,
+      ne_eq, hne, not_false_eq_true, true_and]
     simp (config := { decide := true }) only [ite_true, ite_false]
   all_goals
     simp only [v', h, e, m, blakeV0, Option.some.injEq, Effect.mk.injEq, ite_true, ite_false, and_true,
@@ -142,7 +142,7 @@ theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.to
       rcases Nat.eq_zero_or_pos k with rfl | hk0
       · simp only [run] at hrun; cases hrun; rfl
       · rw [ite_eq_right (by omega), hv hk0]
-    have hcall := blakeRound_call t.mem p (by simp only [ROM_END]; omega) ha (by simp only [RAM_END]; omega) k hk7
+    have hcall := blakeRound_call t.mem p ha (by simp only [RAM_END]; omega) k hk7
     dsimp only at hcall
     rw [te, th, tm] at hcall
     set v' := round (readWords s.mem (p + 128#32) 16) (SIGMA ⟨k, by omega⟩)

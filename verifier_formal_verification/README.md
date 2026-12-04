@@ -21,7 +21,8 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   (with shadow RAM below `ROM_END`, reached only by delegations), the non-determinism input).
 - `Human/Delegations.lean` — Airbender's delegations (precompiles), one call per instruction: Blake2s round (`0x7c7`),
   u256 bigint (`0x7ca`), Keccak special5 (`0x7cb`) and Keccak-f1600 (`0x7cc` … `0x7ce`); `Accepted`: Airbender's
-  setup accepts the binary (delegation run lengths, the 361-call Keccak-f1600 pattern). Built from `Human/Blake2s.lean` (Blake2s constants, `G`, one round) and `Human/Keccak.lean`
+  setup accepts the binary (delegation run lengths, the 361-call Keccak-f1600 pattern). Built from `Human/Blake2s.lean` (Blake2s constants, `G`, one round), `Human/BlakeRoundMask.lean` (the round
+  circuit's masked schedule; on a one-hot mask it is the reference round: `BlakeRoundOneHotClaim`) and `Human/Keccak.lean`
   (Keccak-f[1600], FIPS 202).
 - `Human/DelegationRuns.lean` — what a run of calls computes, stated with those standard definitions: 7 (10) round
   calls = the 7-round (RFC 7693 10-round) Blake2s compression, or `hash2` (its 10-round version) in compression mode;

@@ -1,5 +1,6 @@
 module
 public import Human.Blake2s
+public import Human.BlakeRoundMask
 public import Human.Keccak
 
 @[expose] public section
@@ -18,12 +19,11 @@ bit layouts of the control words, which the table does not give, are from the so
 "from source").
 
 Direction of trust: a model that rejects what a circuit accepts would make "no run reaches X" claims vacuous, so where
-a circuit is known to accept more than the VM (bigint, `G`, Keccak special5 controls: see each definition) the
-model follows the circuit: pointers may point anywhere in RAM, including the shadow RAM below `ROM_END`
-(`State.lean`): no delegation circuit checks a pointer against `ROM_END`, and a delegation never reads or writes the
-ROM image, so what it does there cannot change what a LOAD returns. Assumed, not audited against the circuits: the
-pointer conditions (aligned, different) and the Blake2s round mask being one-hot (the round circuit does not constrain it: "TODO" in
-`cs/src/gkr_circuits/delegation/blake2_round_with_extended_control/mod.rs`). -/
+a circuit is known to accept more than the VM (bigint, `G`, Keccak special5 controls, Blake2s round masks: see each
+definition) the model follows the circuit: pointers may point anywhere in RAM, including the shadow RAM below
+`ROM_END` (`State.lean`): no delegation circuit checks a pointer against `ROM_END`, and a delegation never reads or
+writes the ROM image, so what it does there cannot change what a LOAD returns. Assumed, not audited against the
+circuits: the pointer conditions (aligned, different). -/
 
 namespace RV
 open Spec
@@ -60,43 +60,76 @@ def writesAt {n : Nat} (addr : Word) (ws : Vector Word n) : List (Word × Word) 
 
 namespace Delegation
 
+/-- One BLAKE2s round call. `first` loads the initial work vector: the configured IV in compression mode, otherwise
+    `h`, the IV and the counter and final-block words that the call stores after `h`. `final` writes the final XOR into
+    `h`. `mix` applies the selected round to the message and the work vector. -/
+def blakeRoundBody (x10 x11 x12 : Word) (mem : Word → BitVec 8)
+    (first final : Bool) (mix : Vector Word 16 → Vector Word 16 → Vector Word 16) : Effect :=
+  let right := x12.getLsbD 17
+  let compression := x12.getLsbD 18
+  let h := readWords mem x10 8
+  let e := readWords mem (x10 + 32) 16
+  let m := readWords mem x11 16
+  let v : Vector Word 16 :=
+    if !first then e
+    else if compression then
+      #v[configuredIV 0, configuredIV 1, configuredIV 2, configuredIV 3, configuredIV 4, configuredIV 5,
+        configuredIV 6, configuredIV 7, IV 0, IV 1, IV 2, IV 3, IV 4 ^^^ 64#32, IV 5, IV 6 ^^^ 0xFFFFFFFF#32, IV 7]
+    else #v[h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], IV 0, IV 1, IV 2, IV 3, e[12], IV 5, e[14], IV 7]
+  let msg : Vector Word 16 :=
+    if compression then
+      (if right then Vector.ofFn fun i : Fin 16 => if i.val < 8 then m[i.val % 16] else h[(i.val - 8) % 8]
+       else Vector.ofFn fun i : Fin 16 => if i.val < 8 then h[i.val % 8] else m[(i.val - 8) % 16])
+    else m
+  let v' := mix msg v
+  let h₀ : Vector Word 8 := if compression then Vector.ofFn configuredIV else h
+  let h' : Vector Word 8 :=
+    if final then Vector.ofFn fun i => h₀[i] ^^^ v'[i.val] ^^^ v'[i.val + 8] else h
+  let mask := x12 >>> 19
+  { writes := writesAt x10 h' ++ writesAt (x10 + 32) v', reg := 12,
+    val := (((x12 >>> 16) &&& 7#32) ||| (((mask <<< 1) &&& 0x3ff#32) <<< 3)) <<< 16 }
+
+/-- Native extended-round behavior for every accepted control mask.
+    The first mask bit controls preparation. Every selected schedule contributes to each message word. -/
+def blakeRoundMasked (x10 x11 x12 : Word) (mem : Word → BitVec 8) : Effect :=
+  blakeRoundBody x10 x11 x12 mem (roundMaskBit x12 0) (maskedRoundFinal x12)
+    (fun message state => round (maskedRoundMessage x12 message) id state)
+
+/-- The round guard: both bases are aligned and different. The blocks can overlap; the memory argument rejects such a
+    call. -/
+abbrev blakeRoundPointers (state message : Word) : Prop :=
+  state.toNat % 128 = 0 ∧ message.toNat + 64 ≤ RAM_END ∧ message.toNat % 64 = 0 ∧ state ≠ message
+
 /-- BLAKE2s round (CSR `0x7c7`; table: "x10 points to h[0..7] followed by v[0..15]; x11 to m[0..15]; x12 selects the
 round, 7- or 10-round schedule, and mode; each instruction performs one round").
 From source (`riscv_transpiler/src/vm/delegations/blake2_round_function.rs`, the per-round
 `blake2_round_function_impl`; the per-call control as `replayer/delegations/blake2_round_function.rs` advances it):
 `x12` bit 16 = 7 rounds, bit 17 = the input is the right node, bit 18 = compression (two-to-one) mode, bits 19 … 28
-= the round, one-hot. Round 0 sets up `v`, the last round folds `v` into `h`; in compression mode the block is
-`h ∥ m[0..7]` (or `m[0..7] ∥ h`) and `h` starts from the configured IV. Pointers: 128- and 64-aligned,
-different. -/
+= the round mask, bits 29 … 31 zero. A one-hot mask in the selected schedule gives the reference round (round 0 sets
+up `v`, the last round folds `v` into `h`); every other mask follows the circuit (`blakeRoundMasked`; the two agree on
+one-hot masks: `BlakeRoundOneHotClaim`). In compression mode the block is `h ∥ m[0..7]` (or `m[0..7] ∥ h`) and `h`
+starts from the configured IV. Pointers: 128- and 64-aligned, different. -/
 def blakeRound (x10 x11 x12 : Word) (mem : Word → BitVec 8) : Option Effect :=
   let mask := x12 >>> 19
   let r := mask.toNat.log2
   let reduced := x12.getLsbD 16
-  let right := x12.getLsbD 17
-  let compression := x12.getLsbD 18
   let n := if reduced then 7 else 10
-  if x10.toNat % 128 = 0 ∧ x11.toNat + 64 ≤ RAM_END ∧
-      x11.toNat % 64 = 0 ∧ x10 ≠ x11 ∧ mask = 1#32 <<< r ∧ r < n then
-    let h := readWords mem x10 8          -- the state
-    let e := readWords mem (x10 + 32) 16  -- the work vector (words 12, 14: counter and last-block flag)
-    let m := readWords mem x11 16         -- the message block
-    let v : Vector Word 16 :=
-      if r ≠ 0 then e
-      else if compression then
-        #v[configuredIV 0, configuredIV 1, configuredIV 2, configuredIV 3, configuredIV 4, configuredIV 5,
-          configuredIV 6, configuredIV 7, IV 0, IV 1, IV 2, IV 3, IV 4 ^^^ 64#32, IV 5, IV 6 ^^^ 0xFFFFFFFF#32, IV 7]
-      else #v[h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], IV 0, IV 1, IV 2, IV 3, e[12], IV 5, e[14], IV 7]
-    let msg : Vector Word 16 :=
-      if compression then
-        (if right then Vector.ofFn fun i : Fin 16 => if i.val < 8 then m[i.val % 16] else h[(i.val - 8) % 8]
-         else Vector.ofFn fun i : Fin 16 => if i.val < 8 then h[i.val % 8] else m[(i.val - 8) % 16])
-      else m
-    let v' := round msg (SIGMA ⟨r % 10, Nat.mod_lt _ (by decide)⟩) v
-    let h₀ : Vector Word 8 := if compression then Vector.ofFn configuredIV else h
-    let h' : Vector Word 8 := if r + 1 = n then Vector.ofFn fun i => h₀[i] ^^^ v'[i.val] ^^^ v'[i.val + 8] else h
-    some { writes := writesAt x10 h' ++ writesAt (x10 + 32) v', reg := 12,
-           val := (((x12 >>> 16) &&& 7#32) ||| (((mask <<< 1) &&& 0x3ff#32) <<< 3)) <<< 16 }
+  if blakeRoundPointers x10 x11 ∧ mask = 1#32 <<< r ∧ r < n then
+    some (blakeRoundBody x10 x11 x12 mem (decide (r = 0)) (decide (r + 1 = n))
+      (fun message state => round message (SIGMA ⟨r % 10, Nat.mod_lt _ (by decide)⟩) state))
+  else if blakeRoundPointers x10 x11 ∧ x12.toNat < 2 ^ 29 then
+    some (blakeRoundMasked x10 x11 x12 mem)
   else none
+
+/-- A one-hot round mask in the selected schedule has the reference SIGMA round effect. -/
+def BlakeRoundOneHotClaim : Prop :=
+  ∀ (state message control : Word) (mem : Word → BitVec 8) (roundIndex : Nat),
+    roundIndex < (if control.getLsbD 16 then 7 else 10) →
+    control >>> 19 = 1#32 <<< roundIndex →
+    blakeRoundMasked state message control mem =
+      blakeRoundBody state message control mem (decide (roundIndex = 0))
+        (decide (roundIndex + 1 = (if control.getLsbD 16 then 7 else 10)))
+        (fun message state => round message (SIGMA ⟨roundIndex % 10, Nat.mod_lt _ (by decide)⟩) state)
 
 /-- The 256-bit number with the 8 words `ws` (least significant first), and back. -/
 def toU256 (ws : Vector Word 8) : Nat := (List.finRange 8).foldr (fun i acc => ws[i].toNat + 2 ^ 32 * acc) 0
