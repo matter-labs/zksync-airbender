@@ -23,10 +23,10 @@ Direction of trust: a model that rejects what a circuit accepts would make "no r
 a circuit is known to accept more than the VM (bigint, `G`, Keccak special5 controls, Blake2s round masks: see each
 definition) the model follows the circuit: pointers may point anywhere in RAM, including the shadow RAM below
 `ROM_END` (`State.lean`): no delegation circuit checks a pointer against `ROM_END`, and a delegation never reads or
-writes the ROM image, so what it does there cannot change what a LOAD returns. The pointer conditions are the
-circuits' (circuit-soundness proofs: `cs_formal_verification/lean`, branch `alo/proth120-circuit-soundness` @
-feff84b92): the circuits check pointer alignment, and the shared memory argument rejects a call that touches one
-address twice. -/
+writes the ROM image, so what it does there cannot change what a LOAD returns. The pointer conditions follow
+upstream's circuit work (`cs_formal_verification/lean`, branch `alo/proth120-circuit-soundness` @ feff84b92; not
+re-checked here): the circuits check pointer alignment, and the shared memory argument rejects a call that touches
+one address twice. -/
 
 namespace RV
 open Spec

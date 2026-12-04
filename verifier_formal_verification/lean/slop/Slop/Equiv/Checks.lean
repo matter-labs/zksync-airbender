@@ -72,7 +72,7 @@ theorem checks7 :
 
 /-- Delegation calls: run by `RV.Delegation`, rejected on bad arguments. -/
 theorem checks8 :
-    nextPC 0x7c701073 = none ∧           -- Blake2s round with x12 = 0
+    nextPC 0x7c701073 = none ∧           -- Blake2s round with x10 not 128-aligned (x12 = 0)
     nextPC 0x7c801073 = none ∧           -- Blake2s G with x10 not 64-aligned
     (step ⟨(testState 0x7c701073).set .x12 0x90000#32, fun _ => 0, []⟩).isNone = true  -- x10 not 128-aligned
     := by decide +kernel
