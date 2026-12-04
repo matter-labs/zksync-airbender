@@ -35,7 +35,7 @@ theorem run_copy_pairs (rT rS rD : Reg) (hT : rT ≠ 0) (hS0 : rS ≠ 0) (hD0 : 
     have st1 : step S = some (S.setReg rT (read S.mem (q + BitVec.ofNat 32 o) 4)).nextInstr := by
       rw [step_ok S (by rw [hpc]; exact hX) (by rw [hpc]; simp only [ROM_END]; omega), hpc, hl, Option.bind_some,
         exec_load _ _ _ _ _ _ hT (by rw [hS]; simp only [aligned]; bv_omega)
-          (by rw [hS]; simp only [readable, RAM_END]; bv_omega), if_pos rfl, sext_word, hS]
+          (by rw [hS]; simp only [readable, RAM_END]; bv_omega), ite_eq_left rfl, sext_word, hS]
     -- the store
     have hD1 : ((S.setReg rT (read S.mem (q + BitVec.ofNat 32 o) 4)).nextInstr).getReg rD = p := by
       simp only [next_r]; rw [r_set_miss _ _ _ _ hD0 (Ne.symm hTD), hD]
@@ -141,7 +141,7 @@ theorem codeAt_blockCopy_dst {S S' : State} {s0 d : Word} {C : List Word} {n : N
   intro j hj
   rw [hm _ (by bv_omega)]
   simp only [blockCopy]
-  rw [if_pos (by bv_omega)]
+  rw [ite_eq_left (by bv_omega)]
   congr 1; bv_omega
 
 /-- A table at offset `o` of a copied block, at the same offset in the copy. -/
@@ -155,7 +155,7 @@ theorem codeMem_blockCopy_off {S : State} {m' : Word → BitVec 8} {s0 d : Word}
   intro j hj
   rw [hm _ (by bv_omega)]
   simp only [blockCopy]
-  rw [if_pos (by bv_omega)]
+  rw [ite_eq_left (by bv_omega)]
   congr 1; bv_omega
 
 end RV

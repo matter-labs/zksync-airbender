@@ -27,7 +27,7 @@ theorem exec_itype (σ : SailState) (rs1 rd : BitVec 5) (x : BitVec 12) (o : RV.
     runSail (Airbender.execute next (Airbender.toSail (.opImm o rd rs1 (x.signExtend 32)))) σ =
       .ok RETIRE_SUCCESS (xset σ rd (RV.alu o (xget σ rs1) (x.signExtend 32))) := by
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl <;>
-  simp only [Airbender.toSail, Airbender.execute, execute, execute_ITYPE, Slop.runF_bind, rX_run, wX_run,
+  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_ITYPE, Slop.runF_bind, rX_run, wX_run,
     Slop.runF_pure, RV.alu, sext12, slt_eq, sltu_eq]
 
 theorem exec_op_alu (σ : SailState) (rs2 rs1 rd : BitVec 5) (o : RV.Op)
@@ -41,14 +41,14 @@ theorem exec_shiftiop (σ : SailState) (rs1 rd sh : BitVec 5) (o : RV.Op) (ho : 
     runSail (Airbender.execute next (Airbender.toSail (.opImm o rd rs1 (sh.zeroExtend 32)))) σ =
       .ok RETIRE_SUCCESS (xset σ rd (RV.alu o (xget σ rs1) (sh.zeroExtend 32))) := by
   rcases ho with rfl | rfl | rfl <;>
-  simp only [Airbender.toSail, Airbender.execute, execute, execute_SHIFTIOP, Slop.runF_bind, rX_run, wX_run,
+  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_SHIFTIOP, Slop.runF_bind, rX_run, wX_run,
     Slop.runF_pure, RV.alu, sll6_eq, srl6_eq, sra6_eq]
 
 theorem exec_mext (σ : SailState) (rs2 rs1 rd : BitVec 5) (o : RV.Op) (ho : o = .mul ∨ o = .mulhu ∨ o = .divu ∨ o = .remu) :
     runSail (Airbender.execute next (Airbender.toSail (.op o rd rs1 rs2))) σ =
       .ok RETIRE_SUCCESS (xset σ rd (RV.alu o (xget σ rs1) (xget σ rs2))) := by
   rcases ho with rfl | rfl | rfl | rfl <;>
-  simp only [Airbender.toSail, Airbender.execute, execute, execute_MUL, execute_DIV, execute_REM, Slop.runF_bind,
+  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_MUL, execute_DIV, execute_REM, Slop.runF_bind,
     rX_run, Slop.runF_pure, RV.alu, mult_to_bits_half, Functions.xlen, ite_true, SailRV32.not,
     Bool.not_true, Bool.false_and, Bool.false_eq_true, ite_false] <;> simp only [wX_run, Slop.runF_pure] <;>
   congr 2 <;> apply BitVec.eq_of_toNat_eq <;>
@@ -71,13 +71,13 @@ theorem upper_eq (u : BitVec 20) :
 theorem exec_lui (σ : SailState) (rd : BitVec 5) (u : BitVec 20) :
     runSail (Airbender.execute next (Airbender.toSail (.lui rd (u ++ (0 : BitVec 12))))) σ =
       .ok RETIRE_SUCCESS (xset σ rd (u ++ (0 : BitVec 12))) := by
-  simp only [Airbender.toSail, Airbender.execute, execute, execute_UTYPE, Slop.runF_bind, Slop.runF_pure,
+  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_UTYPE, Slop.runF_bind, Slop.runF_pure,
     upper_eq, wX_run]
 
 theorem exec_auipc (σ : SailState) (rd : BitVec 5) (u : BitVec 20) :
     runSail (Airbender.execute next (Airbender.toSail (.auipc rd (u ++ (0 : BitVec 12))))) σ =
       .ok RETIRE_SUCCESS (xset σ rd (σ.regs .PC + (u ++ (0 : BitVec 12)))) := by
-  simp only [Airbender.toSail, Airbender.execute, execute, execute_UTYPE, Slop.runF_bind, Slop.runF_pure,
+  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_UTYPE, Slop.runF_bind, Slop.runF_pure,
     upper_eq, wX_run, get_arch_pc]
   rw [Slop.runF_readReg]
 

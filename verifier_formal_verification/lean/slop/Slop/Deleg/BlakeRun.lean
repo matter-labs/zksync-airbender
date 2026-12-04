@@ -25,19 +25,19 @@ theorem blake_mode_run (s : State) (p q : Word) (hp : Buffer p 96 128) (hq : Buf
   have hn10 : nR red ≤ 10 := by unfold nR; split <;> omega
   have hn0 : 0 < nR red := by unfold nR; split <;> omega
   induction k with
-  | zero => exact ⟨s, rfl, .refl _ _ _ _, h12, by omega, by rw [if_neg (by omega)]⟩
+  | zero => exact ⟨s, rfl, .refl _ _ _ _, h12, by omega, by rw [ite_eq_right (by omega)]⟩
   | succ k ih =>
     obtain ⟨t, hrun, hch, r12, hv, hh⟩ := ih (by omega)
     have hk7 : k < nR red := by omega
     have t10 : t.getReg 10 = p := (hch.2 10 (by decide)).trans h10
     have t11 : t.getReg 11 = q := (hch.2 11 (by decide)).trans h11
-    have th : readWords t.mem p 8 = h := by rw [hh, if_neg (by omega)]
+    have th : readWords t.mem p 8 = h := by rw [hh, ite_eq_right (by omega)]
     have tq : readWords t.mem q 16 = readWords s.mem q 16 := hch.readWords q 16 (by omega) (by omega)
     have te : (if k = 0 then bV0 comp (readWords t.mem p 8) (readWords t.mem (p + 32#32) 16)
         else readWords t.mem (p + 32#32) 16) = blakeVs M V k := by
       rcases Nat.eq_zero_or_pos k with rfl | hk0
       · simp only [List.replicate, calls, Option.some.injEq] at hrun; subst hrun; rfl
-      · rw [if_neg (by omega), hv hk0]
+      · rw [ite_eq_right (by omega), hv hk0]
     have hcall := blakeRound_mode_call t.mem p q ⟨by simp only [ROM_END]; omega, hp2, by simp only [RAM_END]; omega⟩
       ⟨by simp only [ROM_END]; omega, hq2, by simp only [RAM_END]; omega⟩ hne red right comp k hk7
     dsimp only at hcall
@@ -65,8 +65,8 @@ theorem blake_mode_run (s : State) (p q : Word) (hp : Buffer p 96 128) (hq : Buf
       rw [readWords_storeAll t [] (writesAt (p + 32#32) v') p _ (by omega) (fun aw haw => by
         obtain ⟨j, hj, e⟩ := writesAt_addr (p + 32#32) v' (by omega) aw haw; omega)]
       by_cases h6 : k + 1 = nR red
-      · rw [if_pos h6, if_pos h6, ← hvs, h6]
-      · rw [if_neg h6, if_neg h6]
+      · rw [ite_eq_left h6, ite_eq_left h6, ← hvs, h6]
+      · rw [ite_eq_right h6, ite_eq_right h6]
 
 theorem blakeVs_range (m v : Vector Word 16) (n : Nat) :
     (List.range n).foldl (fun v r => round m (SIGMA ⟨r % 10, Nat.mod_lt _ (by decide)⟩) v) v = blakeVs m v n := by
@@ -101,7 +101,7 @@ theorem blake_compress_gen (red : Bool) (s : State) (p q t : Word) (last : Bool)
       readWords s'.mem p 8 = compressRounds (nR red) (readWords s.mem p 8) (readWords s.mem q 16) t last := by
   obtain ⟨s', h1, h2, -, -, h5⟩ := blake_mode_run s p q hp hq hpq red false false h10 h11 h12 _ le_rfl
   refine ⟨s', h1, h2, ?_⟩
-  rw [h5, if_pos rfl, compressRounds_eq _ _ _ t last _ e12 e14]
+  rw [h5, ite_eq_left rfl, compressRounds_eq _ _ _ t last _ e12 e14]
   rfl
 
 theorem blake_compress_run : BlakeCompressRun := by
@@ -129,7 +129,7 @@ theorem blake_hash_gen (red : Bool) (s : State) (p q : Word) (right : Bool) (hp 
         64#32 true := by
   obtain ⟨s', h1, h2, -, -, h5⟩ := blake_mode_run s p q hp hq hpq red right true h10 h11 h12 _ le_rfl
   refine ⟨s', h1, h2, ?_⟩
-  rw [h5, if_pos rfl]
+  rw [h5, ite_eq_left rfl]
   have hv : bV0 true (readWords s.mem p 8) (readWords s.mem (p + 32#32) 16) =
       blakeV0 (Vector.ofFn configuredIV) (bV0 true (readWords s.mem p 8) (readWords s.mem (p + 32#32) 16)) := by
     simp only [bV0, blakeV0, ite_true, Vector.getElem_mk, List.getElem_toArray, List.getElem_cons_succ,
@@ -156,9 +156,9 @@ theorem blake_hash_gen (red : Bool) (s : State) (p q : Word) (right : Bool) (hp 
     · have e : (i - 8) % 8 = i - 8 := Nat.mod_eq_of_lt (by omega)
       simp only [h8, ↓reduceIte, e, Vector.getElem_append_right (show i < 8 + 8 by omega) (by omega : 8 ≤ i)]
   cases right
-  · rw [if_neg Bool.false_ne_true, compressRounds_eq _ _ _ _ _ _ c12 c14, ← hv, ml]
+  · rw [ite_eq_right Bool.false_ne_true, compressRounds_eq _ _ _ _ _ _ c12 c14, ← hv, ml]
     simp only [bH0, ↓reduceIte]
-  · rw [if_pos rfl, compressRounds_eq _ _ _ _ _ _ c12 c14, ← hv, mr]
+  · rw [ite_eq_left rfl, compressRounds_eq _ _ _ _ _ _ c12 c14, ← hv, mr]
     simp only [bH0, ↓reduceIte]
 
 theorem blake_hash_run : BlakeHashRun := by

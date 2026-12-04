@@ -43,15 +43,15 @@ theorem calls_one {s : State} {k : DelegationKind} {e : Effect}
       t.getReg e.reg = e.val := by
   have happ : ∃ t, s.applyEffect e = some t := by
     unfold State.applyEffect
-    rw [if_pos (List.all_eq_true.mpr fun aw haw => decide_eq_true (by
+    rw [ite_eq_left (List.all_eq_true.mpr fun aw haw => decide_eq_true (by
       have := hw aw haw; simp only [writable, aligned, ROM_END, RAM_END] at *; omega))]
     exact ⟨_, rfl⟩
   obtain ⟨t, ht⟩ := happ
   obtain ⟨m', -, -, rg'⟩ := applyEffect_some ht
-  refine ⟨t, by simp only [calls]; erw [he]; simp [ht], m', ⟨fun b hb => ?_, fun i hi => ?_⟩, by rw [rg', if_pos ⟨rfl, hR⟩]⟩
+  refine ⟨t, by simp only [calls]; erw [he]; simp [ht], m', ⟨fun b hb => ?_, fun i hi => ?_⟩, by rw [rg', ite_eq_left ⟨rfl, hR⟩]⟩
   · rw [m', storeAll_mem_other s _ b fun aw haw => by
       have := hw aw haw; simp only [ROM_END, RAM_END] at *; omega]
-  · rw [rg', if_neg fun h => hi h.1]
+  · rw [rg', ite_eq_right fun h => hi h.1]
 
 /-- Where `writesAt a v` writes. -/
 theorem writesAt_in {n : Nat} (a : Word) (v : Vector Word n) (h1 : ROM_END ≤ a.toNat) (h2 : a.toNat % 4 = 0)

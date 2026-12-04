@@ -104,7 +104,7 @@ theorem iota'_zero (B : Vector Lane 25) : iota' 0 B = B := by
 theorem iota'_succ (B : Vector Lane 25) (r : Nat) (hr : r < 24) :
     iota' (r + 1) (kB B (r + 1)) = keccakRound ⟨r, hr⟩ (iota' r (kB B r)) := by
   have e : delayedRC (r + 1) = RC ⟨r, hr⟩ := by
-    rw [delayedRC, dif_pos ⟨Nat.succ_pos r, hr⟩]; rfl
+    rw [delayedRC, dite_eq_left ⟨Nat.succ_pos r, hr⟩]; rfl
   rw [kB, keccakRound, iota, iota', e]
 
 /-- After `n` rounds with the last ι applied: the first `n` Keccak-f rounds. -/

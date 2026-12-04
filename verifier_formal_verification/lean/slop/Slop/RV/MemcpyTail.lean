@@ -50,22 +50,22 @@ theorem memcpy_tail1 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 
       · rw [hm', hmT, hm, hbit, blockCopy_append N d s c 1 (by omega) (by omega) (by omega)]
       · intro i h11 h12; rw [hreg' i h11, hregT i h12]
   by_cases hbit : R % 2 = 1
-  · rw [if_pos hbit] at hand
+  · rw [ite_eq_left hbit] at hand
     rcases hpc with hpc | hpc
     · rv_code_facts_range hcode Code.memcpy 494 496
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact blk _ (codeAt_jump _ _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs)
         (by simp only [jump_mem, next_mem, set_mem])
-        (fun i hi => by rw [jump_r, next_r, r_set, if_neg hi, getReg_ite_zero]) hbit
+        (fun i hi => by rw [jump_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) hbit
     · rv_code_facts_range hcode Code.memcpy 550 552
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact blk _ (codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
         (by simp only [next_mem, set_mem])
-        (fun i hi => by rw [next_r, next_r, r_set, if_neg hi, getReg_ite_zero]) hbit
+        (fun i hi => by rw [next_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) hbit
   · have h0 : R % 2 = 0 := by omega
-    rw [if_neg hbit] at hand
+    rw [ite_eq_right hbit] at hand
     rcases hpc with hpc | hpc
     · rv_code_facts_range hcode Code.memcpy 494 496
       rv_steps 1 with hpc, h12, hand
@@ -73,14 +73,14 @@ theorem memcpy_tail1 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 
       rv_ret
       refine ⟨Or.inl (by rv_regs; rw [hpc]; bv_omega), by rw [h0, Nat.add_zero]; simp only [rv_state, hm],
         codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode)), ?_⟩
-      intro i h11 h12; rw [next_r, next_r, r_set, if_neg h12, getReg_ite_zero]
+      intro i h11 h12; rw [next_r, next_r, r_set, ite_eq_right h12, getReg_ite_zero]
     · rv_code_facts_range hcode Code.memcpy 550 552
       rv_steps 1 with hpc, h12, hand
       rv_branch_taken with hpc
       rv_ret
       refine ⟨Or.inl (by rv_regs; rw [hpc]; bv_omega), by rw [h0, Nat.add_zero]; simp only [rv_state, hm],
         codeAt_jump _ _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode)), ?_⟩
-      intro i h11 h12; rw [jump_r, next_r, r_set, if_neg h12, getReg_ite_zero]
+      intro i h11 h12; rw [jump_r, next_r, r_set, ite_eq_right h12, getReg_ite_zero]
 
 /-- Decision on bit 1 (`2`) of the remaining count `R` (at `+0x7b0` or `+0x880`), then the 2-byte block if
 needed, then the lower bits. -/
@@ -136,32 +136,32 @@ theorem memcpy_tail2 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 
     intro i h11 h12 h13 h14
     rw [hreg2 i h11 h12, hregT i h14]
   by_cases hbit : R / 2 % 2 = 1
-  · rw [if_pos hbit] at hand
+  · rw [ite_eq_left hbit] at hand
     rcases hpc with hpc | hpc
     · rv_code_facts_range hcode Code.memcpy 492 494
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact blk _ (codeAt_jump _ _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs)
-        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, if_neg hi, getReg_ite_zero])
+        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero])
         hbit
     · rv_code_facts_range hcode Code.memcpy 544 546
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact blk _ (codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, if_neg hi, getReg_ite_zero]) hbit
+        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) hbit
   · have h0 : R / 2 % 2 = 0 := by omega
-    rw [if_neg hbit] at hand
+    rw [ite_eq_right hbit] at hand
     rcases hpc with hpc | hpc
     · rv_code_facts_range hcode Code.memcpy 492 494
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact skip _ (codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, if_neg hi, getReg_ite_zero]) h0
+        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) h0
     · rv_code_facts_range hcode Code.memcpy 544 546
       rv_steps 1 with hpc, h12, hand
       rv_branch_taken with hpc
       exact skip _ (codeAt_jump _ _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, if_neg hi, getReg_ite_zero]) h0
+        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) h0
 
 /-- Decision on bit 2 (`4`) of the remaining count `R` (at `+0x7a8` or `+0x868`), then the 4-byte block if
 needed, then the lower bits. -/
@@ -218,32 +218,32 @@ theorem memcpy_tail4 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 
     intro i h11 h12 h13 h14
     rw [hreg2 i h11 h12 h13 h14, hregT i h14]
   by_cases hbit : R / 4 % 2 = 1
-  · rw [if_pos hbit] at hand
+  · rw [ite_eq_left hbit] at hand
     rcases hpc with hpc | hpc
     · rv_code_facts_range hcode Code.memcpy 490 492
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact blk _ (codeAt_jump _ _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs)
-        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, if_neg hi, getReg_ite_zero])
+        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero])
         hbit
     · rv_code_facts_range hcode Code.memcpy 538 540
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact blk _ (codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, if_neg hi, getReg_ite_zero]) hbit
+        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) hbit
   · have h0 : R / 4 % 2 = 0 := by omega
-    rw [if_neg hbit] at hand
+    rw [ite_eq_right hbit] at hand
     rcases hpc with hpc | hpc
     · rv_code_facts_range hcode Code.memcpy 490 492
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact skip _ (codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, if_neg hi, getReg_ite_zero]) h0
+        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) h0
     · rv_code_facts_range hcode Code.memcpy 538 540
       rv_steps 1 with hpc, h12, hand
       rv_branch_taken with hpc
       exact skip _ (codeAt_jump _ _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, if_neg hi, getReg_ite_zero]) h0
+        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) h0
 
 /-- Decision on bit 3 (`8`) of the remaining count `R` (at `+0x7a0` or `+0x848`), then the 8-byte block if
 needed, then the lower bits. -/
@@ -300,32 +300,32 @@ theorem memcpy_tail8 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 
     intro i h11 h12 h13 h14
     rw [hreg2 i h11 h12 h13 h14, hregT i h14]
   by_cases hbit : R / 8 % 2 = 1
-  · rw [if_pos hbit] at hand
+  · rw [ite_eq_left hbit] at hand
     rcases hpc with hpc | hpc
     · rv_code_facts_range hcode Code.memcpy 488 490
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact blk _ (codeAt_jump _ _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs)
-        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, if_neg hi, getReg_ite_zero])
+        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero])
         hbit
     · rv_code_facts_range hcode Code.memcpy 530 532
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact blk _ (codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, if_neg hi, getReg_ite_zero]) hbit
+        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) hbit
   · have h0 : R / 8 % 2 = 0 := by omega
-    rw [if_neg hbit] at hand
+    rw [ite_eq_right hbit] at hand
     rcases hpc with hpc | hpc
     · rv_code_facts_range hcode Code.memcpy 488 490
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact skip _ (codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, if_neg hi, getReg_ite_zero]) h0
+        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) h0
     · rv_code_facts_range hcode Code.memcpy 530 532
       rv_steps 1 with hpc, h12, hand
       rv_branch_taken with hpc
       exact skip _ (codeAt_jump _ _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, if_neg hi, getReg_ite_zero]) h0
+        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) h0
 
 /-- Decision on bit 4 (`16`) of the remaining count `R` (at `+0x798` or `+0x818`), then the 16-byte block if
 needed, then the lower bits. -/
@@ -382,31 +382,31 @@ theorem memcpy_tail16 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 =
     intro i h11 h12 h13 h14
     rw [hreg2 i h11 h12 h13 h14, hregT i h14]
   by_cases hbit : R / 16 % 2 = 1
-  · rw [if_pos hbit] at hand
+  · rw [ite_eq_left hbit] at hand
     rcases hpc with hpc | hpc
     · rv_code_facts_range hcode Code.memcpy 486 488
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact blk _ (codeAt_jump _ _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs)
-        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, if_neg hi, getReg_ite_zero])
+        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero])
         hbit
     · rv_code_facts_range hcode Code.memcpy 518 520
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact blk _ (codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, if_neg hi, getReg_ite_zero]) hbit
+        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) hbit
   · have h0 : R / 16 % 2 = 0 := by omega
-    rw [if_neg hbit] at hand
+    rw [ite_eq_right hbit] at hand
     rcases hpc with hpc | hpc
     · rv_code_facts_range hcode Code.memcpy 486 488
       rv_steps 1 with hpc, h12, hand
       rv_steps 1 with hpc
       exact skip _ (codeAt_next _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, if_neg hi, getReg_ite_zero]) h0
+        (by simp only [next_mem, set_mem]) (fun i hi => by rw [next_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) h0
     · rv_code_facts_range hcode Code.memcpy 518 520
       rv_steps 1 with hpc, h12, hand
       rv_branch_taken with hpc
       exact skip _ (codeAt_jump _ _ _ _ (codeAt_next _ _ _ (codeAt_set _ _ _ _ _ hcode))) (by rv_regs; rw [hpc]; bv_omega)
-        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, if_neg hi, getReg_ite_zero]) h0
+        (by simp only [jump_mem, next_mem, set_mem]) (fun i hi => by rw [jump_r, next_r, r_set, ite_eq_right hi, getReg_ite_zero]) h0
 
 end RV

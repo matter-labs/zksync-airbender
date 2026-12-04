@@ -24,7 +24,7 @@ theorem keccakCall_ctl (valid : Nat → Nat → Nat → Prop) [∀ op x r, Decid
   have e3 : (control op x r).toNat / 64 = r := by rw [ht]; omega
   unfold keccakCall
   simp only [e1, e2, e3]
-  rw [dif_pos ⟨hp1, hp2, by rw [ht]; omega, hx, hv⟩, hn]
+  rw [dite_eq_left ⟨hp1, hp2, by rw [ht]; omega, hx, hv⟩, hn]
 
 theorem lane_split (l : Lane) : l.extractLsb' 32 32 ++ l.extractLsb' 0 32 = l := by
   ext i hi

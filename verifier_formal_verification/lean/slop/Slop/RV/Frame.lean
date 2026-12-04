@@ -35,8 +35,8 @@ theorem read_frameWrites (sp : Word) (hsp : sp.toNat % 4 = 0) :
     simp only [frameLookup, List.foldl_cons]
     congr 1
     by_cases he : c' = c
-    · subst he; rw [if_pos rfl, read_write_same4]
-    · rw [if_neg he]
+    · subst he; rw [ite_eq_left rfl, read_write_same4]
+    · rw [ite_eq_right he]
       have ea := frame_addr sp c' hp.2.1 (by omega)
       have eb := frame_addr sp c h2 (by omega)
       have := sp.isLt

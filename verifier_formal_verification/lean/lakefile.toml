@@ -6,7 +6,7 @@ moreLeanArgs = ["-E", "hasSorry"]
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-rev = "v4.34.1"
+rev = "v4.35.0"
 
 # the official Sail RISC-V model, regenerated for RV32 by sail/regen.sh
 [[require]]

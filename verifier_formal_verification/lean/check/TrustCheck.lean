@@ -52,8 +52,8 @@ elab "#trust_check" : command => do
     unless ours m do continue
     if let .axiomInfo _ := ci then errs := errs.push s!"{n}: axiom declared in {m}"
     let used := ci.type.getUsedConstants ++ (ci.value?.map (·.getUsedConstants) |>.getD #[])
-    for bad in [``sorryAx, ``Lean.ofReduceBool, ``Lean.ofReduceNat] do
-      if used.contains bad then errs := errs.push s!"{n} ({m}) uses {bad}"
+    -- native evaluation (`native_decide`, `bv_decide`'s `+native`) adds an axiom to the module that uses it (Lean 4.35)
+    if used.contains ``sorryAx then errs := errs.push s!"{n} ({m}) uses {``sorryAx}"
     let hatch := ci.isUnsafe
       || (Compiler.implementedByAttr.getParam? env n).isSome || isExtern env n
     if hatch && !inList m Trust.tacticModules then

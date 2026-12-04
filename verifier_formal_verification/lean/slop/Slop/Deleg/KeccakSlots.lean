@@ -66,8 +66,8 @@ theorem op0_rep (r : Nat) (hr : r ≤ 24) (x : Fin 5) (V : Fin 25 → Lane) (W :
       slot_ne_scratch, scratch_ne_slot, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, hl, hs,
       Function.update_apply, Nat.add_left_cancel_iff]
     by_cases hx : x.val = i.val
-    · rw [if_pos hx, if_pos (show i = x.castSucc from Fin.ext (by rw [Fin.val_castSucc]; exact hx.symm))]
-    · rw [if_neg hx, if_neg (show ¬i = x.castSucc from fun e => hx (by rw [e, Fin.val_castSucc]))]
+    · rw [ite_eq_left hx, ite_eq_left (show i = x.castSucc from Fin.ext (by rw [Fin.val_castSucc]; exact hx.symm))]
+    · rw [ite_eq_right hx, ite_eq_right (show ¬i = x.castSucc from fun e => hx (by rw [e, Fin.val_castSucc]))]
 
 
 theorem Rep.scratch' {r V W S} (h : Rep r V W S) :
@@ -172,8 +172,8 @@ theorem op3_rep (r : Nat) (hr : r < 24) (x : Fin 5) (V : Fin 25 → Lane) (W : F
     split_ifs <;> subst_vars <;> simp_all [lane_eq_iff]
   · intro i; kread [hr, hl, hsx, colStep, setCol]
     by_cases hh : (x - 1).val = i.val
-    · rw [if_pos hh]; congr 1; exact Fin.ext (by rw [Fin.val_castSucc]; exact hh)
-    · rw [if_neg hh]; exact hs i
+    · rw [ite_eq_left hh]; congr 1; exact Fin.ext (by rw [Fin.val_castSucc]; exact hh)
+    · rw [ite_eq_right hh]; exact hs i
 
 theorem op4_rep (r : Nat) (hr : r < 24) (x : Fin 5) (V : Fin 25 → Lane) (W : Fin 6 → Lane) (S : Vector Lane 31)
     (h : Rep r V W S) :
@@ -186,8 +186,8 @@ theorem op4_rep (r : Nat) (hr : r < 24) (x : Fin 5) (V : Fin 25 → Lane) (W : F
     split_ifs <;> subst_vars <;> simp_all [lane_eq_iff]
   · intro i; kread [hr, hl, hs0, colStep, setCol]
     by_cases hh : 25 = 25 + i.val
-    · rw [if_pos hh]; congr 1; exact Fin.ext (by simp; omega)
-    · rw [if_neg hh]; exact hs i
+    · rw [ite_eq_left hh]; congr 1; exact Fin.ext (by simp; omega)
+    · rw [ite_eq_right hh]; exact hs i
 
 theorem op5_rep (r : Nat) (hr : r < 24) (x : Fin 5) (V : Fin 25 → Lane) (W : Fin 6 → Lane) (S : Vector Lane 31)
     (h : Rep r V W S) :

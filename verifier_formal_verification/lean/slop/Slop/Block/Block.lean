@@ -216,10 +216,10 @@ theorem block_branch {S : State} {A : Word} {C : List Word} (i n : Nat) (instrs 
     (by omega) hpc hal hrom hcode hR hA hconds
   refine ⟨S', ?_, hpc', hrel', hrom', hout', hfr'⟩
   by_cases h : c.holds (S'.getReg r1) (S'.getReg r2) = true
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     exact run_trans hrun' (run_branch_t hcode hal hrom hrom' (i + n) bw hw hpc' c r1 r2 off hd h j hj)
   · have h' : c.holds (S'.getReg r1) (S'.getReg r2) = false := by simpa using h
-    rw [if_neg h]
+    rw [ite_eq_right h]
     exact run_trans hrun' (run_branch_f hcode hal hrom hrom' (i + n) bw hw hpc' c r1 r2 off hd h')
 
 /-- A register that ends as a 4-byte load from initial register `b` plus `k`. -/

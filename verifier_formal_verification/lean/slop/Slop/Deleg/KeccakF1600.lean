@@ -33,15 +33,15 @@ theorem par_rep (r : Nat) (x : Fin 5) (V : Fin 25 → Lane) (W : Fin 6 → Lane)
       split_ifs <;> subst_vars <;> simp_all [lane_eq_iff]
     · intro i; fread [hl, hs, lane_eq_iff]
       by_cases hi : i.val = 0
-      · rw [if_pos (by omega), if_pos (show i = Fin.castSucc 0 from Fin.ext hi)]; simp
-      · rw [if_neg (by omega), if_neg (show ¬i = Fin.castSucc 0 from fun e => hi (by rw [e]; rfl))]
+      · rw [ite_eq_left (by omega), ite_eq_left (show i = Fin.castSucc 0 from Fin.ext hi)]; simp
+      · rw [ite_eq_right (by omega), ite_eq_right (show ¬i = Fin.castSucc 0 from fun e => hi (by rw [e]; rfl))]
   · constructor
     · intro p; fread [hl, hx, BitVec.xor_zero]
       split_ifs with h <;> simp [h]
     · intro i; fread [hl, hs, hx, BitVec.xor_zero]
       by_cases hh : x.val = i.val
-      · rw [if_pos hh, if_pos (show i = x.castSucc from Fin.ext (by rw [Fin.val_castSucc]; exact hh.symm))]; simp
-      · rw [if_neg hh, if_neg (show ¬i = x.castSucc from fun e => hh (by rw [e, Fin.val_castSucc]))]
+      · rw [ite_eq_left hh, ite_eq_left (show i = x.castSucc from Fin.ext (by rw [Fin.val_castSucc]; exact hh.symm))]; simp
+      · rw [ite_eq_right hh, ite_eq_right (show ¬i = x.castSucc from fun e => hh (by rw [e, Fin.val_castSucc]))]
 
 theorem thetaRho_rep (r : Nat) (x : Fin 5) (V : Fin 25 → Lane) (W : Fin 6 → Lane) (S : Vector Lane 31)
     (h : Rep r V W S) :

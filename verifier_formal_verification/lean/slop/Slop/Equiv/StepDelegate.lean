@@ -41,8 +41,8 @@ theorem delegation_none (h : Airbender.AgreeSail s σ) {i : RV.Instr}
   unfold Airbender.delegation
   simp only [h.2.1, hm, hdec]
   by_cases hc : s.pc.toNat % 4 = 0 ∧ s.pc.toNat + 4 ≤ Airbender.RAM_START
-  · rw [if_pos hc]; cases i <;> first | rfl | exact absurd rfl (hi _)
-  · rw [if_neg hc]
+  · rw [ite_eq_left hc]; cases i <;> first | rfl | exact absurd rfl (hi _)
+  · rw [ite_eq_right hc]
 
 /-- Applying the same effect to agreeing states gives agreeing states. -/
 theorem applyEffect_agree (h : Airbender.AgreeSail s σ) (e : RV.Effect) (hex : s.applyEffect e = some t) :
@@ -59,7 +59,7 @@ theorem applyEffect_agree (h : Airbender.AgreeSail s σ) (e : RV.Effect) (hex : 
   set σ₁ : SailState := { σ with mem := Airbender.writeAll σ.mem e.writes }
   refine ⟨((xset σ₁ e.reg e.val).set .PC pc').set .nextPC pc', ?_, ?_, ?_, ?_, ?_⟩
   · unfold Airbender.applyEffect
-    simp only [if_pos hw, wX_run]
+    simp only [ite_eq_left hw, wX_run]
     rfl
   · exact sys_set (sys_set (sys_xset (show Airbender.Configured σ₁ from h.1) _ _) .PC _ rfl) .nextPC _ rfl
   · rw [set_regs_ne _ _ _ _ (by decide), set_regs_self]

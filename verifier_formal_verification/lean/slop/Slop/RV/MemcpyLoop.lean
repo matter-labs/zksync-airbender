@@ -69,7 +69,7 @@ theorem memcpy_loop (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0
       by_cases h0 : i = 0#5
       · subst h0; simp only [r_set, ite_true]; exact (r_zero S).symm
       · simp only [r_set, h0, ite_false, jump_r, next_r]
-        rw [if_neg (show ¬ i = 0 from h0)]
+        rw [ite_eq_right (show ¬ i = 0 from h0)]
         exact hreg i h15 h11 h12 h13
   | succ t ih =>
     intro S k hk4 ht hkn hc hpc h11 h13 h12 h14 hm

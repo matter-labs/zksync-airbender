@@ -68,12 +68,12 @@ theorem copy_step (M : Word → BitVec 8) (p q : Word) (k n : Nat) (hn : n ≤ 4
   simp only [blockCopy]
   by_cases h : (a - (p + BitVec.ofNat 32 k)).toNat < n
   · have e : (a - p).toNat = k + (a - (p + BitVec.ofNat 32 k)).toNat := by bv_omega
-    rw [if_pos h, read_byte _ _ _ _ hn h, if_pos (by omega)]
+    rw [ite_eq_left h, read_byte _ _ _ _ hn h, ite_eq_left (by omega)]
     congr 1; bv_omega
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     by_cases h2 : (a - p).toNat < k
-    · rw [if_pos h2, if_pos (by omega)]
-    · rw [if_neg h2, if_neg (by bv_omega)]
+    · rw [ite_eq_left h2, ite_eq_left (by omega)]
+    · rw [ite_eq_right h2, ite_eq_right (by bv_omega)]
 
 /-- The first `n ≤ 4` bytes of a copy. -/
 theorem copy_first (M : Word → BitVec 8) (p q : Word) (n : Nat) (hn : n ≤ 4) :
@@ -89,16 +89,16 @@ theorem blockCopy_append (m : Word → BitVec 8) (d s : Word) (k j : Nat) (hd : 
   simp only [blockCopy]
   by_cases h : (a - (d + BitVec.ofNat 32 k)).toNat < j
   · have e : (a - d).toNat = k + (a - (d + BitVec.ofNat 32 k)).toNat := by bv_omega
-    rw [if_pos h, if_neg (by bv_omega), if_pos (by omega)]
+    rw [ite_eq_left h, ite_eq_right (by bv_omega), ite_eq_left (by omega)]
     congr 1; bv_omega
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     by_cases h2 : (a - d).toNat < k
-    · rw [if_pos h2, if_pos (by omega)]
-    · rw [if_neg h2, if_neg (by bv_omega)]
+    · rw [ite_eq_left h2, ite_eq_left (by omega)]
+    · rw [ite_eq_right h2, ite_eq_right (by bv_omega)]
 
 theorem blockCopy_outside (m : Word → BitVec 8) (d s a : Word) (len : Nat) (h : len ≤ (a - d).toNat) :
     blockCopy m d s len a = m a := by
-  simp only [blockCopy, if_neg (show ¬ (a - d).toNat < len by omega)]
+  simp only [blockCopy, ite_eq_right (show ¬ (a - d).toNat < len by omega)]
 
 /-- Reads outside the destination see the memory before the copy. -/
 theorem read_blockCopy_outside (m : Word → BitVec 8) (d s c : Word) (len n : Nat)

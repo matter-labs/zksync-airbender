@@ -2,15 +2,15 @@
 
 `sail/regen.sh` rebuilds `lean/sail-rv32/` from scratch from pinned sources (see `PINS.md`):
 
-1. (optional `--bootstrap-sail`) builds the pinned Sail compiler in an opam switch (`opam install . --deps-only`,
-   `make install`). Without the flag it only checks that `sail` on PATH (or `~/.opam/sail/bin`) is exactly
+1. (optional `--bootstrap-sail`) builds the pinned Sail compiler in an opam switch (the exact packages of
+   `opam-packages.txt`, then `make install`; the checkout is named `sail2` so the version string matches). Without the flag it only checks that `sail` on PATH (or `~/.opam/sail/bin`) is exactly
    `Sail 0.20.3 (sail2 @ 2ba3212...)` and that `z3` is on PATH. The bootstrap branch was not re-run end to end here
    (the installed compiler was built from the same commit with the same steps).
 2. shallow-fetches `riscv/sail-riscv` at the pinned commit and applies `patches/sail-riscv-*.patch`;
 3. fetches lean-sail with `fetch-lean-sail.sh` (pinned commit + `patches/lean-sail-*.patch`);
 4. runs `sail --lean` with upstream's flags (taken from sail-riscv's `model/CMakeLists.txt`) and `config/airbender-base.json`;
-5. post-processes (two mechanical edits, see below), assembles the Lake package `lean/sail-rv32/`
-   (`lakefile.toml`, `lean-toolchain` = v4.34.1, `SailRV32/*.lean`, `lean-sail/` (fetched, never committed), `airbender-base.json` (the config the model was generated with),
+5. post-processes (three mechanical edits, see below), assembles the Lake package `lean/sail-rv32/`
+   (`lakefile.toml`, `lean-toolchain` = v4.35.0, `SailRV32/*.lean`, `lean-sail/` (fetched, never committed), `airbender-base.json` (the config the model was generated with),
    `lake-manifest.json`, `PROVENANCE.txt`, `SailRV32Smoke.lean`).
 
 Cold run: ~3.5 min, 1.3 GB RSS (with the Airbender config: 3:27). The output is byte-identical between runs (checked). `lake build` of the result:
@@ -19,7 +19,7 @@ Cold run: ~3.5 min, 1.3 GB RSS (with the Airbender config: 3:27). The output is 
 lean-sail is NOT committed: upstream has no licence, so this public repo must not carry a copy. `fetch-lean-sail.sh`
 (called by `verify.sh`, `lean/check.sh` and `regen.sh`) fetches the pinned commit into the gitignored
 `lean/sail-rv32/lean-sail/` and applies our patch; it is a no-op when that copy is already current (stamp file
-`.fetched` = commit + patch hash). Not a git `require`, because the Lean 4.34 patch is ours.
+`.fetched` = commit + patch hash). Not a git `require`, because the Lean 4.35 patches are ours.
 
 ## Choices
 
@@ -78,7 +78,15 @@ stock only where Lean cannot help (`diff rv32.json airbender-base.json`, marked 
   `cpp:` extern (`event_csr_write_callback`, `event_callback`, `validate_event_selectors`) and no Sail body, so the
   generated Lean has "Unknown identifier" and does not compile at all, even `--all-modules`. We give them the same trivial
   bodies as the neighbouring `tlb_*_callback`s (`()` / `true`). Report upstream.
-* `patches/lean-sail-lean4.34.1.patch`: Lean 4.29 -> 4.34 (two small fixes in `ArchSem*.lean`, toolchain bump).
+* `patches/lean-sail-lean4.35.0.patch`: Lean 4.29 -> 4.35 (two small fixes in `ArchSem*.lean`, toolchain bump).
+* `patches/lean-sail-skip-inductive-codegen.patch` and `skip_inductive_codegen` before `inductive instruction` in
+  `Defs.lean`: since Lean 4.35, declaring an inductive type computes each constructor's runtime layout and rejects a
+  data-carrying constructor whose tag exceeds 243 (lean4#8930); `instruction` has 361. The command elaborates the
+  declaration unchanged but leaves those constructors without a layout (as 4.34 did) and makes any other code
+  generation failure of the declaration leave it noncomputable. Nothing in the model is compiled
+  (`--lean-noncomputable`), and the declarations sent to the kernel are the same, so it is not trusted.
+  Checked: the generated `.lean` files with this line are byte-identical to the 4.35 model generated from the same pins
+  in `cs_formal_verification`.
 * `assert c "msg"` -> `«assert» c "msg"` in generated code (Lean 4.34 no longer resolves the bare identifier).
 * `set_option backward.do.legacy true` in `RvfiDii.lean` only: with 4.34's new `do` elaborator `print_rvfi_exec` (an
   RVFI trace printer) needed > 17 min and 13 GB; with the legacy elaborator 1 s. Not used by the ISA semantics.

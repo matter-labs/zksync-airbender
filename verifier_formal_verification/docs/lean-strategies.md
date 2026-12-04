@@ -64,14 +64,14 @@ deliberate change: bump the toolchain and Mathlib together, update what depends 
 libraries, version-matched tools), fix what breaks, run `verify.sh`, commit. Never mix an upgrade with other work, so
 breakage and timing changes are attributable.
 
-**Current exception: Lean 4.34.1.** Lean 4.35 (2026-10-12) rejects the generated Sail model: its `instruction` type
-has 361 constructors that carry data, above the compiler's limit of 244 (lean4#8930, open; the check is
-unchanged in 4.36.0-rc1). We rejected generating a smaller Sail model to work around it: that changes the
-trusted model and would need its own proof that it agrees with the full one. So we stay on the latest release
-that builds the full model, 4.34.1, which includes the kernel fixes backported from 4.35. Re-check at every new
-stable release and upgrade as soon as one builds the model. When upgrading, adopt `lake check` (kernel replay
-plus an axiom check); its targets must cover every final proof module, not only `human/`. Replaying `human/`
-checks that the statements are well-formed, not that they are proven. Keep `verify.sh`'s trust checks.
+**The Sail model on Lean 4.35.** Since 4.35, declaring an inductive type computes each constructor's runtime layout
+and rejects a data-carrying constructor whose tag exceeds 243 (lean4#8930, open); the generated `instruction` type has
+361. We rejected generating a smaller Sail model: that changes the trusted model and would need its own proof that it
+agrees with the full one. Instead `regen.sh` puts lean-sail's `skip_inductive_codegen` (our patch) before that one
+type: it leaves the rejected constructors without a runtime layout, as 4.34 did. It changes only the compiler (nothing
+in the model is compiled), not the declarations the kernel checks, so it is not trusted. Remove it once lean4#8930 is
+fixed. One effect on proofs: a function that matches on `instruction` has no usable equation lemmas for `simp [f]`
+("was not compiled"); unfold it with `f.eq_def` instead.
 
 ### 1.5 Backup checker: rarely
 
@@ -85,8 +85,11 @@ with its own copy of the imported environment, in parallel and without a limit. 
 can exhaust the machine's memory. So pass it one module at a time, never a module with modules below it unless it is
 small. Bound how many run at once by the memory available, not the core count. A check is mostly the system mapping
 the imported `.olean` files, so a few processes at once are faster than many. `backup-check.sh` does this. Lean 4.35's
-`lake check` replaces this: one export and one replay for the whole package, about 1 h for a Mathlib project, with
-nothing cached between runs. `lake check --paranoid` also runs independent kernels (lean4lean, nanoda and others).
+`lake check` is an alternative on Linux only (it exports in a `bwrap` sandbox): one export and one replay for the
+whole package, about 1 h for a Mathlib project, with nothing cached between runs; `lake check --paranoid` also runs
+independent kernels (lean4lean, nanoda and others). Its targets (the lakefile's default targets) must then cover every
+final proof module, not only `human/`: replaying `human/` checks that the statements are well-formed, not that they
+are proven.
 
 ### 1.6 Working with several agents or sessions
 

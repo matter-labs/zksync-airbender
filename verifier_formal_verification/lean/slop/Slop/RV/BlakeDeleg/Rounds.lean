@@ -128,7 +128,7 @@ theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.to
         simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega))), hpc']
       exact hcode k hk7
     -- what the call reads: the state (unchanged so far), the extended state, the block (unchanged)
-    have th : readWords t.mem p 8 = readWords s.mem p 8 := by rw [hh, if_neg (by omega)]
+    have th : readWords t.mem p 8 = readWords s.mem p 8 := by rw [hh, ite_eq_right (by omega)]
     have tm : readWords t.mem (p + 128#32) 16 = readWords s.mem (p + 128#32) 16 := by
       apply Vector.ext; intro i hi
       simp only [readWords, Vector.getElem_ofFn]
@@ -139,7 +139,7 @@ theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.to
         blakeVs (readWords s.mem (p + 128#32) 16) (blakeV0 (readWords s.mem p 8) (readWords s.mem (p + 32#32) 16)) k := by
       rcases Nat.eq_zero_or_pos k with rfl | hk0
       · simp only [run] at hrun; cases hrun; rfl
-      · rw [if_neg (by omega), hv hk0]
+      · rw [ite_eq_right (by omega), hv hk0]
     have hcall := blakeRound_call t.mem p (by simp only [ROM_END]; omega) ha (by simp only [RAM_END]; omega) k hk7
     dsimp only at hcall
     rw [te, th, tm] at hcall
@@ -163,7 +163,7 @@ theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.to
         simp only [writable, aligned, ROM_END, RAM_END]; omega
     have happ : ∃ t', t.applyEffect { writes := ws, reg := 12, val := blakeCtl (k + 1) } = some t' := by
       unfold State.applyEffect
-      rw [if_pos (List.all_eq_true.mpr fun aw haw => decide_eq_true ⟨(wok aw haw).2.1, (wok aw haw).2.2.1⟩)]
+      rw [ite_eq_left (List.all_eq_true.mpr fun aw haw => decide_eq_true ⟨(wok aw haw).2.1, (wok aw haw).2.2.1⟩)]
       exact ⟨_, rfl⟩
     obtain ⟨t', ht'⟩ := happ
     obtain ⟨m', pc', in', rg'⟩ := applyEffect_some ht'
@@ -174,7 +174,7 @@ theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.to
     · rw [pc', hpc', BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq
       simp only [BitVec.toNat_add, BitVec.toNat_ofNat, show (4 : Word).toNat = 4 from rfl]; omega
     · rw [rg']; simp
-    · intro r hr; rw [rg', if_neg (by tauto), rr r hr]
+    · intro r hr; rw [rg', ite_eq_right (by tauto), rr r hr]
     · intro _
       rw [m', hvs, hws, ← List.nil_append (writesAt p h'), List.append_assoc,
         show writesAt p h' ++ writesAt (p + 32#32) v' = writesAt p h' ++ writesAt (p + 32#32) v' ++ [] by simp]
@@ -184,7 +184,7 @@ theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.to
         obtain ⟨j, hj, e⟩ := writesAt_addr (p + 32#32) v' (by omega) aw haw; omega)]
       by_cases h6 : k = 6
       · subst h6; simp
-      · rw [if_neg h6, if_neg (by omega)]
+      · rw [ite_eq_right h6, ite_eq_right (by omega)]
     · intro b hb
       rw [m', storeAll_mem_other t ws b (fun aw haw => by have := wok aw haw; omega), hm b hb]
 

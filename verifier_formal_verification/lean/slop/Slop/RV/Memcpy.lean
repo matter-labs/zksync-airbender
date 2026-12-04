@@ -53,7 +53,7 @@ theorem memcpy_tail32 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 =
       intro S2 ⟨hpc2, hm2, hc2, hreg2⟩
       refine ⟨0, S2, rfl, hpc2, by rw [hm2, show c + 32 + R % 32 = c + R by omega], hc2, ?_⟩
       intro i h11 h12 h13 h14
-      rw [hreg2 i h11 h12 h13 h14, hreg1 i h14 h11 h13, ← hT, jump_r, next_r, r_set, if_neg h14, getReg_ite_zero]
+      rw [hreg2 i h11 h12 h13 h14, hreg1 i h14 h11 h13, ← hT, jump_r, next_r, r_set, ite_eq_right h14, getReg_ite_zero]
   · have hb : Cond.holds Cond.geu (BitVec.ofNat 32 R) 32#32 = false := by
       simp only [Cond.holds, BitVec.ult, hRt, Bool.not_eq_false', decide_eq_true_eq]; simp; omega
     rv_steps 1 with hpc
@@ -67,7 +67,7 @@ theorem memcpy_tail32 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 =
     intro S2 ⟨hpc2, hm2, hc2, hreg2⟩
     refine ⟨0, S2, rfl, hpc2, by rw [hm2, show R % 32 = R by omega], hc2, ?_⟩
     intro i h11 h12 h13 h14
-    rw [hreg2 i h11 h12 h13 h14, ← hT, next_r, next_r, r_set, if_neg h14, getReg_ite_zero]
+    rw [hreg2 i h11 h12 h13 h14, ← hT, next_r, next_r, r_set, ite_eq_right h14, getReg_ite_zero]
 
 
 /-- `memcpy`'s epilogue (either copy: `+0x7c0` or `+0x8a8`): restores `ra`, `s0`, `sp` and returns. -/

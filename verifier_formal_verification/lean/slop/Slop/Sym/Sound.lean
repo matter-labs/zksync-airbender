@@ -415,7 +415,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
     · have ha := hh (.aligned (σ.reg rs1).base ((σ.reg rs1).off + off) n) (by simp)
       have hwr := hh (.writable (σ.reg rs1).base ((σ.reg rs1).off + off) n) (by simp)
       simp only [SCond.Holds] at ha hwr
-      refine ⟨by simp only [exec, haddr]; rw [if_pos ⟨ha, hwr⟩], fun b hb => ?_⟩
+      refine ⟨by simp only [exec, haddr]; rw [ite_eq_left ⟨ha, hwr⟩], fun b hb => ?_⟩
       simp only [State.nextInstr, State.store]
       simp only [RV.writable, ROM_END, RAM_END] at hwr hb
       exact write_outside _ _ _ _ _ (by rw [haddr]; omega) (by rw [haddr]; omega)
@@ -459,7 +459,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
           have hrb := hh' (.readable (σ.reg rs1).base ((σ.reg rs1).off + off) n) (g1 _ (by simp))
           simp only [SCond.Holds] at hal hrb
           refine ⟨?_, fun _ _ => rfl⟩
-          simp only [exec, haddr]; rw [if_neg hrd, if_pos ⟨hal, hrb⟩]
+          simp only [exec, haddr]; rw [ite_eq_right hrd, ite_eq_left ⟨hal, hrb⟩]
           have hv : (if sg then (read S.mem (σ.pool.val c (σ.reg rs1).base + ((σ.reg rs1).off + off)) n).setWidth (8 * n)
               |>.signExtend 32 else read S.mem (σ.pool.val c (σ.reg rs1).base + ((σ.reg rs1).off + off)) n) =
               σ.pool.val c x.val := by
@@ -482,7 +482,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
             have hrb := hh' (.readable (σ.reg rs1).base ((σ.reg rs1).off + off) n) (g1 _ (by simp))
             simp only [SCond.Holds] at hal hrb
             refine ⟨?_, fun _ _ => rfl⟩
-            simp only [exec, haddr]; rw [if_neg hrd, if_pos ⟨hal, hrb⟩]
+            simp only [exec, haddr]; rw [ite_eq_right hrd, ite_eq_left ⟨hal, hrb⟩]
             have hval : σ2.pool.val c v = (if sg then (read S.mem (σ.pool.val c (σ.reg rs1).base +
                 ((σ.reg rs1).off + off)) n).setWidth (8 * n) |>.signExtend 32
                 else read S.mem (σ.pool.val c (σ.reg rs1).base + ((σ.reg rs1).off + off)) n) := by

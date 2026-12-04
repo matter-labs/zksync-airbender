@@ -69,14 +69,14 @@ theorem step_lift {s s' : State} (h : step s = some s') (he : s.input = []) :
     s'.input = [] ∧ ∀ t, step (s.withInput t) = some (s'.withInput t) := by
   unfold step at h
   by_cases hc : s.pc.toNat % 4 = 0 ∧ s.pc.toNat + 4 ≤ ROM_END
-  case neg => rw [if_neg hc] at h; cases h
-  rw [if_pos hc] at h
+  case neg => rw [ite_eq_right hc] at h; cases h
+  rw [ite_eq_left hc] at h
   obtain ⟨i, hdec, hex⟩ := Option.bind_eq_some_iff.mp h
   cases hr : i.readsInput
   · refine ⟨(exec_keeps_input hex hr).trans he, fun t => ?_⟩
     show (if s.pc.toNat % 4 = 0 ∧ s.pc.toNat + 4 ≤ ROM_END then
       (decode (read s.mem s.pc 4)).bind (exec (s.withInput t)) else none) = _
-    rw [if_pos hc, hdec, Option.bind_some, exec_input_irrel s i hr t, hex]; rfl
+    rw [ite_eq_left hc, hdec, Option.bind_some, exec_input_irrel s i hr t, hex]; rfl
   · obtain ⟨rd, rfl⟩ : ∃ rd, i = .inputRead rd := by cases i <;> simp_all [Instr.readsInput]
     simp [exec, he] at hex
 

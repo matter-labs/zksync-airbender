@@ -30,7 +30,7 @@ theorem exec_branch (σ : SailState) (hs : Airbender.Configured σ) (c : RV.Cond
       else .ok RETIRE_SUCCESS σ := by
   have hx := sext_n x (by decide) (by decide)
   cases c
-  all_goals simp only [Airbender.toSail, Airbender.sailBranchOp, Airbender.execute, execute, execute_BTYPE, Slop.runF_bind, rX_run,
+  all_goals simp only [Airbender.toSail, Airbender.sailBranchOp, Airbender.execute.eq_def, execute, execute_BTYPE, Slop.runF_bind, rX_run,
     Slop.runF_pure, blt_eq, bge_eq, bltu_eq, bgeu_eq, RV.Cond.holds] at hal ⊢
   all_goals (split <;> rename_i hc <;> simp only [hc, ↓reduceIte])
   all_goals first
@@ -42,7 +42,7 @@ theorem exec_jal (σ : SailState) (hs : Airbender.Configured σ) (rd : BitVec 5)
     runSail (Airbender.execute next (Airbender.toSail (.jal rd (x.signExtend 32)))) σ =
       .ok RETIRE_SUCCESS (xset (σ.set .nextPC (σ.regs .PC + x.signExtend 32)) rd (σ.regs .nextPC)) := by
   have hx := sext_n x (by decide) (by decide)
-  simp only [Airbender.toSail, Airbender.execute, execute, execute_JAL, Slop.runF_bind, get_next_pc, hx]
+  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_JAL, Slop.runF_bind, get_next_pc, hx]
   rw [Slop.runF_readReg]; dsimp only
   rw [Slop.runF_readReg]; dsimp only
   rw [jump_to_run σ hs _ hal]; dsimp only
@@ -59,7 +59,7 @@ theorem exec_jalr (σ : SailState) (hs : Airbender.Configured σ) (rd rs1 : BitV
       .ok RETIRE_SUCCESS (xset (σ.set .nextPC ((xget σ rs1 + x.signExtend 32) &&& ~~~1)) rd (σ.regs .nextPC)) := by
   have hx := sext_n x (by decide) (by decide)
   have hz : runSail (currentlyEnabled .Ext_Zicfilp) σ = .ok false σ := oracle_run hs _ _ (by decide +kernel)
-  simp only [Airbender.toSail, Airbender.execute, execute, execute_JALR, Slop.runF_bind, update_elp_state, hz,
+  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_JALR, Slop.runF_bind, update_elp_state, hz,
     get_next_pc, rX_run, hx, clear_bit0, Bool.false_eq_true, ↓reduceIte, Slop.runF_pure]
   rw [Slop.runF_readReg]; dsimp only
   rw [jump_to_run σ hs _ hal]; dsimp only
