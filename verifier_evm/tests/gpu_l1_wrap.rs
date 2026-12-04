@@ -18,11 +18,6 @@ use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProfile, FsvPro
 use verifier_evm::encoding::{encode_single_tx, FormatParams};
 use worker::Worker;
 
-const REGISTRY: [u8; 20] = [
-    0x78, 0xd5, 0x49, 0xf2, 0xa1, 0x40, 0x92, 0x3c, 0x51, 0x7c, 0x23, 0xb0, 0x08, 0xdf, 0xfe, 0x97,
-    0x9b, 0x3c, 0x4e, 0x91,
-];
-
 #[derive(Clone, Copy, Debug)]
 enum WrapCase {
     OracleDomainAboveBase,
@@ -246,7 +241,6 @@ fn alternate_case(case: WrapCase) {
         &bundle.proof.inits_and_teardowns_top_bits,
         &cap,
         &frontier,
-        REGISTRY,
     );
     if matches!(case, WrapCase::ConstantDomainZeroPow) {
         let domain_log2 = config.whir_message_size_log2() + config.base_lde_factor_log2();
@@ -296,11 +290,6 @@ fn alternate_case(case: WrapCase) {
     fs::write(
         project.join("src/GkrWhirVerifier.sol"),
         contracts.verifier_sol,
-    )
-    .unwrap();
-    fs::write(
-        project.join("src/TestRegistry.sol"),
-        include_str!("forge/TestRegistry.sol"),
     )
     .unwrap();
     let base = include_str!("forge/MergedBase.sol")

@@ -1,8 +1,8 @@
-//! Commit-seed + GKR→WHIR handoff-seed reconstruction, and the registry-mark words.
+//! Commit-seed + GKR→WHIR handoff-seed reconstruction, and the verified-statement words.
 //!
 //! These reproduce the transcript preimage and the intermediate seeds that the
 //! prover derives while emitting proof calldata, plus the `(publicInput, auxInput)` tuple
-//! the on-chain verifier reports to its registry. Nothing here reads
+//! the on-chain verifier returns. Nothing here reads
 //! a fixture; the bytes are computed purely from the circuit artifact, the proof, and the aux
 //! operation mode. The calldata encoder's replay checks the reconstructed batching challenge
 //! against the first WHIR sumcheck claim.
@@ -68,8 +68,8 @@ pub fn commit_seed_preimage(_circuit: &Circuit, proof: &Proof, aux: &OperationMo
     ti.iter().flat_map(|w| w.to_le_bytes()).collect()
 }
 
-/// The `(publicInput, auxInput)` tuple the on-chain verifier reports to its
-/// registry (`IVerificationRegistry.markVerified`) for this proof, each as a bytes32:
+/// The `(publicInput, auxInput)` tuple the on-chain verifier returns for this proof, each as
+/// a bytes32:
 ///  * `public_input` = final registers x10..x17, `aux_input` = x18..x25 — each register's
 ///    u32 value as 4 LE bytes, concatenated in register order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,7 +89,7 @@ impl VerifiedMark {
     }
 }
 
-/// Compute the registry mark for `aux` (see [`VerifiedMark`]).
+/// Compute the verified statement for `aux` (see [`VerifiedMark`]).
 pub fn verified_mark(aux: &OperationMode) -> VerifiedMark {
     let OperationMode::SingleChunk {
         register_final_state,

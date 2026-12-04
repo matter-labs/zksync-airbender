@@ -5,13 +5,6 @@ use prover::definitions::SoundnessMode;
 use prover::gkr::prover_config::ProverConfig;
 use sha3::{Digest, Keccak256};
 
-// CreateX deployCreate2 address for TestRegistry (factory/salt in deploy.sh).
-// TestRegistry intentionally does not import the generated verifier, keeping its initcode stable.
-const REGISTRY_ADDRESS: [u8; 20] = [
-    0x78, 0xd5, 0x49, 0xf2, 0xa1, 0x40, 0x92, 0x3c, 0x51, 0x7c, 0x23, 0xb0, 0x08, 0xdf, 0xfe, 0x97,
-    0x9b, 0x3c, 0x4e, 0x91,
-];
-
 /// The proof aux must match the pinned inputs (external PoW floor, exit PC, top bits).
 /// Packing comes from the prover config.
 /// Returns the final PC.
@@ -68,7 +61,6 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
             common::INITS_TEARDOWNS_TOP_BITS,
             &proof.whir_proof.setup_commitment.commitment.cap.cap,
             &nodes,
-            REGISTRY_ADDRESS,
         )
     };
     let contracts = generate(pc);
@@ -119,8 +111,8 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     assert!(differences
         .iter()
         .all(|(a, b)| a.contains("// pinned final PC") && b.contains("// pinned final PC")));
-    assert!(source.contains("address(0x0078d549f2a140923c517c23b008dffe979b3c4e91)"));
-    assert!(!source.contains("abi.encode(registry_)"));
+    assert!(!source.contains("markVerified"));
+    assert!(source.contains("return abi.encode(publicInput, auxInput);"));
     assert!(source.contains("ptr := add(SEED_PTR(), __TEMPLATE_GKR_CACHE_OFFSET)"));
     assert!(source.contains("__TEMPLATE_GKR_CACHE_OFFSET         = 448;"));
     assert!(source.contains("__TEMPLATE_GKR_SEED_BYTES           = 32 * 34;"));
@@ -238,10 +230,6 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
             include_str!("forge/foundry.toml").replace("@DATA@", &data_path),
         ),
         (
-            "merged/src/TestRegistry.sol".into(),
-            include_str!("forge/TestRegistry.sol").into(),
-        ),
-        (
             "merged/test/MergedBase.sol".into(),
             include_str!("forge/MergedBase.sol").replace("@DATA@", &data_path),
         ),
@@ -318,7 +306,6 @@ fn generator_rejects_invalid_inputs() {
             top,
             &proof.whir_proof.setup_commitment.commitment.cap.cap,
             &nodes,
-            REGISTRY_ADDRESS,
         )
     };
     let rejects = |circuit: &common::Circuit,

@@ -18,18 +18,10 @@ The merged suite deploys all controls and requires rejection of the honest proof
 The `ood_pow_*` projects cover every OOD-PoW gate. The suite also alters
 an OOD value.
 
-Generate the verifier for one registry implementing `IVerificationRegistry`, then deploy
-`GkrWhirVerifier()` with no constructor arguments. The registry address is an input to
-`generate_wrap_verifier`, compiled into the runtime alongside the final PC and setup.
-Regenerate the verifier whenever the registry address changes. The committed generator and
-Foundry tests use `0x78D549f2A140923c517c23b008DFfE979B3c4E91`, the TestRegistry CREATE2
-address for `deploy.sh`'s CreateX factory and registry salt. Tests install registry code
-there with `vm.etch`. TestRegistry's source is independent of the generated verifier so its
-initcode hash does not depend on the address being pinned. Generation rejects a zero address;
-`deploy.sh` checks the selected address before sending transactions and checks registry code
-before deploying the verifier.
-After deployment it compares the complete runtime with the generated code and setup;
-the verifier exposes no registry getter.
+Generate the verifier, then deploy `GkrWhirVerifier()` with no constructor arguments. The
+final PC and setup are compiled into the runtime. After deployment `deploy.sh` compares the
+complete runtime with the generated code and setup. The verifier writes no state, so callers
+can reach it with STATICCALL (for example from a `view` function).
 
 The generator derives lookup PoW from the security level and the circuit. Wrap
 configs must leave the lookup PoW floor unset. The generator takes the maximum
@@ -46,7 +38,7 @@ Ethproofs wrap has a 2^22 trace, a cap of 32 and a level-10 setup frontier.
 Its ProverConfig is the source for the soundcalc certificate.
 
 The constructor returns exactly `type(GkrWhirVerifierCode).runtimeCode || setup data`:
-frontier, cap image and GKR term table, with no registry suffix. Verification reads setup with
+frontier, cap image and GKR term table. Verification reads setup with
 `codecopy`, without an external data contract. Its start is `codesize() - SETUP_DATA_BYTES`;
 Solidity's metadata trailer is inside the runtime prefix. Deploy `GkrWhirVerifier`, whose
 constructor returns that array, rather than the `GkrWhirVerifierCode` runtime template.
@@ -75,20 +67,18 @@ state-gas reservoir to CREATE when that cap is enabled. The plain CREATE test
 asserts the size dependency and reports the deployed size and CREATE gas delta.
 
 With Foundry v1.9.0, solc 0.8.38 and these settings, the pessimistic verifier has a
-49,391-byte runtime and 55,818-byte initcode. The CREATE test reports 79,180,101 gas.
-The canonical 64,451-byte proof has a calldata floor of 4,139,864 gas.
-A raw verification transaction uses 4,139,864 gas. The deployment receipt uses 76,701,896 gas.
-The Anvil receipt does not expose a separate state-gas total. These figures
-describe Foundry's Amsterdam model.
+49,250-byte runtime and 55,677-byte initcode, and its CREATE test reports 78,955,337 gas.
+The Ethproofs verifier has a 50,053-byte runtime and 56,624-byte initcode, and its CREATE
+test reports 80,244,595 gas. The canonical 64,451-byte pessimistic proof has a calldata
+floor of 4,139,864 gas, which a raw verification transaction pays. These figures describe
+Foundry's Amsterdam model.
 
 Send the raw bytes in `single_tx_calldata.hex` to the verifier, without an ABI selector.
-On success it reports `(publicInput, auxInput)` to the registry and returns the
-same 64-byte tuple: final registers x10..x17 and x18..x25 (little-endian u32s).
-x18..x25 hold the recursion chain hash, which
+On success it returns the 64-byte tuple `(publicInput, auxInput)`: final registers
+x10..x17 and x18..x25 (little-endian u32s). x18..x25 hold the recursion chain hash, which
 identifies the proven program and every recursion verifier above it; the
-verifier does not check it. A production registry must accept only approved
-verifier addresses (`msg.sender`), each pinned to one setup embedded in its runtime code,
-and compare `auxInput` with the expected chain hash of the program it accepts.
+verifier does not check it. The caller must compare `auxInput` with the expected chain
+hash of the program it accepts.
 
 From the repository root, with Foundry v1.9.0 first on PATH:
 
@@ -98,10 +88,7 @@ cargo test -p verifier_evm --release --test flatten_calldata -- --ignored
 sh verifier_evm/generated_contracts/run_merged.sh
 ```
 
-`deploy.sh <mode>` builds the selected L1 project and deploys the registry and
-verifier. It reuses the default registry when its deployed runtime matches
-`TestRegistry`. To deploy the second mode with the first mode's registry, set
-`REGISTRY_ADDR=<first registry address>` to the address printed by the first run.
+`deploy.sh <mode>` builds the selected L1 project and deploys the verifier.
 `send_proof.sh <mode> <verifier-address>` reads the committed calldata
 through `<mode>/merged/script/SendProof.s.sol`
 and broadcasts one verification transaction. The proof stays on disk rather than in

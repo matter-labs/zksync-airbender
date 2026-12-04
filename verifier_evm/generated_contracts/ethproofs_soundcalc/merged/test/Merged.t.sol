@@ -1,26 +1,21 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 pragma solidity =0.8.38;
 
 /// The L1 wrap proof, statement and malformed-input controls.
 import {GkrWhirVerifierCode} from "../src/GkrWhirVerifier.sol";
-import {TestRegistry} from "../src/TestRegistry.sol";
-import {MergedBase, RevertingRegistry, AlternateRegistry} from "./MergedBase.sol";
+import {MergedBase} from "./MergedBase.sol";
 
 contract MergedTest is MergedBase {
     string constant VERIFIER_ARTIFACT = "out/GkrWhirVerifier.sol/GkrWhirVerifier.json";
 
     event log_named_uint(string key, uint256 val);
 
-    TestRegistry registry;
     address wrapVerifier;
     bytes proof;
     uint256 gkrBytes;
     string fields;
 
     function setUp() public {
-        address pinnedRegistry = 0x78D549f2A140923c517c23b008DFfE979B3c4E91;
-        vm.etch(pinnedRegistry, type(TestRegistry).runtimeCode);
-        registry = TestRegistry(pinnedRegistry);
         wrapVerifier = _deploy(VERIFIER_ARTIFACT);
         proof = _hex(string.concat(DATA, "single_tx_calldata.hex"));
         fields = vm.readFile(string.concat(DATA, "single_tx_calldata_fields.json"));
@@ -94,23 +89,6 @@ contract MergedTest is MergedBase {
         require(wrong.code.length <= GLAMSTERDAM_CODE_LIMIT, "negative verifier exceeds EIP-7954");
     }
 
-    function test_registry_matches_deploy_create2_address() external view {
-        address factory = 0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed;
-        bytes32 salt = 0x00000000000000000000000000000000000000000000000000616972621b0001;
-        // CreateX _guard hashes this unpermissioned, non-redeploy-protected salt.
-        bytes32 guardedSalt = keccak256(abi.encode(salt));
-        address expected = address(
-            uint160(
-                uint256(
-                    keccak256(
-                        abi.encodePacked(hex"ff", factory, guardedSalt, keccak256(type(TestRegistry).creationCode))
-                    )
-                )
-            )
-        );
-        require(address(registry) == expected, "registry differs from deploy.sh CREATE2 address");
-    }
-
     function test_embedded_setup_matches_reference() external view {
         bytes memory code = wrapVerifier.code;
         require(
@@ -131,11 +109,7 @@ contract MergedTest is MergedBase {
         bytes memory expected = _hex(string.concat(DATA, "verified_mark.hex"));
         require(result.length == 64, "verifier return length");
         require(keccak256(result) == keccak256(expected), "verifier return != Rust verified_mark");
-        require(registry.count() == 1 && registry.lastVerifier() == wrapVerifier, "mark not recorded");
-        (bytes32 pi, bytes32 aux) = registry.last();
-        require(keccak256(abi.encode(pi, aux)) == keccak256(expected), "recorded mark differs");
-        require(registry.isVerified(keccak256(abi.encode(wrapVerifier, pi, aux))), "caller mark missing");
-        require(!registry.isVerified(keccak256(abi.encode(address(this), pi, aux))), "other caller marked");
+        (bytes32 pi, bytes32 aux) = abi.decode(result, (bytes32, bytes32));
         (uint256 registers,) = _field("gkr_registers");
         require(pi == _slice32(proof, registers + 10 * 4), "public input != x10..x17");
         require(aux == _slice32(proof, registers + 18 * 4), "aux input != x18..x25");
@@ -320,9 +294,14 @@ contract MergedTest is MergedBase {
         }
     }
 
-    function test_refusing_registry_fails_verification() external {
-        vm.etch(address(registry), type(RevertingRegistry).runtimeCode);
-        require(_rejects(wrapVerifier, proof), "refused registry mark accepted");
+    /// The verifier writes no state, so a view caller can reach it with STATICCALL.
+    function test_accepts_under_staticcall() external view {
+        (bool ok, bytes memory result) = wrapVerifier.staticcall(proof);
+        require(ok, "verifier rejected the proof under STATICCALL");
+        require(
+            keccak256(result) == keccak256(_hex(string.concat(DATA, "verified_mark.hex"))),
+            "STATICCALL statement differs"
+        );
     }
 
     /// A suffix added after setup displaces the tail-relative start by one byte.
@@ -346,23 +325,6 @@ contract MergedTest is MergedBase {
         m[1] = 0x10;
         m[2] = 0x39;
         m[3] = 0x99;
-        require(_rejects(wrapVerifier, m), "old registry selector followed by proof accepted");
-    }
-
-    function test_registry_implementation_can_be_replaced_at_generated_address() external {
-        TestRegistry other = new TestRegistry();
-        vm.etch(address(registry), type(AlternateRegistry).runtimeCode);
-        AlternateRegistry replacement = AlternateRegistry(address(registry));
-        bytes memory result = _accepts(wrapVerifier, proof);
-        require(
-            keccak256(result) == keccak256(_hex(string.concat(DATA, "verified_mark.hex"))),
-            "statement with another registry implementation"
-        );
-        require(replacement.reporter() == wrapVerifier, "wrong registry caller");
-        require(
-            keccak256(abi.encode(replacement.publicInput(), replacement.auxInput())) == keccak256(result),
-            "wrong registry statement"
-        );
-        require(other.count() == 0, "other address marked");
+        require(_rejects(wrapVerifier, m), "selector-prefixed proof accepted");
     }
 }

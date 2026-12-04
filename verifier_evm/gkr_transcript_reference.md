@@ -33,19 +33,16 @@ and the delinearization challenge follow. The OOD value receives power
 `delta`; queries continue at `delta^2`. The generator sizes deferred constraints
 and 32-value leaf scratch from the schedule and rejects multiple OOD samples.
 
-The statement passed to `IVerificationRegistry.markVerified` is
-`publicInput || auxInput` (64 bytes). The two words concatenate registers
-x10..x17 and x18..x25 as little-endian u32s;
-[verified_mark](src/seed.rs) computes the same tuple. The registry must accept
-only approved verifier addresses (`msg.sender`), each pinned to one setup embedded in its
-runtime code, and compare `auxInput` with the expected recursion chain hash.
-There are no public getter selectors: a successful call verifies a proof and reports
-the statement. Deployment checks the generated registry address and runtime bytes.
+The statement the verifier returns is `abi.encode(publicInput, auxInput)` (64 bytes).
+The two words concatenate registers x10..x17 and x18..x25 as little-endian u32s;
+[verified_mark](src/seed.rs) computes the same tuple. The caller must compare
+`auxInput` with the expected recursion chain hash. There are no public getter selectors:
+a successful call verifies a proof and returns the statement. Deployment checks the
+runtime bytes.
 
 The setup frontier, cap image and GKR term table are embedded in the deployed
 verifier code, with their existing STOP/nodes/cap/table layout unchanged. Reads
-use `codecopy` at a tail-relative offset; the constructor takes no arguments. The
-registry address is a generation input; regenerate the verifier if it changes. The verifier targets Glamsterdam's EIP-7954 size limit. Tests use Foundry
+use `codecopy` at a tail-relative offset; the constructor takes no arguments. The verifier targets Glamsterdam's EIP-7954 size limit. Tests use Foundry
 v1.9.0 with the Amsterdam hardfork; solc 0.8.38 compiles for Osaka while its
 Amsterdam target is experimental.
 
