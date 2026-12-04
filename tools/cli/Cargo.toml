@@ -43,6 +43,8 @@ deterministic_pow = ["prover_pipeline/deterministic_pow"]
 debug_logs = ["prover/debug_logs", "prover_pipeline/debug_logs"]
 # if enabled - allow GPU for proving.
 gpu = ["prover_pipeline/gpu"]
+# Compile the full-statement verifier ELFs into the binary (see the README).
+embedded_fsv = ["prover_pipeline/embedded_fsv"]
 
 [lints]
 workspace = true
