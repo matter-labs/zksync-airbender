@@ -29,15 +29,16 @@ namespace RV
 open Spec
 
 /-- The precompiles and their CSRs (`ofCsr`; proofs use it only through `RV.ofCsr_csr`). Keccak-f1600 in three
-circuits: CSRs `0x7cc` … `0x7ce` (`common_constants/src/delegation_types/keccak_f1600.rs`). -/
-inductive DelegationKind | blakeRound | bigint | keccak | keccakThetaRho | keccakParity | keccakChi5
+circuits: CSRs `0x7cc` … `0x7ce` (`common_constants/src/delegation_types/keccak_f1600.rs`). `blakeG` (`0x7c8`) is not
+in the ISA table, but Airbender's unified-machine setup still accepts it. -/
+inductive DelegationKind | blakeRound | blakeG | bigint | keccak | keccakThetaRho | keccakParity | keccakChi5
 
 def DelegationKind.csr : DelegationKind → BitVec 12
-  | .blakeRound => 0x7c7 | .bigint => 0x7ca | .keccak => 0x7cb
+  | .blakeRound => 0x7c7 | .blakeG => 0x7c8 | .bigint => 0x7ca | .keccak => 0x7cb
   | .keccakThetaRho => 0x7cc | .keccakParity => 0x7cd | .keccakChi5 => 0x7ce
 
 def DelegationKind.ofCsr (csr : BitVec 12) : Option DelegationKind :=
-  if csr = 0x7c7 then some .blakeRound
+  if csr = 0x7c7 then some .blakeRound else if csr = 0x7c8 then some .blakeG
   else if csr = 0x7ca then some .bigint else if csr = 0x7cb then some .keccak
   else if csr = 0x7cc then some .keccakThetaRho else if csr = 0x7cd then some .keccakParity
   else if csr = 0x7ce then some .keccakChi5 else none
@@ -130,6 +131,35 @@ def BlakeRoundOneHotClaim : Prop :=
       blakeRoundBody state message control mem (decide (roundIndex = 0))
         (decide (roundIndex + 1 = (if control.getLsbD 16 then 7 else 10)))
         (fun message state => round message (SIGMA ⟨roundIndex % 10, Nat.mod_lt _ (by decide)⟩) state)
+
+/-- The words of the state and message of `G` number `j` of a round (columns, then diagonals). -/
+def gIndices : Fin 8 → Fin 4 → Fin 16 :=
+  ![![0, 4, 8, 12], ![1, 5, 9, 13], ![2, 6, 10, 14], ![3, 7, 11, 15],
+    ![0, 5, 10, 15], ![1, 6, 11, 12], ![2, 7, 8, 13], ![3, 4, 9, 14]]
+
+/-- BLAKE2s `G` function (CSR `0x7c8`; table: "x10 → 64-aligned v[0..15], x11 → 64-aligned m[0..15]; each
+instruction performs one G; runs of 56 or 80").
+From source (`riscv_transpiler/src/replayer/delegations/blake2_g_function.rs`): `x12 < 256`, bits 0 … 6 = the counter
+`k` (`G` number `k % 8` of round `k / 8`), bit 7 = 7 rounds (else 10, `n` = 56 / 80 calls); the counter then
+advances, wrapping to 0 after the last `G`. The circuit's table (`cs/src/tables/blake_g_function_precompile_related.rs`)
+also takes `k ≥ n`: `G` 0 of round 0, counter back to 0. Pointers are 64-aligned and can be equal.
+With equal bases, the shared memory argument accepts a call only if its six state and message words are
+different. Each read gives the value before the call. -/
+def blakeG (x10 x11 x12 : Word) (mem : Word → BitVec 8) : Option Effect :=
+  let k := x12.toNat % 128
+  let n := if x12.getLsbD 7 then 56 else 80
+  let i := if k < n then k else 0
+  if x10.toNat % 64 = 0 ∧ x11.toNat + 64 ≤ RAM_END ∧
+      x11.toNat % 64 = 0 ∧ x12.toNat < 256 then
+    let v := readWords mem x10 16
+    let m := readWords mem x11 16
+    let r : Fin 10 := ⟨i / 8 % 10, Nat.mod_lt _ (by decide)⟩
+    let j : Fin 8 := ⟨i % 8, Nat.mod_lt _ (by decide)⟩
+    let g := gIndices j
+    let v' := G v (g 0) (g 1) (g 2) (g 3) m[SIGMA r ⟨2 * j.val, by omega⟩] m[SIGMA r ⟨2 * j.val + 1, by omega⟩]
+    some { writes := writesAt x10 v', reg := 12,
+           val := (x12 &&& 0x80#32) ||| BitVec.ofNat 32 (if k + 1 < n then k + 1 else 0) }
+  else none
 
 /-- The 256-bit number with the 8 words `ws` (least significant first), and back. -/
 def toU256 (ws : Vector Word 8) : Nat := (List.finRange 8).foldr (fun i acc => ws[i].toNat + 2 ^ 32 * acc) 0
@@ -290,6 +320,7 @@ def keccakF1600 (op : Nat) (x10 x11 : Word) (mem : Word → BitVec 8) : Option E
 /-- What one delegation instruction does, given `x10`, `x11`, `x12` and memory. -/
 def effect : DelegationKind → (x10 x11 x12 : Word) → (Word → BitVec 8) → Option Effect
   | .blakeRound, x10, x11, x12, mem => blakeRound x10 x11 x12 mem
+  | .blakeG, x10, x11, x12, mem => blakeG x10 x11 x12 mem
   | .bigint, x10, x11, x12, mem => bigint x10 x11 x12 mem
   | .keccak, x10, x11, _, mem => keccakSpecial5 x10 x11 mem
   | .keccakParity, x10, x11, _, mem => keccakF1600 0 x10 x11 mem
@@ -303,9 +334,9 @@ end RV
 namespace RV
 
 /-- How many delegation calls in a row the decoder accepts (ISA table: "only exact runs of"), by instruction word:
-`csrrw x0, 0x7c7, x0` 7 or 10, `0x7cb` 649 (`0x7ca`: any). -/
+`csrrw x0, 0x7c7, x0` 7 or 10, `0x7c8` 56 or 80, `0x7cb` 649 (`0x7ca`: any). -/
 def callRun (w : Word) : Option (List Nat) :=
-  if w = 0x7c701073 then some [7, 10]
+  if w = 0x7c701073 then some [7, 10] else if w = 0x7c801073 then some [56, 80]
   else if w = 0x7cb01073 then some [649] else none
 
 /-- The words of a flat binary (little-endian). -/

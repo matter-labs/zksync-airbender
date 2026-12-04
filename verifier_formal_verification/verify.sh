@@ -32,8 +32,8 @@ echo "== 3b. Module budget: every module compiles in at most 30 s of CPU, alone 
 
 echo "== 4. Final theorems (plain-Rust image, field-opcode image), delegation runs, one-hot Blake2s round, standards' test vectors: statements and axioms"
 thms=("program_correct : RV.ProgramCorrect" "program_correct_mop : RV.ProgramCorrectMop"
-  "blake_compress_run : RV.BlakeCompressRun" "blake_hash_run : RV.BlakeHashRun"
-  "blake_compress_run10 : RV.BlakeCompressRun10" "blake_hash_run10 : RV.BlakeHashRun10"
+  "blake_compress_run : RV.BlakeCompressRun" "blake_hash_run : RV.BlakeHashRun" "blake_g_run : RV.BlakeGRun"
+  "blake_compress_run10 : RV.BlakeCompressRun10" "blake_hash_run10 : RV.BlakeHashRun10" "blake_g_run10 : RV.BlakeGRun10"
   "keccak_special5_run : RV.KeccakSpecial5Run" "keccak_f1600_run : RV.KeccakF1600Run" "calls_run : RV.CallsRun"
   "Delegation.blake_round_one_hot : RV.Delegation.BlakeRoundOneHotClaim" "standard_vectors : RV.StandardVectors")
 out=$(cd lean && { printf 'import Slop.RV.FinalPlain\nimport Slop.RV.FinalMop\nimport Slop.Deleg\n'
