@@ -138,7 +138,7 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
     (hcS : CodeAt s0 (A + 0x1bc#32) codeS) (hcal : ∀ c ∈ calleesS, CodeAt s0 c.1 c.2)
     (hMal : MERKLE.toNat % al = 0) (hlen : len ≤ 256) (hF : 96 + FS ≤ F) (hF2 : 112 ≤ F)
     (hsp0 : ROM_END + F ≤ (s0.getReg 2#5).toNat) (hsp0' : (s0.getReg 2#5).toNat ≤ 0x1400000)
-    (hsp16 : (s0.getReg 2#5).toNat % 16 = 0) (hra : (s0.getReg 1#5).toNat % 4 = 0) (hd : path.length ≤ 32) :
+    (hsp16 : (s0.getReg 2#5).toNat % 16 = 0) (_hra : (s0.getReg 1#5).toNat % 4 = 0) (hd : path.length ≤ 32) :
     ∀ k j (L : State), 0 < k → j + k = path.length → L.pc = A + 184#32 → MFrame s0 F len root L →
       L.getReg 9#5 = MERKLE → L.getReg 27#5 = BitVec.ofNat 32 k →
       readWords L.mem MERKLE 8 = merkleRoot leaf (path.take j) → L.input = pathWords (path.drop j) ++ rest →

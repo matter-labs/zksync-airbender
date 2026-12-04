@@ -178,6 +178,10 @@ proofs and dead lemmas; do not keep a file "for later". A check worth keeping (a
 stated in `human/` and made part of a final theorem, so it is both used and verified. Find dead code by computing the
 transitive closure of the constants the final theorems use and listing declarations outside it.
 
+No warnings either: an unused simp argument, a tactic that does nothing or never runs, an unused variable is dead code
+too. `verify.sh` fails on any warning Lean or Lake reports for our modules (`lean/scripts/no_warnings.py`). Delete the
+dead code; never silence a linter.
+
 ---
 
 ## 3. Keeping `human/` short, readable and complete

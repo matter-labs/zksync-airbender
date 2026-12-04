@@ -25,7 +25,7 @@ with `out = to_u32(e)`, the callee-saved registers restored, memory changed only
 theorem poly_part_b (A : Word) (s S2 : State) (hpc : S2.pc = A + 348#32) (hcode : CodeAt S2 A Code.ext4_poly)
     (hal : A.toNat % 4 = 0) (hrom : A.toNat + 560 ≤ ROM_END)
     (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END + 192 ≤ (s.getReg 2#5).toNat)
-    (hspr : (s.getReg 2#5).toNat ≤ RAM_END)
+    (_hspr : (s.getReg 2#5).toNat ≤ RAM_END)
     (ho4 : (s.getReg 10#5).toNat % 4 = 0) (hos : (s.getReg 2#5).toNat ≤ (s.getReg 10#5).toNat)
     (hor : (s.getReg 10#5).toNat + 16 ≤ RAM_END) (hra : (s.getReg 1#5).toNat % 4 = 0)
     (h2 : S2.getReg 2#5 = s.getReg 2#5 + 4294967232#32) (h9 : S2.getReg 9#5 = s.getReg 10#5)

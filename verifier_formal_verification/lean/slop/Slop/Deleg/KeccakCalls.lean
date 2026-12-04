@@ -38,7 +38,7 @@ theorem lane_split (l : Lane) : l.extractLsb' 32 32 ++ l.extractLsb' 0 32 = l :=
 
 /-- Lanes written as words read back as lanes. -/
 theorem readLanes_of_words {n : Nat} (mem : Word → BitVec 8) (p : Word) (S : Vector Lane n)
-    (h : readWords mem p (2 * n) = laneWords S) (hp : p.toNat + 8 * n ≤ 2 ^ 32) : readLanes mem p n = S := by
+    (h : readWords mem p (2 * n) = laneWords S) (_hp : p.toNat + 8 * n ≤ 2 ^ 32) : readLanes mem p n = S := by
   apply Vector.ext; intro i hi
   have h1 := congrArg (·[2 * i + 1]'(by omega)) h
   have h0 := congrArg (·[2 * i]'(by omega)) h

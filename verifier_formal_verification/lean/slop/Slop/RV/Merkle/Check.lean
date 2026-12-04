@@ -33,7 +33,7 @@ theorem merkle_check_run (A : Word) (codeS : List Word) (calleesS : List (Word �
     (hsp0 : ROM_END + F ≤ (s0.getReg 2#5).toNat) (hsp0' : (s0.getReg 2#5).toNat ≤ 0x1400000)
     (hsp16 : (s0.getReg 2#5).toNat % 16 = 0) (hra : (s0.getReg 1#5).toNat % 4 = 0)
     (hlf : (s0.getReg 10#5).toNat % 4 = 0) (hlf1 : (s0.getReg 2#5).toNat ≤ (s0.getReg 10#5).toNat)
-    (hlf2 : (s0.getReg 10#5).toNat + 32 ≤ MERKLE.toNat ∨ MERKLE.toNat + len ≤ (s0.getReg 10#5).toNat)
+    (_hlf2 : (s0.getReg 10#5).toNat + 32 ≤ MERKLE.toNat ∨ MERKLE.toNat + len ≤ (s0.getReg 10#5).toNat)
     (hlf3 : (s0.getReg 10#5).toNat + 32 ≤ RAM_END)
     (hin : s0.input = pathInput root path ++ rest) (hd : path.length ≤ 32) :
     ∃ m T, run m s0 = some T ∧

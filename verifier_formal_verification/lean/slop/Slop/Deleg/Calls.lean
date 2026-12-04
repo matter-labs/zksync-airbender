@@ -39,7 +39,7 @@ theorem ChangesOnly.readWords {s t : State} {a : Word} {N : Nat} {r : Reg} (h : 
 /-- One call whose writes are aligned words inside `[a, a + N)` in RAM. -/
 theorem calls_one {s : State} {k : DelegationKind} {e : Effect}
     (he : Delegation.effect k (s.getReg 10) (s.getReg 11) (s.getReg 12) s.mem = some e) (a : Word) (N : Nat)
-    (hN : a.toNat + N ≤ RAM_END) (hR : e.reg ≠ 0)
+    (_hN : a.toNat + N ≤ RAM_END) (hR : e.reg ≠ 0)
     (hw : ∀ aw ∈ e.writes, aw.1.toNat % 4 = 0 ∧ a.toNat ≤ aw.1.toNat ∧
       aw.1.toNat + 4 ≤ a.toNat + N) :
     ∃ t, calls [k] s = some t ∧ t.mem = (s.storeAll e.writes).mem ∧ ChangesOnly s t a N e.reg ∧

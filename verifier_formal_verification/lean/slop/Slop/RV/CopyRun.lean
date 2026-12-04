@@ -117,7 +117,7 @@ theorem read_congr2 (m m' : Word → BitVec 8) (a a' : Word) (k : Nat)
 /-- A table copied by a block copy: found at the destination. -/
 theorem codeAt_blockCopy_dst {S S' : State} {s0 d : Word} {C : List Word} {n : Nat} (hc : CodeAt S s0 C)
     (hm : ∀ a : Word, (a - d).toNat < n → S'.loadView a = blockCopy S.loadView d s0 n a) (hn : 4 * C.length ≤ n)
-    (hd : d.toNat + n ≤ 2 ^ 32) : CodeAt S' d C := by
+    (_hd : d.toNat + n ≤ 2 ^ 32) : CodeAt S' d C := by
   intro i hi
   rw [← hc i hi]
   apply read_congr2
@@ -131,7 +131,7 @@ theorem codeAt_blockCopy_dst {S S' : State} {s0 d : Word} {C : List Word} {n : N
 theorem codeMem_blockCopy_off {S : State} {m' : Word → BitVec 8} {s0 d : Word} {C : List Word} {n o : Nat}
     (hc : CodeAt S (s0 + BitVec.ofNat 32 o) C)
     (hm : ∀ a : Word, (a - d).toNat < n → m' a = blockCopy S.loadView d s0 n a) (hn : o + 4 * C.length ≤ n)
-    (hd : d.toNat + n ≤ 2 ^ 32) (hs : s0.toNat + n ≤ 2 ^ 32) : CodeMem m' (d + BitVec.ofNat 32 o) C := by
+    (_hd : d.toNat + n ≤ 2 ^ 32) (hs : s0.toNat + n ≤ 2 ^ 32) : CodeMem m' (d + BitVec.ofNat 32 o) C := by
   intro i hi
   rw [← hc i hi]
   apply read_congr2

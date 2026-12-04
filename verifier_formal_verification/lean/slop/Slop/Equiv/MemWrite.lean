@@ -70,14 +70,14 @@ theorem vmem_write_addr_ram1 (σ : SailState) (hs : Airbender.Configured σ) (a 
   sail_run hs using mem_side with [satp_mode_machine, translate_store, mem_write_ea_ram1, mem_write_value_ram1]
     stepwise
   eval_closed
-  simp only [Bool.and_self, setWidth_extract8]
+  simp only [setWidth_extract8]
 
 theorem vmem_write1 (σ : SailState) (hs : Airbender.Configured σ) (r : BitVec 5) (off : BitVec 32) (v : BitVec 8)
     (ha : (xget σ r + off).toNat % 1 = 0) (h1 : Airbender.RAM_START ≤ (xget σ r + off).toNat)
     (h2 : (xget σ r + off).toNat + 1 ≤ Airbender.RAM_END) :
     runSail (vmem_write (.Regidx r) off 1 v (.Store .Data) false false false) σ =
       .ok (.Ok true) { σ with mem := writeBytes σ.mem (xget σ r + off).toNat 1 v } := by
-  sail_run hs using mem_side with [vmem_write_addr_ram1] stepwise
+  sail_run hs with [vmem_write_addr_ram1] stepwise
   rfl
 
 theorem vmem_write_addr_ram2 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVec 32) (v : BitVec 16)
@@ -87,14 +87,14 @@ theorem vmem_write_addr_ram2 (σ : SailState) (hs : Airbender.Configured σ) (a 
   sail_run hs using mem_side with [satp_mode_machine, translate_store, mem_write_ea_ram2, mem_write_value_ram2]
     stepwise
   eval_closed
-  simp only [Bool.and_self, setWidth_extract16]
+  simp only [setWidth_extract16]
 
 theorem vmem_write2 (σ : SailState) (hs : Airbender.Configured σ) (r : BitVec 5) (off : BitVec 32) (v : BitVec 16)
     (ha : (xget σ r + off).toNat % 2 = 0) (h1 : Airbender.RAM_START ≤ (xget σ r + off).toNat)
     (h2 : (xget σ r + off).toNat + 2 ≤ Airbender.RAM_END) :
     runSail (vmem_write (.Regidx r) off 2 v (.Store .Data) false false false) σ =
       .ok (.Ok true) { σ with mem := writeBytes σ.mem (xget σ r + off).toNat 2 v } := by
-  sail_run hs using mem_side with [vmem_write_addr_ram2] stepwise
+  sail_run hs with [vmem_write_addr_ram2] stepwise
   rfl
 
 theorem vmem_write_addr_ram4 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVec 32) (v : BitVec 32)
@@ -104,14 +104,14 @@ theorem vmem_write_addr_ram4 (σ : SailState) (hs : Airbender.Configured σ) (a 
   sail_run hs using mem_side with [satp_mode_machine, translate_store, mem_write_ea_ram4, mem_write_value_ram4]
     stepwise
   eval_closed
-  simp only [Bool.and_self, setWidth_extract32]
+  simp only [setWidth_extract32]
 
 theorem vmem_write4 (σ : SailState) (hs : Airbender.Configured σ) (r : BitVec 5) (off : BitVec 32) (v : BitVec 32)
     (ha : (xget σ r + off).toNat % 4 = 0) (h1 : Airbender.RAM_START ≤ (xget σ r + off).toNat)
     (h2 : (xget σ r + off).toNat + 4 ≤ Airbender.RAM_END) :
     runSail (vmem_write (.Regidx r) off 4 v (.Store .Data) false false false) σ =
       .ok (.Ok true) { σ with mem := writeBytes σ.mem (xget σ r + off).toNat 4 v } := by
-  sail_run hs using mem_side with [vmem_write_addr_ram4] stepwise
+  sail_run hs with [vmem_write_addr_ram4] stepwise
   rfl
 
 end Slop.Equiv

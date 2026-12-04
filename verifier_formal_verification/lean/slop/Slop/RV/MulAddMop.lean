@@ -37,7 +37,7 @@ theorem ext4_mul_add_mop_impl (A : Word) :
   simp only [ROM_END] at hsp
   apply returnsW_of_sym _ MulAddMop.instrs MulAddMop.σ s 16 16 [rSp, rA0, rA1, rA2]
     [(rSp, rA0), (rSp, rA1), (rSp, rA2), (rA0, rA1), (rA0, rA2)] _ MulAddMop.dec MulAddMop.run hcall
-  all_goals first | decide +kernel | sym_side | skip
+  all_goals try first | decide +kernel | sym_side
   intro S' _ hout
   have o0 := hout 10 0#32 (by decide) (by decide +kernel)
   have o1 := hout 10 4#32 (by decide) (by decide +kernel)

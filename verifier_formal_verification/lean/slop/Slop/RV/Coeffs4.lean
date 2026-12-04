@@ -42,7 +42,7 @@ theorem table4 {m : Word → BitVec 8} {T : Word} (h : CodeMem m T Code.COEFFS4)
   have w2 := coeffs4_word (4 * i + 2) (by omega); have w3 := coeffs4_word (4 * i + 3) (by omega)
   simp only [show 4 * i / 4 = i by omega, show (4 * i + 1) / 4 = i by omega, show (4 * i + 2) / 4 = i by omega,
     show 4 * i % 4 = 0 by omega, show (4 * i + 1) % 4 = 1 by omega,
-    show (4 * i + 2) % 4 = 2 by omega, show (4 * i + 3) % 4 = 3 by omega, coeff4Limb, Nat.add_zero] at w0 w1 w2 w3
+    show (4 * i + 2) % 4 = 2 by omega, show (4 * i + 3) % 4 = 3 by omega, coeff4Limb] at w0 w1 w2 w3
   simp only [canon4, e4At, e4, h0, h1, h2, h3, w0.1, w1.1, w2.1, w3.1, w0.2, w1.2, w2.2, w3.2, coeff4, true_and]
   simp only [Nat.cast_ofNat]
 

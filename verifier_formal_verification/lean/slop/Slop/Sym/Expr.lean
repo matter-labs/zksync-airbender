@@ -42,7 +42,7 @@ def Node.key : Node → Nat
 
 theorem Node.key_inj {x y : Node} (h : x.key = y.key) : x = y := by
   cases x <;> cases y <;> simp only [Node.key, Nat.pair_eq_pair] at h
-  all_goals first | (exfalso; omega) | skip
+  all_goals try (exfalso; omega)
   · rw [h.2]
   · rw [BitVec.toNat_inj.mp h.2]
   · obtain ⟨-, h1, rfl, rfl⟩ := h; rw [opIdx_inj h1]

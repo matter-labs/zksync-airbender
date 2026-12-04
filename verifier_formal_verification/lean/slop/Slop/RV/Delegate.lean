@@ -73,7 +73,7 @@ theorem readWords_storeAll {n : Nat} (s : State) (pre rest : List (Word × Word)
       subst hjk
       simp only [List.length_finRange] at hk
       rw [hai]
-      simp only [hf, BitVec.toNat_add, BitVec.toNat_ofNat, Fin.coe_cast]
+      simp only [hf, BitVec.toNat_add, BitVec.toNat_ofNat, Fin.val_cast]
       omega
     · have := hrest aw hm; rw [hai]; omega
 

@@ -27,7 +27,7 @@ theorem write_base_outside (m : Word → BitVec 8) (x v b : Word) (k n : Nat) (h
   · rw [toNat_base x k (by omega)]; omega
 
 /-- A store of `n` bytes at `base + k` does not change a read of `r` bytes at any address `c` outside its range. -/
-theorem read_write_at (m : Word → BitVec 8) (x v c : Word) (k n r : Nat) (hn : 0 < n) (hr : 0 < r)
+theorem read_write_at (m : Word → BitVec 8) (x v c : Word) (k n r : Nat) (hn : 0 < n) (_hr : 0 < r)
     (h : c.toNat + r ≤ x.toNat + k ∨ x.toNat + k + n ≤ c.toNat)
     (ha : x.toNat + k + n ≤ 2 ^ 32) (hc : c.toNat + r ≤ 2 ^ 32) :
     read (write m (x + BitVec.ofNat 32 k) v n) c r = read m c r := by
@@ -44,7 +44,7 @@ theorem toNat_wrap (x : Word) (k : Nat) (hk : k < 2 ^ 32) (hw : 2 ^ 32 ≤ x.toN
   omega
 
 /-- A store at a wrapped offset (e.g. `sp - 4`, written as `sp + (2³² - 4)`) does not change a read outside it. -/
-theorem read_write_wrap (m : Word → BitVec 8) (x v c : Word) (k n r : Nat) (hn : 0 < n) (hr : 0 < r)
+theorem read_write_wrap (m : Word → BitVec 8) (x v c : Word) (k n r : Nat) (_hn : 0 < n) (_hr : 0 < r)
     (hk : k < 2 ^ 32) (hw : 2 ^ 32 ≤ x.toNat + k)
     (h : c.toNat + r ≤ x.toNat + k - 2 ^ 32 ∨ x.toNat + k - 2 ^ 32 + n ≤ c.toNat)
     (ha : x.toNat + k - 2 ^ 32 + n ≤ 2 ^ 32) (hc : c.toNat + r ≤ 2 ^ 32) :
@@ -55,7 +55,7 @@ theorem read_write_wrap (m : Word → BitVec 8) (x v c : Word) (k n r : Nat) (hn
   · omega
 
 /-- Memory at `c` outside a wrapped store is unchanged. -/
-theorem write_wrap_outside (m : Word → BitVec 8) (x v c : Word) (k n : Nat) (hn : 0 < n) (hk : k < 2 ^ 32)
+theorem write_wrap_outside (m : Word → BitVec 8) (x v c : Word) (k n : Nat) (_hn : 0 < n) (hk : k < 2 ^ 32)
     (hw : 2 ^ 32 ≤ x.toNat + k)
     (h : c.toNat < x.toNat + k - 2 ^ 32 ∨ x.toNat + k - 2 ^ 32 + n ≤ c.toNat)
     (ha : x.toNat + k - 2 ^ 32 + n ≤ 2 ^ 32) :

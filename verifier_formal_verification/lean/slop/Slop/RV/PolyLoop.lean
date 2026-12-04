@@ -49,7 +49,7 @@ open PolyR
 theorem poly_epi (A : Word) (S : State) (sp0 ra0 v8 v9 v18 v19 : Word) (hA4 : A.toNat % 4 = 0)
     (hAr : A.toNat + 124 ≤ 4194304) (hcode : CodeAt S A Code.poly_eval) (hpc : S.pc = A + 88#32)
     (h2 : S.getReg 2#5 = sp0 + 4294967264#32) (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 ≤ sp0.toNat)
-    (hhi : sp0.toNat ≤ 4294967296) (hra : ra0.toNat % 4 = 0)
+    (_hhi : sp0.toNat ≤ 4294967296) (hra : ra0.toNat % 4 = 0)
     (h1 : read S.mem (sp0 + 4294967292#32) 4 = ra0) (h8 : read S.mem (sp0 + 4294967288#32) 4 = v8)
     (h9 : read S.mem (sp0 + 4294967284#32) 4 = v9) (h18 : read S.mem (sp0 + 4294967280#32) 4 = v18)
     (h19 : read S.mem (sp0 + 4294967276#32) 4 = v19) :
@@ -59,7 +59,7 @@ theorem poly_epi (A : Word) (S : State) (sp0 ra0 v8 v9 v18 v19 : Word) (hA4 : A.
   obtain ⟨S4, hrun1, hpc4, hS4r, hS4m, hS4rom⟩ : ∃ S4, run 1 S = some S4 ∧ S4.pc = A + 96#32 ∧
       (∀ r : Reg, S4.getReg r = S.getReg r) ∧ S4.mem = S.mem ∧ S4.rom = S.rom :=
     ⟨_, run_jal hcode hA4 (by rw [show Code.poly_eval.length = 31 from rfl]; simp only [ROM_END]; omega)
-      rfl 22 0x0080006f#32 (by decide +kernel) (by rw [hpc]; try rfl) 0#5 8#32
+      rfl 22 0x0080006f#32 (by decide +kernel) (by rw [hpc]) 0#5 8#32
       decode_poly_eval_0080006f (A + 96#32) (by bv_omega) (by bv_omega), by rw [x0_pc], fun r => x0_getReg S _ _ r, rfl, rfl⟩
   have h2S4 : S4.getReg 2#5 = sp0 + 4294967264#32 := by rw [hS4r, h2]
   -- a stack slot: `S4`'s `sp + k` is `sp0 + c`
@@ -73,7 +73,7 @@ theorem poly_epi (A : Word) (S : State) (sp0 ra0 v8 v9 v18 v19 : Word) (hA4 : A.
       and_true, RV.Sym.Region.Holds, RV.Sym.initPool_val, RV.ROM_END, RV.RAM_END, PolyR.rS]
     omega
   obtain ⟨T, hrunT, hpcT, hrelT, hromT, -, hfrT⟩ := block_ret 24 6 PL3.instrs PL3.σ [PolyR.rS] []
-    PL3.dec PL3.run (by decide) (by rw [hpc4]; try rfl) (by bv_omega)
+    PL3.dec PL3.run (by decide) (by rw [hpc4]) (by bv_omega)
     (by rw [show Code.poly_eval.length = 31 from rfl]; simp only [ROM_END]; bv_omega) hcS4 (by decide +kernel)
     hR (by simp) (by decide +kernel)
     (fun S' hrel => by
@@ -257,7 +257,7 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
     have hcode2 : CodeAt S2 A Code.poly_eval :=
       codeAt_of_rom hcode (by simp only [ROM_END]; rw [hLp]; omega) hROM2
     obtain ⟨S3, hr3, hpc3, hrel3, hrom3', -, hfr3⟩ := block_branch 20 1 PL2.instrs PL2.σ [] [] PL2.dec PL2.run
-      (by decide) (by rw [hpc2']; try rfl) (by bv_omega)
+      (by decide) (by rw [hpc2']) (by bv_omega)
       (by rw [show Code.poly_eval.length = 31 from rfl]; simp only [ROM_END]; bv_omega) hcode2
       0xfe0914e3#32 (by decide +kernel) .ne 18#5 0#5 0xffffffe8#32 decode_poly_eval_fe0914e3 15
       (by decide +kernel) (by simp) (by simp) (by decide +kernel)

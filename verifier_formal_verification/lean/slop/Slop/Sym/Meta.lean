@@ -55,7 +55,7 @@ theorem load_val (instrs : List Instr) (σ : SState) (hrun : symRun instrs initS
   rw [(nodeAt_spec (ctxOf S) _ he.1 i hi).2, h]
   simp only [Node.eval]
   rw [val_var S σ.pool he b hb]
-  cases sg <;> simp [ctxOf, sext_word]
+  cases sg <;> simp [ctxOf]
 
 -- `withExporting`: in a module, a definition added by a command is otherwise exported without its body (as an
 -- axiom), so importers and their kernel checks could not unfold it (`@[expose] def` does the same).

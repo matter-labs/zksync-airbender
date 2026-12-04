@@ -1,6 +1,5 @@
 import HumanSail.Theorems
 import Slop.Sail.Monad
-import Mathlib.Tactic.IntervalCases
 
 /-! Sail's integer registers on an `SailState`, proven once: reading `x i` gives `xget σ i` (0 for x0), writing
 gives `xset σ i v` (no change for x0). Every instruction proof reuses these. -/

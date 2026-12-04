@@ -1,4 +1,3 @@
-import Mathlib.Data.Nat.Bitwise
 import Sail
 
 /-! Bit-slice facts for walking Sail's decoder: a guard `extractLsb w hi lo == c` is decided from what is known
@@ -70,7 +69,7 @@ theorem access_slice_lit {w : BitVec 32} {hi lo : Nat} (i k : Nat) (hk : Bits w 
   apply BitVec.eq_of_toNat_eq
   simp only [Sail.BitVec.access, Sail.BitVec.extractLsb, BitVec.extractLsb, BitVec.toNat_ofBool, BitVec.toNat_ofNat]
   simp [hi']
-  rw [← hk', BitVec.getLsbD, Nat.shiftRight_eq_div_pow, pow_one, Nat.mod_mod]
+  rw [← hk', BitVec.getLsbD, Nat.shiftRight_eq_div_pow, Nat.pow_one, Nat.mod_mod]
   rcases Nat.mod_two_eq_zero_or_one (w.toNat / 2 ^ (lo + i)) with h | h <;>
     simp [Nat.testBit_eq_decide_div_mod_eq, h]
 

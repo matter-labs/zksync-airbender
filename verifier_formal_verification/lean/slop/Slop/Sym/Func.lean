@@ -146,7 +146,7 @@ theorem codeAt_take {S : State} {A : Word} {code : List Word} (h : CodeAt S A co
   simpa [List.getElem_take] using h i hi'
 
 theorem codeAt_drop {S : State} {A : Word} {code : List Word} (h : CodeAt S A code) (n : Nat)
-    (hr : A.toNat + 4 * code.length ≤ 2 ^ 32) : CodeAt S (A + BitVec.ofNat 32 (4 * n)) (code.drop n) := fun i hi => by
+    (_hr : A.toNat + 4 * code.length ≤ 2 ^ 32) : CodeAt S (A + BitVec.ofNat 32 (4 * n)) (code.drop n) := fun i hi => by
   have hi' : n + i < code.length := by simp at hi; omega
   rw [List.getElem_drop, ← h (n + i) hi']
   congr 1; rw [BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq; simp; omega

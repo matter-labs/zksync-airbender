@@ -25,8 +25,8 @@ theorem dec_mopr (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ)
   have t31 : (w.extractLsb' 31 1).toNat = 1 := by rw [c31]; rfl
   have t28 : (w.extractLsb' 28 2).toNat = 0 := by rw [c28]; rfl
   simp only [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow] at t31 t28
-  have hk : Bits w 26 6 (w.toNat / 2 ^ 26 % 64) := by unfold Bits; rw [Nat.shiftRight_eq_div_pow]; rfl
-  have hl : Bits w 20 2 (w.toNat / 2 ^ 20 % 4) := by unfold Bits; rw [Nat.shiftRight_eq_div_pow]; rfl
+  have hk : Bits w 26 6 (w.toNat / 2 ^ 26 % 64) := by unfold Bits; rw [Nat.shiftRight_eq_div_pow]
+  have hl : Bits w 20 2 (w.toNat / 2 ^ 20 % 4) := by unfold Bits; rw [Nat.shiftRight_eq_div_pow]
   -- `N` = 28 … 31 only with `rd = x0`
   have h5 : w.toNat / 2 ^ 26 % 64 = 51 → Bits w 7 5 0 := by
     intro e
@@ -38,7 +38,7 @@ theorem dec_mopr (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ)
       have := congrArg BitVec.toNat hn
       rw [toNat_mopN] at this
       simp only [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow] at this
-      simp only [BitVec.toNat_ofNat, Nat.reduceAdd, Nat.reducePow, Nat.reduceMod] at this
+      simp only [Nat.reduceAdd, Nat.reducePow] at this
       norm_num at this
       omega
   rcases (by omega : w.toNat / 2 ^ 26 % 64 = 32 ∨ w.toNat / 2 ^ 26 % 64 = 33 ∨ w.toNat / 2 ^ 26 % 64 = 34 ∨

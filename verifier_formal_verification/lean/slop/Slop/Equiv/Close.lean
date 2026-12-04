@@ -1,5 +1,5 @@
 import Slop.Equiv.Walk
-import Mathlib.Tactic.IntervalCases
+import Slop.Equiv.IntervalCases
 
 /-! Closing a decoder row after `walk_decoder`: Sail's decoded instruction (fields as bit slices of the word)
 equals `toSail` of our decoded instruction (fields as decoded values), field by field, bit by bit. -/

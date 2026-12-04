@@ -113,7 +113,6 @@ def closedBool (side : Option Syntax) (G : Expr) : MetaM (Option (Bool × Expr))
     let (G', pn) ← match ← normExpr G with
       | some (G', p) => pure (G', some p)
       | none => pure (G, none)
-    let t0 ← IO.monoMsNow
     -- compute the value (compiled code), then let the kernel check `G' = value`
     let some b ← (try some <$> (unsafe evalExpr Bool (mkConst ``Bool) G') catch _ => pure none) | return none
     let ty ← mkEq G' (toExpr b)
@@ -202,7 +201,6 @@ def applyLayer (side : Option Syntax) (hs : Expr) (lem : Expr) (m σ : Expr) :
 
 /-- One step inside `SailME.run X`: `(Y, h : run X = Y)`, or `none` if undecided. -/
 def meStep (side : Option Syntax) (X0 : Expr) : MetaM (Option (Expr × Expr)) := do
-  let t0 ← IO.monoMsNow
   let X ← whnfC X0
   let runX ← mkAppM ``PreSail.PreSailME.run #[X]
   let ret (h : Expr) : MetaM (Option (Expr × Expr)) := do
@@ -423,11 +421,11 @@ elab_rules : tactic
   | `(tactic| sail_run $hs using $tac) => sailRun hs (some tac)
 elab "sail_run " hs:term : tactic => sailRun hs none
 /-- Like `sail_run … with […]`, but never evaluates the whole rest in the kernel (only single closed actions). -/
-syntax (name := sailRunStepwise) "sail_run " term " using " tactic " with " "[" term,* "]" " stepwise" : tactic
+syntax (name := sailRunStepwise) "sail_run " term (" using " tactic)? " with " "[" term,* "]" " stepwise" : tactic
 elab_rules : tactic
-  | `(tactic| sail_run $hs using $tac with [$ls,*] stepwise) => sailRun hs (some tac) ls.getElems false
-syntax (name := sailRunWith) "sail_run " term " using " tactic " with " "[" term,* "]" : tactic
+  | `(tactic| sail_run $hs $[using $tac]? with [$ls,*] stepwise) => sailRun hs (tac.map (·.raw)) ls.getElems false
+syntax (name := sailRunWith) "sail_run " term (" using " tactic)? " with " "[" term,* "]" : tactic
 elab_rules : tactic
-  | `(tactic| sail_run $hs using $tac with [$ls,*]) => sailRun hs (some tac) ls.getElems
+  | `(tactic| sail_run $hs $[using $tac]? with [$ls,*]) => sailRun hs (tac.map (·.raw)) ls.getElems
 
 end Slop.Equiv

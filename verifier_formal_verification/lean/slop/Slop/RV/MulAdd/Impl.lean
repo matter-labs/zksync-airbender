@@ -31,7 +31,7 @@ theorem ext4_mul_add_impl (A : Word) :
   simp only [ROM_END] at hsp
   apply returnsW_of_sym _ MulAdd.instrs MulAdd.σ s 80 16 [rSp, rA0, rA1, rA2]
     [(rSp, rA0), (rSp, rA1), (rSp, rA2), (rA0, rA1), (rA0, rA2)] _ MulAdd.dec MulAdd.run hcall
-  all_goals first | decide +kernel | sym_side | skip
+  all_goals try first | decide +kernel | sym_side
   intro S' _ hout
   have ld : ∀ i b (k : Word), b < 32 → i < MulAdd.σ.pool.len → nodeAt MulAdd.σ.pool i = .load 4 true b k →
       MulAdd.σ.pool.val (ctxOf s) i = read s.mem (s.getReg (BitVec.ofNat 5 b) + k) 4 :=

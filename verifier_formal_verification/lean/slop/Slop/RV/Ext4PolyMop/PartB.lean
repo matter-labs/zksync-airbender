@@ -25,7 +25,7 @@ theorem word47 (h : 47 < Code.ext4_poly_mop.length) : Code.ext4_poly_mop[47]'h =
 theorem poly_mop_part_b (A : Word) (s S2 : State) (hpc : S2.pc = A + 120#32)
     (hcode : CodeAt S2 A Code.ext4_poly_mop) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 192 ≤ ROM_END)
     (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END + 112 ≤ (s.getReg 2#5).toNat)
-    (hspr : (s.getReg 2#5).toNat ≤ RAM_END)
+    (_hspr : (s.getReg 2#5).toNat ≤ RAM_END)
     (ho4 : (s.getReg 10#5).toNat % 4 = 0) (hos : (s.getReg 2#5).toNat ≤ (s.getReg 10#5).toNat)
     (hor : (s.getReg 10#5).toNat + 16 ≤ RAM_END) (hra : (s.getReg 1#5).toNat % 4 = 0)
     (h2 : S2.getReg 2#5 = s.getReg 2#5 + 4294967248#32) (h9 : S2.getReg 9#5 = s.getReg 10#5)

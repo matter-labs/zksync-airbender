@@ -35,9 +35,7 @@ theorem poly_eval_nonempty (A : Word) (hA : 256 ≤ A.toNat) (C : List Word) (hn
     bv_omega
   · rv_regs; simp
   · rv_regs; simp [List.drop_length, polyW]
-  all_goals first
-    | (rv_step_simp with ha1; done)
-    | skip
+  all_goals try (rv_step_simp with ha1; done)
   · rv_codeAt hcode Code.poly_eval
   · rv_codeAt hmul Code.mul_mod
   · rv_codeAt hadd Code.add_mod
@@ -51,7 +49,7 @@ theorem poly_eval_nonempty (A : Word) (hA : 256 ≤ A.toNat) (C : List Word) (hn
         | (rw [hcsL _ (by decide) (by decide)]; rv_regs)
     · intro a ha
       rw [hmemL a ha]
-      simp (disch := rv_disch) only [set_mem, next_mem, store_mem, jump_mem, write_outside]
+      simp (disch := rv_disch) only [set_mem, next_mem, store_mem, write_outside]
 
 
 theorem poly_eval_impl (A : Word) (hA : 256 ≤ A.toNat) (C : List Word)

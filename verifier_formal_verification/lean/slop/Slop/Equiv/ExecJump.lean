@@ -12,16 +12,16 @@ theorem sext_n {n : Nat} (x : BitVec n) (hn : 0 < n) (h32 : n ≤ 32) :
   apply BitVec.eq_of_getLsbD_eq
   intro j hj
   simp [sign_extend, Sail.BitVec.signExtend, BitVec.getLsbD_signExtend, BitVec.getLsbD_extractLsb']
-  by_cases h : j < n <;> simp [h, hj, BitVec.msb_eq_getLsbD_last, BitVec.getMsbD_eq_getLsbD, BitVec.getElem_signExtend]
+  by_cases h : j < n <;> simp [h, hj, BitVec.msb_eq_getLsbD_last, BitVec.getMsbD_eq_getLsbD]
   rw [show 31 - (32 - n) = n - 1 by omega]
-  simp [BitVec.getLsbD_signExtend, hn, h32, show n - 1 < n by omega, show n - 1 < 32 by omega, BitVec.getElem_signExtend]
+  simp [hn, h32, show n - 1 < n by omega, show n - 1 < 32 by omega, BitVec.getElem_signExtend]
 
 theorem blt_eq (a b : BitVec 32) : zopz0zI_s a b = a.slt b := by simp [zopz0zI_s, BitVec.slt]
 theorem bge_eq (a b : BitVec 32) : zopz0zKzJ_s a b = !a.slt b := by
-  by_cases h : a.toInt < b.toInt <;> simp [zopz0zKzJ_s, BitVec.slt, h] <;> omega
+  by_cases h : a.toInt < b.toInt <;> simp [zopz0zKzJ_s, BitVec.slt, h]; omega
 theorem bltu_eq (a b : BitVec 32) : zopz0zI_u a b = a.ult b := by simp [zopz0zI_u, BitVec.toNatInt, BitVec.ult]
 theorem bgeu_eq (a b : BitVec 32) : zopz0zKzJ_u a b = !a.ult b := by
-  by_cases h : a.toNat < b.toNat <;> simp [zopz0zKzJ_u, BitVec.toNatInt, BitVec.ult, h] <;> omega
+  by_cases h : a.toNat < b.toNat <;> simp [zopz0zKzJ_u, BitVec.toNatInt, BitVec.ult, h]; omega
 
 theorem exec_branch (σ : SailState) (hs : Airbender.Configured σ) (c : RV.Cond) (rs1 rs2 : BitVec 5) (x : BitVec 13)
     (hal : c.holds (xget σ rs1) (xget σ rs2) = true → (σ.regs .PC + x.signExtend 32).toNat % 4 = 0) :

@@ -38,7 +38,7 @@ open MainA
 theorem main_init (S : State) (codeM codeI : List Word) (Ai src : Word)
     (hI : InitOK Ai src codeI) (hIl : codeI.length = 34) (hAi : Ai.toNat % 4 = 0)
     (hAir : Ai.toNat + 136 + 4 * 1676 ≤ 4194304) (hsrc : src.toNat + 912 ≤ 4194304)
-    (hpc : S.pc = 0x38#32) (h2 : S.getReg 2#5 = 0x13ffff0#32) (hra : (S.getReg 1#5).toNat % 4 = 0)
+    (hpc : S.pc = 0x38#32) (h2 : S.getReg 2#5 = 0x13ffff0#32) (_hra : (S.getReg 1#5).toNat % 4 = 0)
     (hmain : CodeAt S 0x38#32 codeM) (hlen : codeM.length = 98) (hb0 : codeM.take 12 = Code.main.take 12)
     (j0 : Word) (hj0 : codeM[12]? = some j0) (dj0 : decode j0 = some (.jal 1#5 (Ai - 0x68#32)))
     (hinit : CodeAt S Ai codeI) (hmc : CodeAt S (Ai + 136#32) Code.memcpy) :
@@ -59,14 +59,14 @@ theorem main_init (S : State) (codeM codeI : List Word) (Ai src : Word)
   have s1sp : S1.getReg 2#5 = 0x13fff80#32 := by
     rw [hS1, jal_getReg _ _ _ _ (by decide),
       hrel0.reg_addr _ Main0.run 2#5 2 4294967184#32 (by decide) (by decide +kernel) (by decide +kernel)]
-    simp only [show (BitVec.ofNat 5 2 : Reg) = 2#5 from rfl, h2]; rfl
+    simp only [h2]; rfl
   have s1rom : S1.rom = S.rom := by rw [hS1, set_rom, jump_rom]; exact hrom0
   -- the frame of `main` is all block 0 writes
   have s1mem : ∀ a : Word, a.toNat < 0x13fff80 ∨ 0x13ffff0 ≤ a.toNat → S1.mem a = S.mem a := fun a ha => by
     rw [hS1, jal_mem]
     apply hfr0 [⟨2, -112, 0, 1⟩] (by decide +kernel) (by sym_side) a
     intro R hR; simp only [List.mem_singleton] at hR; subst hR
-    simp only [Region.Outside, show (BitVec.ofNat 5 2 : Reg) = 2#5 from rfl]; omega
+    simp only [Region.Outside]; omega
   have s1reg : ∀ r : Reg, (Main0.σ.reg r).val = r.toNat → r ≠ 1#5 → S1.getReg r = S.getReg r := fun r hv hr => by
     rw [hS1, jal_getReg _ _ _ _ hr]; exact hrel0.reg_same _ Main0.run r hv
   obtain ⟨n1, S2, hrun1, hpc2, hmem2, hrom2, hreg2⟩ := hI S1

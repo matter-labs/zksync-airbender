@@ -26,7 +26,7 @@ theorem is_aligned_vaddr_iff (a : BitVec 32) (n : Nat) :
     is_aligned_vaddr (.Virtaddr a) n = decide (a.toNat % n = 0) := by
   simp only [is_aligned_vaddr, BitVec.toNatInt]
   rw [Int.ofNat_eq_natCast, Int.tmod_eq_emod_of_nonneg (Int.natCast_nonneg _)]
-  rw [← Int.natCast_mod]; by_cases h : a.toNat % n = 0 <;> simp [h] <;> exact_mod_cast fun hd => h (Nat.mod_eq_zero_of_dvd hd)
+  rw [← Int.natCast_mod]; by_cases h : a.toNat % n = 0 <;> simp [h]; exact_mod_cast fun hd => h (Nat.mod_eq_zero_of_dvd hd)
 
 theorem is_aligned_paddr_iff (a : BitVec 32) (n : Nat) :
     is_aligned_paddr (.Physaddr (zero_extend (m := 34) a)) n = decide (a.toNat % n = 0) := by
@@ -34,13 +34,13 @@ theorem is_aligned_paddr_iff (a : BitVec 32) (n : Nat) :
   rw [Int.ofNat_eq_natCast, Int.tmod_eq_emod_of_nonneg (Int.natCast_nonneg _)]
   have : (BitVec.zeroExtend 34 a).toNat = a.toNat := by simp; omega
   rw [this]
-  rw [← Int.natCast_mod]; by_cases h : a.toNat % n = 0 <;> simp [h] <;> exact_mod_cast fun hd => h (Nat.mod_eq_zero_of_dvd hd)
+  rw [← Int.natCast_mod]; by_cases h : a.toNat % n = 0 <;> simp [h]; exact_mod_cast fun hd => h (Nat.mod_eq_zero_of_dvd hd)
 
 theorem is_aligned_paddr_iff' (x : physaddrbits) (n : Nat) :
     is_aligned_paddr (.Physaddr x) n = decide (x.toNat % n = 0) := by
   simp only [is_aligned_paddr, BitVec.toNatInt]
   rw [Int.ofNat_eq_natCast, Int.tmod_eq_emod_of_nonneg (Int.natCast_nonneg _)]
-  rw [← Int.natCast_mod]; by_cases h : x.toNat % n = 0 <;> simp [h] <;> exact_mod_cast fun hd => h (Nat.mod_eq_zero_of_dvd hd)
+  rw [← Int.natCast_mod]; by_cases h : x.toNat % n = 0 <;> simp [h]; exact_mod_cast fun hd => h (Nat.mod_eq_zero_of_dvd hd)
 
 theorem zero_extend_toNat (a : BitVec 32) {m : Nat} (h : 32 ≤ m) : (zero_extend (m := m) a).toNat = a.toNat := by
   simp only [zero_extend, Sail.BitVec.zeroExtend, BitVec.toNat_setWidth]
@@ -59,24 +59,24 @@ theorem match_ram (a : BitVec 32) (w : Nat) (hw0 : 0 < w) (hw : w ≤ 8) (h1 : A
     range_subset, zopz0zIzJ_u, BitVec.toNatInt, zero_extend, Sail.BitVec.zeroExtend, bits_of_physaddr, to_bits,
     Airbender.RAM_START, Airbender.RAM_END, RV.ROM_END, RV.RAM_END]
   have hw' : (get_slice_int 64 (↑w) 0 : BitVec 64).toNat = w := by
-    simp [get_slice_int, BitVec.toNat_ofInt]; omega
+    simp [get_slice_int]; omega
   have ha32 := a.isLt
   have e1 : (BitVec.zeroExtend 64 (BitVec.zeroExtend 34 a)).toNat = a.toNat := by simp; omega
-  simp [BitVec.toNat_sub, BitVec.toNat_add, hw', e1]
+  simp [BitVec.toNat_sub, BitVec.toNat_add, hw']
   rw [ite_eq_right (by omega), ite_eq_left (by omega)]
 
 theorem match_rom (a : BitVec 32) (w : Nat) (hw0 : 0 < w) (hw : w ≤ 8) (h2 : a.toNat + w ≤ Airbender.RAM_START) :
     matching_pma_region Airbender.memoryMap (.Physaddr (zero_extend (m := 34) a)) w =
       some (Airbender.region 0 Airbender.RAM_START true false true) := by
-  simp only [Airbender.RAM_START, Airbender.RAM_END, RV.ROM_END, RV.RAM_END] at h2
+  simp only [Airbender.RAM_START, RV.ROM_END] at h2
   simp only [matching_pma_region, matching_pma_region_bits_range, Airbender.memoryMap, Airbender.region,
     range_subset, zopz0zIzJ_u, BitVec.toNatInt, zero_extend, Sail.BitVec.zeroExtend, bits_of_physaddr, to_bits,
     Airbender.RAM_START, Airbender.RAM_END, RV.ROM_END, RV.RAM_END]
   have hw' : (get_slice_int 64 (↑w) 0 : BitVec 64).toNat = w := by
-    simp [get_slice_int, BitVec.toNat_ofInt]; omega
+    simp [get_slice_int]; omega
   have ha32 := a.isLt
   have e1 : (BitVec.zeroExtend 64 (BitVec.zeroExtend 34 a)).toNat = a.toNat := by simp; omega
-  simp [BitVec.toNat_sub, BitVec.toNat_add, hw', e1]
+  simp [BitVec.toNat_sub, BitVec.toNat_add, hw']
   refine ⟨?_, ?_, ?_⟩ <;> omega
 
 theorem page_mask_eq :

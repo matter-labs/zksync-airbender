@@ -21,7 +21,7 @@ theorem start_run (S : State) (hpc : S.pc = 0) (hc : CodeAt S 0 Code.start) :
   simp only [BitVec.ofNat_eq_ofNat] at *
   rv_steps 14 with hpc
   rv_ret
-  refine ⟨by rv_regs <;> (rw [hpc] <;> decide), by rv_regs, by rv_regs <;> decide, ?_⟩
+  refine ⟨by rv_regs, by rv_regs, by rv_regs; decide, ?_⟩
   intro a ha
   simp (disch := rv_disch) only [rv_state, write_outside]
 

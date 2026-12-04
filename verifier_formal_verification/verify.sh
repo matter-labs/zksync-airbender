@@ -29,6 +29,9 @@ echo "== 3. Lean build: spec, proofs, the Sail equivalence and the tests in one 
   Slop.Equiv.Decode Slop.Equiv.Final Slop.Sail.InterpreterMachine Image Test dump_image run_image) || { echo "FAIL: lake build"; exit 1; }
 echo "== 3b. Module budget: every module compiles in at most 30 s of CPU, alone (lean/scripts/module_budget.py)"
 (cd lean && python3 scripts/module_budget.py check) || { echo "FAIL: module budget"; exit 1; }
+echo "== 3c. No warnings: Lean and Lake report none for any module of ours (lean/scripts/no_warnings.py); dependencies"
+echo "   and the generated Sail model are not ours"
+(cd lean && python3 scripts/no_warnings.py .lake/verify-build-Human.log) || { echo "FAIL: warnings in our code"; exit 1; }
 
 echo "== 4. Final theorems (our spec, delegation runs, test vectors, our spec vs Sail): each proves its human/ statement,"
 echo "   standard axioms only (lean/check/Audit.lean)"

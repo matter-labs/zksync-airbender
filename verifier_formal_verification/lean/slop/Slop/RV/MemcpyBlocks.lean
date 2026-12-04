@@ -34,7 +34,7 @@ theorem memcpy_blk32 (A : Word) (S : State) (p q : Word)
   rv_clear_facts
   have h11' : S1.getReg 11#5 = q := by rw [hreg1 _ (by decide), h11]
   have h13' : S1.getReg 13#5 = p := by rw [hreg1 _ (by decide), h13]
-  simp only [Nat.reduceMul, Nat.zero_add, Nat.reduceAdd, BitVec.add_assoc, BitVec.reduceAdd] at hpc1 hm1
+  simp only [Nat.reduceMul, Nat.zero_add, BitVec.add_assoc, BitVec.reduceAdd] at hpc1 hm1
   rv_code_facts_range hc1 Code.memcpy 514 518
   rv_steps 4 with hpc1, h11', h13'
   rv_ret
@@ -47,8 +47,8 @@ theorem memcpy_blk32 (A : Word) (S : State) (p q : Word)
     exact copy_step _ p q 28 4 (by omega) (by omega)
   · intro i h14 h11 h13
     by_cases h0 : i = 0#5
-    · subst h0; simp only [next_r, store_r, r_set, ite_true]; exact (r_zero S).symm
-    · simp only [next_r, store_r, r_set, h0, h14, h11, h13, ite_false]
+    · subst h0; simp only [next_r, store_r, r_set]; exact (r_zero S).symm
+    · simp only [next_r, store_r, r_set, h14, h11, h13, ite_false]
       simp only [show ¬ (i = 0) from h0, ite_false]
       exact hreg1 i h14
 
@@ -74,7 +74,7 @@ theorem memcpy_blk16 (A : Word) (S : State) (p q : Word)
   rv_clear_facts
   have h11' : S1.getReg 11#5 = q := by rw [hreg1 _ (by decide), h11]
   have h13' : S1.getReg 13#5 = p := by rw [hreg1 _ (by decide), h13]
-  simp only [Nat.reduceMul, Nat.zero_add, Nat.reduceAdd, BitVec.add_assoc, BitVec.reduceAdd] at hpc1 hm1
+  simp only [Nat.reduceMul, Nat.zero_add, BitVec.add_assoc, BitVec.reduceAdd] at hpc1 hm1
   rv_code_facts_range hc1 Code.memcpy 526 530
   rv_steps 4 with hpc1, h11', h13'
   rv_ret
@@ -87,8 +87,8 @@ theorem memcpy_blk16 (A : Word) (S : State) (p q : Word)
     exact copy_step _ p q 12 4 (by omega) (by omega)
   · intro i h14 h11 h13
     by_cases h0 : i = 0#5
-    · subst h0; simp only [next_r, store_r, r_set, ite_true]; exact (r_zero S).symm
-    · simp only [next_r, store_r, r_set, h0, h14, h11, h13, ite_false]
+    · subst h0; simp only [next_r, store_r, r_set]; exact (r_zero S).symm
+    · simp only [next_r, store_r, r_set, h14, h11, h13, ite_false]
       simp only [show ¬ (i = 0) from h0, ite_false]
       exact hreg1 i h14
 
@@ -104,7 +104,7 @@ theorem memcpy_blk8 (A : Word) (S : State) (p q : Word)
   rv_code_facts_range hcode Code.memcpy 532 534
   obtain ⟨S1, hrun1, hpc1, hm1, hreg1⟩ := run_copy_pairs 14#5 11#5 13#5 (by decide) (by decide) (by decide) (by decide)
     (by decide) S.loadView p q 1 S (A + 2128#32) 0 hpc (by bv_omega) (by simp only [ROM_END]; bv_omega)
-    (by intro i hi; nat_cases i hi <;> simp only [rv_word, rv_state, Nat.reduceMul, Nat.reduceAdd, BitVec.reduceAdd,
+    (by intro i hi; nat_cases i hi; simp only [rv_word, rv_state, Nat.reduceMul, Nat.reduceAdd, BitVec.reduceAdd,
       and_self, *])
     h11 h13 (blockCopy_zero _ _ _).symm hp4 hq4 (by omega) (by simp only [ROM_END]; omega)
     (by simp only [RAM_END]; omega) (by simp only [RAM_END]; omega) (by omega)
@@ -114,7 +114,7 @@ theorem memcpy_blk8 (A : Word) (S : State) (p q : Word)
   rv_clear_facts
   have h11' : S1.getReg 11#5 = q := by rw [hreg1 _ (by decide), h11]
   have h13' : S1.getReg 13#5 = p := by rw [hreg1 _ (by decide), h13]
-  simp only [Nat.reduceMul, Nat.zero_add, Nat.reduceAdd, BitVec.add_assoc, BitVec.reduceAdd] at hpc1 hm1
+  simp only [Nat.reduceMul, Nat.zero_add, BitVec.add_assoc, BitVec.reduceAdd] at hpc1 hm1
   rv_code_facts_range hc1 Code.memcpy 534 538
   rv_steps 4 with hpc1, h11', h13'
   rv_ret
@@ -127,8 +127,8 @@ theorem memcpy_blk8 (A : Word) (S : State) (p q : Word)
     exact copy_step _ p q 4 4 (by omega) (by omega)
   · intro i h14 h11 h13
     by_cases h0 : i = 0#5
-    · subst h0; simp only [next_r, store_r, r_set, ite_true]; exact (r_zero S).symm
-    · simp only [next_r, store_r, r_set, h0, h14, h11, h13, ite_false]
+    · subst h0; simp only [next_r, store_r, r_set]; exact (r_zero S).symm
+    · simp only [next_r, store_r, r_set, h14, h11, h13, ite_false]
       simp only [show ¬ (i = 0) from h0, ite_false]
       exact hreg1 i h14
 
@@ -137,7 +137,7 @@ theorem memcpy_blk4 (A : Word) (S : State) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2160#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
     (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 4 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
-    (hq : q.toNat + 4 ≤ 4294967296) (hdisj : q.toNat + 4 ≤ p.toNat ∨ p.toNat + 4 ≤ q.toNat) :
+    (hq : q.toNat + 4 ≤ 4294967296) (_hdisj : q.toNat + 4 ≤ p.toNat ∨ p.toNat + 4 ≤ q.toNat) :
     ∃ m S', run m S = some S' ∧ S'.pc = A + 2176#32 ∧ S'.getReg 11#5 = q + 4#32 ∧ S'.getReg 13#5 = p + 4#32 ∧
       S'.loadView = blockCopy S.loadView p q 4 ∧ CodeAt S' A Code.memcpy ∧
       (∀ i : Reg, i ≠ 14#5 → i ≠ 11#5 → i ≠ 13#5 → S'.getReg i = S.getReg i) := by
@@ -151,8 +151,8 @@ theorem memcpy_blk4 (A : Word) (S : State) (p q : Word)
     exact copy_first _ p q 4 (by omega)
   · intro i h14 h11 h13
     by_cases h0 : i = 0#5
-    · subst h0; simp only [next_r, store_r, r_set, ite_true]; exact (r_zero S).symm
-    · simp only [next_r, store_r, r_set, h0, h14, h11, h13, ite_false, show ¬ (i = 0) from h0]
+    · subst h0; simp only [next_r, store_r, r_set]; exact (r_zero S).symm
+    · simp only [next_r, store_r, r_set, h14, h11, h13, ite_false, show ¬ (i = 0) from h0]
 
 /-- The 2-byte block of `memcpy`'s tail (`memcpy + 0x888`): `lh` / `sh`. -/
 theorem memcpy_blk2 (A : Word) (S : State) (p q : Word)
@@ -174,8 +174,8 @@ theorem memcpy_blk2 (A : Word) (S : State) (p q : Word)
     exact copy_first _ p q 2 (by omega)
   · intro i h14 h11 h13
     by_cases h0 : i = 0#5
-    · subst h0; simp only [next_r, store_r, r_set, ite_true]; exact (r_zero S).symm
-    · simp only [next_r, store_r, r_set, h0, h14, h11, h13, ite_false, show ¬ (i = 0) from h0]
+    · subst h0; simp only [next_r, store_r, r_set]; exact (r_zero S).symm
+    · simp only [next_r, store_r, r_set, h14, h11, h13, ite_false, show ¬ (i = 0) from h0]
 
 /-- The 1-byte block of `memcpy`'s tail (`memcpy + 0x8a0`): `lbu a1` / `sb`. -/
 theorem memcpy_blk1 (A : Word) (S : State) (p q : Word)
@@ -195,8 +195,8 @@ theorem memcpy_blk1 (A : Word) (S : State) (p q : Word)
     exact copy_first _ p q 1 (by omega)
   · intro i h11
     by_cases h0 : i = 0#5
-    · subst h0; simp only [next_r, store_r, r_set, ite_true]; exact (r_zero S).symm
-    · simp only [next_r, store_r, r_set, h0, h11, ite_false, show ¬ (i = 0) from h0]
+    · subst h0; simp only [next_r, store_r, r_set]; exact (r_zero S).symm
+    · simp only [next_r, store_r, r_set, h11, ite_false, show ¬ (i = 0) from h0]
 
 /-! Goal-directed forms: continue from the state after the block. -/
 

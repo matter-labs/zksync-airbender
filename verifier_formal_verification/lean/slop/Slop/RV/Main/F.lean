@@ -140,7 +140,7 @@ theorem main_f (U : State) (codeM codeF codeEP : List Word) (calleesEP : List (W
     rw [hS, jal_mem]
     apply hfr0 [⟨2, 24, 40, 1⟩] (by decide +kernel) (by sym_side) a
     intro R hR; simp only [List.mem_singleton] at hR; subst hR
-    simp only [Region.Outside, show (BitVec.ofNat 5 2 : Reg) = 2#5 from rfl, h2n]; omega
+    simp only [Region.Outside, h2n]; omega
   -- `fs_check`
   obtain ⟨m2, W, hrun2, hok, hbad⟩ := fs_check_run Afs Aep Aerr codeF codeEP calleesEP FEP hEP hEPr hEP4 hFEP hcalr
     S hpcS hAfs hAfsr (codeAt_of_rom hfs (by rw [hlenF]; simp only [ROM_END]; omega) sromS) hlenF hbA hbB j53 hj53

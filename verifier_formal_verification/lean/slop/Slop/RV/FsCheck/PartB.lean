@@ -35,7 +35,7 @@ theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.to
     (dj : decode j = some (.jal 1#5 (Aerr - (A + BitVec.ofNat 32 (4 * 112)))))
     (herr : CodeAt S2 Aerr Code.finish_error) (hAerr : Aerr.toNat % 4 = 0) (hAerrr : Aerr.toNat + 24 ≤ ROM_END)
     (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END + 80 ≤ (s.getReg 2#5).toNat)
-    (hsph : (s.getReg 2#5).toNat ≤ RAM_END) (hv : argOk (s.getReg 2#5) (s.getReg 11#5))
+    (_hsph : (s.getReg 2#5).toNat ≤ RAM_END) (hv : argOk (s.getReg 2#5) (s.getReg 11#5))
     (hra : (s.getReg 1#5).toNat % 4 = 0)
     (h2 : S2.getReg 2#5 = s.getReg 2#5 + 4294967232#32) (h9 : S2.getReg 9#5 = s.getReg 11#5)
     (h18 : S2.getReg 18#5 = 0x78000000#32) (h19 : S2.getReg 19#5 = 0x87ffffff#32)
@@ -76,13 +76,12 @@ theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.to
       S3.mem a = S2.mem a := fun a ha => by
     apply hfr3 [⟨2, 40, 44, 1⟩] (by decide +kernel) (by sym_side) a
     intro R hR; simp only [List.mem_singleton] at hR; subst hR
-    simp only [Region.Outside, show (BitVec.ofNat 5 2 : Reg) = 2#5 from rfl]; omega
+    simp only [Region.Outside]; omega
   have hdiff : S3.getReg 10#5 = 0#32 ↔ limbsMatch S2.mem (s.getReg 2#5 + 4294967256#32) (s.getReg 11#5) := by
     rw [(hrel3.2.2.1 10#5).2, show (FsB.σ.reg 10#5).val = 78 by decide +kernel,
       fsB_diff (ctxOf S2) (by show S2.getReg (BitVec.ofNat 5 18) = _; exact h18)
         (by show S2.getReg (BitVec.ofNat 5 19) = _; exact h19)]
-    simp only [ctxOf, limbsMatch, show (BitVec.ofNat 5 2 : Reg) = 2#5 from rfl, show (BitVec.ofNat 5 9 : Reg) = 9#5
-      from rfl, h2, h9, BitVec.add_assoc, BitVec.reduceAdd]
+    simp only [ctxOf, limbsMatch, h2, h9, BitVec.add_assoc, BitVec.reduceAdd]
   ------------------------------------------------------------------ the branch
   have wb : read S3.rom S3.pc 4 = 0x02051063#32 := by
     rw [hrom3, hpc3']

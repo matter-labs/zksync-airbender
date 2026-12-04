@@ -78,7 +78,7 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
 - `rust/` — Airbender-style no_std guest, build flags, `build.sh` (deterministic).
 - `lean/scripts/` — `modulize.py` (every file that can be a Lean module becomes one; re-run after adding files) and
   `module_budget.py` (`verify.sh`: every module compiles in at most 30 s of CPU), `check_trusted_code.py` (`verify.sh`:
-  the source scan of `Human/Trust.lean`).
+  the source scan of `Human/Trust.lean`), `no_warnings.py` (`verify.sh`: no warning in our modules).
 - `lean/check/` — `Audit.lean` (every final theorem, its statement and axioms) and `TrustCheck.lean` (the environment
   checks of `Human/Trust.lean`), both run by `verify.sh`.
 - `sail/` — scripts and pins to regenerate the Sail RV32 Lean model; `sail/fetch-lean-sail.sh` fetches the pinned lean-sail

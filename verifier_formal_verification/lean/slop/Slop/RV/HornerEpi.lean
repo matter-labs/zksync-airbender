@@ -22,7 +22,7 @@ registers from the frame and returns. -/
 theorem horner_epi (A sp0 out ra v8 v9 v18 v19 v20 : Word) (S : State) (hA : A.toNat % 4 = 0)
     (hAr : A.toNat + 168 ≤ 4194304) (hcode : CodeAt S A Code.ext4_horner) (hpc : S.pc = A + 104#32)
     (h2 : S.getReg 2#5 = sp0 + 4294967248#32) (h9 : S.getReg 9#5 = out)
-    (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 ≤ sp0.toNat) (hhi : sp0.toNat ≤ 4294967296)
+    (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 ≤ sp0.toNat) (_hhi : sp0.toNat ≤ 4294967296)
     (ho4 : out.toNat % 4 = 0) (hos : sp0.toNat ≤ out.toNat) (hor : out.toNat + 16 ≤ 4294967296)
     (hra : ra.toNat % 4 = 0)
     (h1 : read S.mem (sp0 + 4294967292#32) 4 = ra) (h8 : read S.mem (sp0 + 4294967288#32) 4 = v8)
@@ -46,7 +46,7 @@ theorem horner_epi (A sp0 out ra v8 v9 v18 v19 v20 : Word) (S : State) (hA : A.t
   have hL : ((Code.ext4_horner.drop 26).take 15).length = 15 := rfl
   obtain ⟨T, hrun, hpcT, hrel, -, hout, hfr⟩ := block_ret 26 15 HEpi.instrs HEpi.σ
     [⟨2, 0, 48, 4⟩, ⟨9, 0, 16, 4⟩] [(⟨9, 0, 16, 4⟩, ⟨2, 0, 48, 4⟩)] HEpi.dec HEpi.run (by decide)
-    (by rw [hpc]; try rfl) (by bv_omega) (by rw [show Code.ext4_horner.length = 42 from rfl]; simp only [ROM_END]; omega) hcode (by decide +kernel)
+    (by rw [hpc]) (by bv_omega) (by rw [show Code.ext4_horner.length = 42 from rfl]; simp only [ROM_END]; omega) hcode (by decide +kernel)
     (by sym_side) (by sym_side) (by decide +kernel)
     (fun S' h => by
       rw [Rel.reg_load _ HEpi.run h 1#5 2 44#32 (by decide) (by decide +kernel) (by decide +kernel), fr _ _ _ (by decide) h1]

@@ -79,7 +79,7 @@ theorem memcpy_epi (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 �
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1984#32 ∨ S.pc = A + 2216#32) (sp0 ra0 s00 : Word)
     (h2 : S.getReg 2#5 = sp0 + 4294967280#32) (hra : read S.mem (sp0 + 4294967292#32) 4 = ra0)
     (hs0 : read S.mem (sp0 + 4294967288#32) 4 = s00) (hsp : sp0.toNat % 16 = 0) (hsp1 : 4194304 + 16 ≤ sp0.toNat)
-    (hsp2 : sp0.toNat ≤ 4294967296) (hra4 : ra0.toNat % 4 = 0) :
+    (_hsp2 : sp0.toNat ≤ 4294967296) (hra4 : ra0.toNat % 4 = 0) :
     ∃ m S', run m S = some S' ∧ S'.pc = ra0 ∧ S'.loadView = S.loadView ∧ S'.getReg 2#5 = sp0 ∧ S'.getReg 8#5 = s00 ∧
       S'.getReg 1#5 = ra0 ∧ (∀ i : Reg, i ≠ 1#5 → i ≠ 2#5 → i ≠ 8#5 → S'.getReg i = S.getReg i) := by
   rcases hpc with hpc | hpc
@@ -150,7 +150,7 @@ theorem memcpy_aligned (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 16
     (hsp : (S.getReg 2#5).toNat % 16 = 0) (hsp1 : 4194304 + 16 ≤ (S.getReg 2#5).toNat)
     (hsp2 : (S.getReg 2#5).toNat ≤ 4294967296) (hra : (S.getReg 1#5).toNat % 4 = 0)
     (hfd : d.toNat + n + 16 ≤ (S.getReg 2#5).toNat ∨ (S.getReg 2#5).toNat ≤ d.toNat)
-    (hfs : s.toNat + n + 16 ≤ (S.getReg 2#5).toNat ∨ (S.getReg 2#5).toNat ≤ s.toNat) :
+    (_hfs : s.toNat + n + 16 ≤ (S.getReg 2#5).toNat ∨ (S.getReg 2#5).toNat ≤ s.toNat) :
     ∃ m S', run m S = some S' ∧ S'.pc = S.getReg 1#5 ∧
       S'.loadView = blockCopy (write (write S.loadView (S.getReg 2#5 + 4294967292#32) (S.getReg 1#5) 4)
         (S.getReg 2#5 + 4294967288#32) (S.getReg 8#5) 4) d s n ∧
@@ -172,7 +172,7 @@ theorem memcpy_aligned (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 16
     rv_name T hT
     refine run_cont (memcpy_tail32 A d s T.loadView hA hAr hd4 hs4 n 0 n hd hdn hsn hdisj hsmall (by omega) (by omega) T
       ?_ (by rw [← hT]; rv_regs) (by rw [← hT]; rv_regs; (try rw [h11]); bv_omega)
-      (by rw [← hT]; rv_regs; (try rw [h10]); bv_omega) (by rw [← hT]; rv_regs; exact h12) (blockCopy_zero _ _ _).symm) ?_
+      (by rw [← hT]; rv_regs; bv_omega) (by rw [← hT]; rv_regs; exact h12) (blockCopy_zero _ _ _).symm) ?_
     · exact codeAt_of_rom hcode (by rw [memcpy_length]; simp only [ROM_END]; omega) (by rw [← hT]; rv_rom_eq)
     · intro S1 ⟨hpc1, hm1, hc1, hreg1⟩
       refine memcpy_finish A hA hAr S T S1 d s n hd hdn hsp hsp1 hsp2 hra hfd
@@ -182,7 +182,7 @@ theorem memcpy_aligned (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 16
       rw [← hT]
       by_cases h0 : i = 0#5
       · subst h0; rw [r_zero5, r_zero5]
-      · simp only [rv_state, r_set, jump_r, next_r, h0, h2, h8, h13, ite_false, show ¬ (i = 0) from h0]
+      · simp only [rv_state, r_set, jump_r, next_r, h0, h2, h8, h13, ite_false]
   · have hb : Cond.holds Cond.ltu (BitVec.ofNat 32 n) 64#32 = false := by
       simp only [Cond.holds, BitVec.ult, hnt]; simp; omega
     rv_branch_not_taken with hpc, h12, hb
@@ -193,7 +193,7 @@ theorem memcpy_aligned (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 16
       exact codeAt_of_rom hcode (by rw [memcpy_length]; simp only [ROM_END]; omega) (by rw [← hT]; rv_rom_eq)
     refine run_cont (memcpy_loop A d s T.loadView hA hAr hd4 hs4 n hd hdn hsn hdisj (n / 64 - 1) T 0 (by omega)
       (by omega) (by omega) hTc (by rw [← hT]; rv_regs) (by rw [← hT]; rv_regs; (try rw [h11]); bv_omega)
-      (by rw [← hT]; rv_regs; (try rw [h10]); bv_omega) (by rw [← hT]; rv_regs; rw [h12, Nat.sub_zero])
+      (by rw [← hT]; rv_regs; bv_omega) (by rw [← hT]; rv_regs; rw [h12, Nat.sub_zero])
       (by rw [← hT]; rv_regs) (blockCopy_zero _ _ _).symm) ?_
     intro S1 ⟨hpc1, h111, h131, h121, hm1, hc1, hreg1⟩
     refine run_cont (memcpy_tail32 A d s T.loadView hA hAr hd4 hs4 n (0 + 64 * (n / 64 - 1 + 1)) ((n - 0) % 64) hd hdn hsn
@@ -207,6 +207,6 @@ theorem memcpy_aligned (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 16
     rw [← hT]
     by_cases h0 : i = 0#5
     · subst h0; rw [r_zero5, r_zero5]
-    · simp only [rv_state, r_set, jump_r, next_r, h0, h2, h8, h13, h14, ite_false, show ¬ (i = 0) from h0]
+    · simp only [rv_state, r_set, jump_r, next_r, h0, h2, h8, h13, h14, ite_false]
 
 end RV

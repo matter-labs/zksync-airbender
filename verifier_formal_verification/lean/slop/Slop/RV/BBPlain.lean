@@ -63,7 +63,7 @@ theorem mm_raw (x y : Word) (hy : y.toNat < BabyBearP) :
   have hc : (if (LO + ML).ult ML = true then (1 : Word) else 0).toNat = if L = 0 then 0 else 1 := by
     have : (LO + ML).toNat = 0 := by rw [BitVec.toNat_add, hlo, hml]; exact hz
     simp only [BitVec.ult, decide_eq_true_eq, this]
-    split <;> split <;> simp_all <;> omega
+    split <;> split <;> simp_all; omega
   generalize (if (LO + ML).ult ML = true then (1 : Word) else 0) = CW at *
   have hT : (HI + MH + CW).toNat = H + MP / 2 ^ 32 + (if L = 0 then 0 else 1) := by
     have : (if L = 0 then 0 else 1) ≤ 1 := by split <;> simp
@@ -140,7 +140,7 @@ macro "lin_cluster" : tactic => `(tactic| (
 
 /-! To `F`. -/
 theorem modp_cast (t : Nat) : ((t % BabyBearP : Nat) : F) = t := natCast_mod_p t
-theorem amN_cast (a b : Nat) : ((amN a b : Nat) : F) = a + b := by simp [amN, natCast_mod_p]
+theorem amN_cast (a b : Nat) : ((amN a b : Nat) : F) = a + b := by simp [amN]
 theorem smN_cast (a b : Nat) (hb : b ≤ BabyBearP) : ((smN a b : Nat) : F) = a - b := by
   simp only [smN, natCast_mod_p]; rw [Nat.cast_sub (by omega)]; push_cast; simp
 theorem mm_F {t : Nat} {x y : Word} (h : t % BabyBearP = x.toNat * y.toNat * RINV % BabyBearP) :

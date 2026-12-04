@@ -19,7 +19,7 @@ def polyPre (C : List Word) : State → Prop := fun s =>
 def polyPost (C : List Word) : State → State → Prop := fun s s' =>
   (s'.getReg 10).toNat ≤ P ∧ (s'.getReg 10).toNat % P = polyW C (s.getReg 12).toNat % P
 
-theorem ofNat_shl2 (n : Nat) (h : n < 2 ^ 30) : BitVec.ofNat 32 n <<< 2 = BitVec.ofNat 32 (4 * n) := by
+theorem ofNat_shl2 (n : Nat) (_h : n < 2 ^ 30) : BitVec.ofNat 32 n <<< 2 = BitVec.ofNat 32 (4 * n) := by
   apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
   omega

@@ -12,12 +12,12 @@ set_option linter.deprecated false
 namespace RV
 set_option maxHeartbeats 400000
 
-theorem and_bit (R i : Nat) (hi : i < 32) :
+theorem and_bit (R i : Nat) (_hi : i < 32) :
     BitVec.ofNat 32 R &&& BitVec.ofNat 32 (2 ^ i) = if R / 2 ^ i % 2 = 1 then BitVec.ofNat 32 (2 ^ i) else 0#32 := by
   apply BitVec.eq_of_getLsbD_eq; intro j hj
   simp only [BitVec.getLsbD_and, BitVec.getLsbD_ofNat, Nat.testBit_two_pow, hj, decide_true, Bool.true_and]
   split <;> rename_i h <;>
-    simp only [BitVec.getLsbD_ofNat, Nat.testBit_two_pow, BitVec.getLsbD_zero, hj, decide_true, Bool.true_and] <;>
+    simp only [BitVec.getLsbD_ofNat, Nat.testBit_two_pow, hj, decide_true, Bool.true_and] <;>
     by_cases hji : i = j <;> simp [hji, Nat.testBit_eq_decide_div_mod_eq] <;> subst hji <;> omega
 
 theorem getReg_ite_zero (S : State) (i : Reg) : (if i = 0 then 0 else S.getReg i) = S.getReg i := by
@@ -29,7 +29,7 @@ theorem getReg_ite_zero (S : State) (i : Reg) : (if i = 0 then 0 else S.getReg i
 1-byte block if needed: ends at one of the two epilogues. -/
 theorem memcpy_tail1 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 4294967296) (hsn : s.toNat + n ≤ 4294967296)
-    (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (hR : R < 64) (hcn : c + R % 2 ≤ n)
+    (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (_hR : R < 64) (hcn : c + R % 2 ≤ n)
     (S : State) (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1976#32 ∨ S.pc = A + 2200#32)
     (h11 : S.getReg 11#5 = s + BitVec.ofNat 32 c) (h13 : S.getReg 13#5 = d + BitVec.ofNat 32 c)
     (h12 : S.getReg 12#5 = BitVec.ofNat 32 R) (hm : S.loadView = blockCopy N d s c) :

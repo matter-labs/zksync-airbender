@@ -389,7 +389,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
         obtain ⟨-, -, -, -, hv, vv, -⟩ := add_rel c hrel hcok _ _ ha
         obtain ⟨h1, h2, h3, h4⟩ := step_reg c hrel hcok _ v ha rd ⟨v, v, 0, none⟩ rfl ⟨hv, hv, by simp, by simp⟩
         refine ⟨h1, h2, h3, (S.setReg rd (mopVal o (S.getReg rs1) (S.getReg rs2) (S.getReg rd))).nextInstr, rfl, ?_,
-          fun _ => by simp only [exec, hrd, ite_false]⟩
+          fun _ => by simp only [exec]⟩
         simp only [Node.eval] at h4
         rw [← (hrel.2.2.1 rs1).2, ← (hrel.2.2.1 rs2).2] at h4
         convert h4 using 3
@@ -462,7 +462,7 @@ theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ
           have hv : (if sg then (read S.mem (σ.pool.val c (σ.reg rs1).base + ((σ.reg rs1).off + off)) n).setWidth (8 * n)
               |>.signExtend 32 else read S.mem (σ.pool.val c (σ.reg rs1).base + ((σ.reg rs1).off + off)) n) =
               σ.pool.val c x.val := by
-            rw [hrel.2.2.2.2, hread]; subst hn4; cases sg <;> simp [sext_word]
+            rw [hrel.2.2.2.2, hread]; subst hn4; cases sg <;> simp
           rw [hv]
         | none =>
           simp only at hstep

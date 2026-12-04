@@ -56,7 +56,7 @@ theorem read_byte (m : Word → BitVec 8) (s : Word) (n k : Nat) (hn : n ≤ 4) 
       have h1 : 8 * (k + 1) + j < 32 := by omega
       have h2 : ¬ (8 * (k + 1) + j < 8) := by omega
       have e : 8 * (k + 1) + j - 8 = 8 * k + j := by omega
-      simp [BitVec.getLsbD_ushiftRight, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, hj, h1, h2, e,
+      simp [BitVec.getLsbD_ushiftRight, hj, h1, h2, e,
         BitVec.getLsbD_of_ge (m s) _ (by omega : 8 ≤ 8 * (k + 1) + j)]
       rw [BitVec.getLsbD_eq_getElem (by omega)]
 

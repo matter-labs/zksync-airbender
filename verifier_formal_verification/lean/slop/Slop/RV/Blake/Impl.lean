@@ -45,7 +45,7 @@ theorem blake2s_compress_impl (A : Word) :
     ⟨hcall.2.2.2.2.2.1, hcall.2.2.2.2.1⟩
   simp only [ROM_END] at hsp'
   apply returnsW_of_sym _ Blake.instrs Blake.σ s 160 132 [rSp, rSt] [(rSp, rSt)] _ Blake.dec Blake.run hcall
-  all_goals first | decide +kernel | sym_side | skip
+  all_goals try first | decide +kernel | sym_side
   intro S' _ hout
   set c := ctxOf s
   -- the loads and the registers
@@ -73,7 +73,7 @@ theorem blake2s_compress_impl (A : Word) :
     · exact ld 45 _ (by decide +kernel) (by decide +kernel)
   have hM : Blake.M c = wordsAt s.mem (s.getReg 10#5 + 64#32) 16 := by
     apply Vector.ext; intro i hi
-    simp only [wordsAt, Vector.getElem_ofFn, BitVec.add_assoc, BitVec.reduceAdd]
+    simp only [wordsAt, Vector.getElem_ofFn, BitVec.add_assoc]
     interval_cases i
     · exact ld 41 _ (by decide +kernel) (by decide +kernel)
     · exact ld 48 _ (by decide +kernel) (by decide +kernel)

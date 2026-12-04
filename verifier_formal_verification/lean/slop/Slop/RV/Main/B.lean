@@ -84,7 +84,7 @@ theorem main_b (T : State) (codeM codeB : List Word) (Aep Ab : Word) (codeEP : L
     rw [hS1, jal_mem]
     apply hfr3 [⟨2, 0, 112, 1⟩] (by decide +kernel) (by sym_side) a
     intro R hR; simp only [List.mem_singleton] at hR; subst hR
-    simp only [Region.Outside, show (BitVec.ofNat 5 2 : Reg) = 2#5 from rfl]; omega
+    simp only [Region.Outside]; omega
   obtain ⟨n2, S2, hrun2, hpc2, hpost2, hcs2, hmem2⟩ := hEP S1 hpc1
     (fun c hc => codeAt_of_rom (hcal c hc) (by have := hcalr c hc; simp only [ROM_END]; omega) s1rom)
     ⟨(by rw [hpc1]; exact codeAt_of_rom hEPc (by simp only [ROM_END]; omega) s1rom),

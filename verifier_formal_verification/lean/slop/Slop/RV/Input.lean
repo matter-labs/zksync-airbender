@@ -162,7 +162,7 @@ theorem run_reads : ∀ (ps : List (Reg × Word)) (R : State) (rest : List Word)
     simp only [List.map_cons, List.cons_append] at hin
     simp only [List.length_cons] at hrom
     have h0 := hdec 0 (by simp)
-    simp only [BitVec.add_zero, List.getElem_cons_zero, Nat.mul_zero, BitVec.ofNat_eq_ofNat] at h0
+    simp only [BitVec.add_zero, List.getElem_cons_zero, Nat.mul_zero] at h0
     have hs := step_read R _ rd v _ hpc (by omega) rfl h0 hin
     have hpc1 : ((R.setReg rd v).nextInstr.withInput (ps.map (·.2) ++ rest)).pc = R.pc + 4 := rfl
     have ih := run_reads ps ((R.setReg rd v).nextInstr.withInput (ps.map (·.2) ++ rest)) rest rfl

@@ -23,7 +23,7 @@ theorem horner_loop (A T X sp0 : Word) (codeM : List Word) (calleesM : List (Wor
     (hA4 : A.toNat % 4 = 0) (hAr : A.toNat + 168 + 4 * codeM.length ≤ 4194304)
     (hcal : ∀ c ∈ calleesM, c.1.toNat + 4 * c.2.length ≤ 4194304)
     (C : ℕ → E4) (x : E4) (n : Nat)
-    (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 + FM ≤ sp0.toNat) (hhi : sp0.toNat ≤ 4294967296)
+    (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 + FM ≤ sp0.toNat) (_hhi : sp0.toNat ≤ 4294967296)
     (hX4 : X.toNat % 4 = 0) (hXs : sp0.toNat ≤ X.toNat) (hXr : X.toNat + 16 ≤ 4294967296)
     (hT4 : T.toNat % 4 = 0) (hTs : sp0.toNat ≤ T.toNat) (hTr : T.toNat + 16 * n ≤ 4294967296) :
     ∀ k (S : State), 1 ≤ k → k ≤ n →

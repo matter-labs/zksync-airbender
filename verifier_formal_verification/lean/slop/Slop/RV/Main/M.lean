@@ -74,7 +74,7 @@ theorem main_m (U : State) (codeM : List Word) (Am : Word) (codeS : List Word)
   have romS : S.rom = U.rom := by rw [hSd, withInput_rom, hS0, set_rom, jump_rom, hrom0, hU0, withInput_rom]
   have hAmr' := hAmr
   have hFS' := hFS
-  simp only [ROM_END, RAM_END] at hAmr' hFS'
+  simp only [ROM_END] at hAmr' hFS'
   obtain ⟨m, T, hT, hok, hbad⟩ := merkle_check_run Am codeS calleesS FS al len hS S (96 + FS) root path rest hpcS
     hAm hAmr hSr hcalr
     (codeAt_of_rom hcode (by rw [show Code.merkle_check.length = 111 from rfl]; simp only [ROM_END]; omega) romS)

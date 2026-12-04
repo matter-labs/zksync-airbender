@@ -81,10 +81,10 @@ theorem bytesOfW_eq (code : List Word) : bytesOfW code = bytesOf code := by
     | cons w ws ih =>
       simp only [bytesOfW]
       rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ 4 ≤ k) with h | h | h | h | h
-      · subst h; simp <;> rfl
-      · subst h; simp <;> rfl
-      · subst h; simp <;> rfl
-      · subst h; simp <;> rfl
+      · subst h; simp
+      · subst h; simp; rfl
+      · subst h; simp; rfl
+      · subst h; simp; rfl
       · obtain ⟨j, rfl⟩ : ∃ j, k = j + 4 := ⟨k - 4, by omega⟩
         simp only [List.getElem_cons_succ]
         rw [ih j (by simp only [bytesOfW_length, List.length_cons] at h1 ⊢; omega)
