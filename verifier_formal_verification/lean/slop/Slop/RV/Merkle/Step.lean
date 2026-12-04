@@ -1,9 +1,12 @@
-import Slop.RV.CallW
-import Slop.RV.CopyRun
-import Slop.RV.Merkle.Block
-import Slop.RV.Merkle.Contract
-import Slop.RV.Merkle.StepRuns
-import Slop.Block.Block
+module
+public import Slop.RV.CallW
+public import Slop.RV.CopyRun
+public import Slop.RV.Merkle.Block
+public import Slop.RV.Merkle.Contract
+public import Slop.RV.Merkle.StepRuns
+public import Slop.Block.Block
+
+@[expose] public section
 
 /-! `merkle_step(st, right, sib)`: one level of a Merkle path, the node in `st.state` and the sibling at `sib` into
 the parent (`Spec.hash2`): the side branch (by steps), the block (`merkle_block`), a tail call of

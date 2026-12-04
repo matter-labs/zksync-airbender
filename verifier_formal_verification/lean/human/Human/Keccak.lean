@@ -1,4 +1,7 @@
-import Mathlib.Data.Fin.VecNotation
+module
+public import Mathlib.Data.Fin.VecNotation
+
+@[expose] public section
 
 /-! # Keccak-f[1600] (FIPS 202, §3.2): 25 lanes of 64 bits, lane `(x, y)` at index `x + 5y`; a round is
 `ι ∘ χ ∘ π ∘ ρ ∘ θ`; 24 rounds. Used by Airbender's Keccak delegations (`Delegations`). -/

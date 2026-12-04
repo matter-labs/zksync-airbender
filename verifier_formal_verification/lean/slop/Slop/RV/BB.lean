@@ -1,4 +1,7 @@
-import Human.SpecExt4
+module
+public import Human.SpecExt4
+
+@[expose] public section
 
 /-! BabyBear in Montgomery form: what a register value means (`mont`), the field opcodes on it, and the Ext4
 product formula. -/

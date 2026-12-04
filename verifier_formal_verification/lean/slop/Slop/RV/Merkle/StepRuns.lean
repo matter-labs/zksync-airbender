@@ -1,5 +1,10 @@
-import Slop.Sym.Meta
-import Slop.RV.Code.merkle_step
+module
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+public import Slop.RV.Code.merkle_step
+public meta import Slop.RV.Code.merkle_step
+
+@[expose] public section
 
 /-! The symbolic runs of `merkle_step`'s start (for `RV/Merkle/Step.lean`; the delegation build's `merkle_step`
 starts with the same nine words): the frame (words 0 … 3), the halves swapped (5, 6), the node as the left half (8). -/

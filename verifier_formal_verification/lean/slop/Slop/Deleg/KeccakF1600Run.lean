@@ -1,5 +1,8 @@
-import Slop.Deleg.KeccakF1600
-import Slop.Deleg.KeccakRun
+module
+public import Slop.Deleg.KeccakF1600
+public import Slop.Deleg.KeccakRun
+
+@[expose] public section
 
 /-! 361 Keccak-f1600 calls from `x10 = 0` (per round 5 column parity, 5 θ+ρ, 5 χ; then one column parity) are
 Keccak-f[1600] (`keccak_f1600_run`). -/

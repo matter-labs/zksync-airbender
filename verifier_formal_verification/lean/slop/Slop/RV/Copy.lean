@@ -1,4 +1,7 @@
-import Slop.RV.Mem
+module
+public import Slop.RV.Mem
+
+@[expose] public section
 
 set_option linter.deprecated false
 

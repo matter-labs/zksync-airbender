@@ -1,7 +1,10 @@
-import Slop.RV.Horner
-import Slop.RV.MulAdd.Impl
-import Slop.RV.Ext4Poly.PartA
-import Slop.RV.Ext4Poly.PartB
+module
+public import Slop.RV.Horner
+public import Slop.RV.MulAdd.Impl
+public import Slop.RV.Ext4Poly.PartA
+public import Slop.RV.Ext4Poly.PartB
+
+@[expose] public section
 
 /-! `ext4_poly(out, y)` in plain Rust: block A (`new` on `y`), `ext4_horner` over `COEFFS4` (with the plain
 `ext4_mul_add`), block B (`to_u32`). -/

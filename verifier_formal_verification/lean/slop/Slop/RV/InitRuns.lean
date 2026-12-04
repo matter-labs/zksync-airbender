@@ -1,5 +1,10 @@
-import Slop.Sym.Meta
-import Slop.RV.Code.init
+module
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+public import Slop.RV.Code.init
+public meta import Slop.RV.Code.init
+
+@[expose] public section
 
 /-! The symbolic runs of `init`'s straight-line blocks (for `RV/Init.lean`), on the words both images share: the
 prologue and the first two loads (words 0 … 7), the second (9, 10), the copy's arguments (12 … 16), the empty

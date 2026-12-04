@@ -1,4 +1,7 @@
 
+module
+
+@[expose] public section
 /-! # What a reader of this spec must trust
 
 Everything the final theorems (`Human/Theorems.lean`, `HumanSail/Theorems.lean`, `Human/DelegationRuns.lean`) claim is

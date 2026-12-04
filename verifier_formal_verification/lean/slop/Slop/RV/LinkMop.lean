@@ -1,27 +1,30 @@
-import Slop.RV.Link
-import ImageMop
-import Slop.RV.Code.COEFFS
-import Slop.RV.Code.COEFFS4
-import Slop.RV.Code.add_mod
-import Slop.RV.Code.blake2s_compress_mop
-import Slop.RV.Code.combine
-import Slop.RV.Code.double
-import Slop.RV.Code.ext4_horner
-import Slop.RV.Code.ext4_mul_add_mop
-import Slop.RV.Code.ext4_poly_mop
-import Slop.RV.Code.finish_error
-import Slop.RV.Code.finish_success
-import Slop.RV.Code.finish_success_extended
-import Slop.RV.Code.fs_check_mop
-import Slop.RV.Code.inc
-import Slop.RV.Code.init_mop
-import Slop.RV.Code.main_mop
-import Slop.RV.Code.memcpy
-import Slop.RV.Code.merkle_check
-import Slop.RV.Code.merkle_step_mop
-import Slop.RV.Code.mul_mod
-import Slop.RV.Code.poly_eval
-import Slop.RV.Code.start
+module
+public import Slop.RV.Link
+public import ImageMop
+public import Slop.RV.Code.COEFFS
+public import Slop.RV.Code.COEFFS4
+public import Slop.RV.Code.add_mod
+public import Slop.RV.Code.blake2s_compress_mop
+public import Slop.RV.Code.combine
+public import Slop.RV.Code.double
+public import Slop.RV.Code.ext4_horner
+public import Slop.RV.Code.ext4_mul_add_mop
+public import Slop.RV.Code.ext4_poly_mop
+public import Slop.RV.Code.finish_error
+public import Slop.RV.Code.finish_success
+public import Slop.RV.Code.finish_success_extended
+public import Slop.RV.Code.fs_check_mop
+public import Slop.RV.Code.inc
+public import Slop.RV.Code.init_mop
+public import Slop.RV.Code.main_mop
+public import Slop.RV.Code.memcpy
+public import Slop.RV.Code.merkle_check
+public import Slop.RV.Code.merkle_step_mop
+public import Slop.RV.Code.mul_mod
+public import Slop.RV.Code.poly_eval
+public import Slop.RV.Code.start
+
+@[expose] public section
 
 /-! Link check for the Mop image: the code the proofs use, by address, is in the image bytes. -/
 

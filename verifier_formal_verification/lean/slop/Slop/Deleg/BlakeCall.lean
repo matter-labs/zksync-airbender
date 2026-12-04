@@ -1,4 +1,7 @@
-import Slop.Deleg.Calls
+module
+public import Slop.Deleg.Calls
+
+@[expose] public section
 
 /-! The Blake2s round function (CSR `0x7c7`), 7 or 10 rounds, any mode: one call (`blakeRound_mode_call`). -/
 

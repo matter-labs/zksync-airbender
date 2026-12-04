@@ -1,7 +1,14 @@
-import Slop.RV.Blake.Impl
-import Slop.Sym.Meta
-import Slop.RV.Code.merkle_step_mop
-import Slop.RV.Merkle.Block
+module
+public import Slop.RV.Blake.Impl
+public meta import Slop.RV.Blake.Impl
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+public import Slop.RV.Code.merkle_step_mop
+public meta import Slop.RV.Code.merkle_step_mop
+public import Slop.RV.Merkle.Block
+public meta import Slop.RV.Merkle.Block
+
+@[expose] public section
 
 /-! `merkle_step` of the delegation build (evaluator: block at `+128`, counter at `+192`), its straight-line middle (words 9 … 70, after the side branch has put the left half's pointer in
 `a1` and the right half's in `a2`): the block `left ‖ right` at `st + 128`, the configured IV at `st`, the counter

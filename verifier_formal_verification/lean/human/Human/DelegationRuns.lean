@@ -1,5 +1,8 @@
-import Human.RV32
-import Human.SpecMerkle
+module
+public import Human.RV32
+public import Human.SpecMerkle
+
+@[expose] public section
 
 /-! # Runs of delegation calls (statements only)
 

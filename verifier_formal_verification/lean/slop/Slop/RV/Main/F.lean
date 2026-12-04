@@ -1,6 +1,9 @@
-import Slop.RV.Main.B
-import Slop.RV.FsCheck.Impl
-import Slop.RV.Input
+module
+public import Slop.RV.Main.B
+public import Slop.RV.FsCheck.Impl
+public import Slop.RV.Input
+
+@[expose] public section
 
 /-! `main`, Fiat–Shamir part (both images): the prover's claim `v` (four input reads, `csrrw a0 … a3, 0x7c0, x0`),
 stored at `sp + 0x18`, and `fs_check(BLAKE, &v)`; from `main + 0x114` to `main + 0x140`. A right claim returns, a

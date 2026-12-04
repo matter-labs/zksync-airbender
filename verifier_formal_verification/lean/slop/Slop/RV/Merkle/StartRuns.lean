@@ -1,5 +1,10 @@
-import Slop.Sym.Meta
-import Slop.RV.Code.merkle_check
+module
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+public import Slop.RV.Code.merkle_check
+public meta import Slop.RV.Code.merkle_check
+
+@[expose] public section
 
 /-! The symbolic runs of `merkle_check`'s start and loop (for `RV/Merkle/Check.lean`, `RV/Merkle/Loop.lean`): the
 prologue (words 0 … 14), `li a1, 32` (24), the leaf's loads and `lui s10` (26 … 34), the leaf's stores into

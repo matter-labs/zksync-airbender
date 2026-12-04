@@ -1,4 +1,7 @@
-import Slop.RV.BB
+module
+public import Slop.RV.BB
+
+@[expose] public section
 
 /-! Lemmas for the plain-Rust BabyBear ops (`ops/basic.rs`): Montgomery reduction with `mul`/`mulhu`, and the
 branch-free conditional the compiler emits. -/

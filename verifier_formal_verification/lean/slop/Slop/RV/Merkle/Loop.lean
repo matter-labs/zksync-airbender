@@ -1,10 +1,13 @@
-import Slop.RV.Merkle.MFrame
-import Slop.RV.Merkle.Contract
-import Slop.RV.Merkle.StartRuns
-import Slop.RV.Code.finish_error
-import Slop.Block.Block
-import Slop.RV.CallW
-import Slop.RV.Frame
+module
+public import Slop.RV.Merkle.MFrame
+public import Slop.RV.Merkle.Contract
+public import Slop.RV.Merkle.StartRuns
+public import Slop.RV.Code.finish_error
+public import Slop.Block.Block
+public import Slop.RV.CallW
+public import Slop.RV.Frame
+
+@[expose] public section
 
 /-! `merkle_check`, the loop (from word 46, `k ≥ 1` levels to go): read the side word and the sibling, call
 `merkle_step` (any implementation of its contract), count down; at 0, the start of the end (word 68, `mc_exit`)

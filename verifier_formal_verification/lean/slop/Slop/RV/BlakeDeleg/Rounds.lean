@@ -1,6 +1,9 @@
-import Slop.RV.Delegate
-import Human.SpecBlake
-import Mathlib.Tactic.IntervalCases
+module
+public import Slop.RV.Delegate
+public import Human.SpecBlake
+public import Mathlib.Tactic.IntervalCases
+
+@[expose] public section
 
 /-! Airbender's Blake2s round-function delegation (CSR `0x7c7`), 7 rounds in normal mode: one call
 (`blakeRound_call`), and the seven calls of a compression (`blake_rounds`) = `Spec.compress`. -/

@@ -1,10 +1,13 @@
-import Human.RV32
-import Human.Spec
-import Human.SpecBlake
-import Human.SpecMerkle
-import DelegationsTest
-import Image
-import ImageMop
+module
+public import Human.RV32
+public import Human.Spec
+public import Human.SpecBlake
+public import Human.SpecMerkle
+public import DelegationsTest
+public import Image
+public import ImageMop
+
+@[expose] public section
 open RV
 
 /-! Sanity check of human/RV32 (compiled, not a proof): run both images concretely from address 0 for a few inputs

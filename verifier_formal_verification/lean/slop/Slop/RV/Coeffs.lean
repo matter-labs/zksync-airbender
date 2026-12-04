@@ -1,5 +1,8 @@
-import Slop.RV.PolyLoop
-import Slop.RV.Code.COEFFS
+module
+public import Slop.RV.PolyLoop
+public import Slop.RV.Code.COEFFS
+
+@[expose] public section
 
 /-! Facts about this program's coefficient table (the only place its values are used besides `PolyZMod`). -/
 

@@ -1,4 +1,7 @@
-import Slop.RV.Step
+module
+public import Slop.RV.Step
+
+@[expose] public section
 
 /-! Runs in sequence, and the state after a call instruction (`jal ra, …`). -/
 

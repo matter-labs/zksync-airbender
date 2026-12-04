@@ -1,5 +1,8 @@
-import Human.RV32
-import Mathlib.Data.Nat.Pairing
+module
+public import Human.RV32
+public import Mathlib.Data.Nat.Pairing
+
+@[expose] public section
 
 /-! # Symbolic words, hash-consed
 

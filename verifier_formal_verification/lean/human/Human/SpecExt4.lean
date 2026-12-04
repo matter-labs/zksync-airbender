@@ -1,6 +1,9 @@
-import Human.RV32
-import Mathlib.RingTheory.AdjoinRoot
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+module
+public import Human.RV32
+public import Mathlib.RingTheory.AdjoinRoot
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+
+@[expose] public section
 
 /-! # What `ext4_horner(COEFFS4, 32, y)` should compute: a polynomial over BabyBear's degree-4 extension -/
 

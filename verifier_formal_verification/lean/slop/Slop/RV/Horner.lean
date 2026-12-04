@@ -1,5 +1,10 @@
-import Slop.RV.HornerLoop
-import Slop.RV.HornerEpi
+module
+public import Slop.RV.HornerLoop
+public meta import Slop.RV.HornerLoop
+public import Slop.RV.HornerEpi
+public meta import Slop.RV.HornerEpi
+
+@[expose] public section
 
 /-! `ext4_horner(out, coeffs, n, x)`: `out ← ∑_{i < n} cᵢ xⁱ` (`hornerPost`), for any implementation of `ext4_mul_add`
 placed right after it (its only callee): the prologue (one block), then the `n = 0` path or the loop set-up (one

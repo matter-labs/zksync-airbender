@@ -1,5 +1,10 @@
-import Slop.RV.CopyRun
-import Slop.RV.Code.memcpy
+module
+public import Slop.RV.CopyRun
+public meta import Slop.RV.CopyRun
+public import Slop.RV.Code.memcpy
+public meta import Slop.RV.Code.memcpy
+
+@[expose] public section
 
 /-! `memcpy` (riscv_common's, as linked by the real Airbender guests), aligned path: one iteration of its unrolled
 64-byte loop. General in the code's address, the pointers and the memory. -/

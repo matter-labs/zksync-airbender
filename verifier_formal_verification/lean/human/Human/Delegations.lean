@@ -1,5 +1,8 @@
-import Human.Blake2s
-import Human.Keccak
+module
+public import Human.Blake2s
+public import Human.Keccak
+
+@[expose] public section
 
 /-! # Airbender's delegations (precompiles) — our own spec
 

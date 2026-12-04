@@ -1,6 +1,12 @@
-import Slop.RV.Ext4Call
-import Slop.RV.CopyRun
-import Slop.RV.Code.ext4_horner
+module
+public import Slop.RV.Ext4Call
+public meta import Slop.RV.Ext4Call
+public import Slop.RV.CopyRun
+public meta import Slop.RV.CopyRun
+public import Slop.RV.Code.ext4_horner
+public meta import Slop.RV.Code.ext4_horner
+
+@[expose] public section
 
 /-! The loop of `ext4_horner` (head at `+0x4c`): one `ext4_mul_add(acc, x, c[k-1])` per iteration, then induction on
 the remaining count `k`. Generic in the code's address and in the implementation of `ext4_mul_add` (any code at

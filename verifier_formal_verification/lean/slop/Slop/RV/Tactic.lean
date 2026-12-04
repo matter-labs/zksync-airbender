@@ -1,5 +1,10 @@
-import Slop.RV.Step
-import Slop.RV.Attr
+module
+public import Slop.RV.Step
+public meta import Slop.RV.Step
+public import Slop.RV.Attr
+public meta import Slop.RV.Attr
+
+public meta section
 
 /-! Tactics for `Implements` proofs on the RV32 spec (goal-directed symbolic execution).
 

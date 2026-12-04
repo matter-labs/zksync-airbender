@@ -1,7 +1,10 @@
-import Slop.RV.FsCheck.PartA
-import Slop.RV.FsCheck.PartB
-import Slop.RV.FsCheck.Inj
-import Slop.RV.Coeffs4
+module
+public import Slop.RV.FsCheck.PartA
+public import Slop.RV.FsCheck.PartB
+public import Slop.RV.FsCheck.Inj
+public import Slop.RV.Coeffs4
+
+@[expose] public section
 
 /-! `fs_check(st, v)`: part A, `ext4_poly` (any implementation of its contract), part B. If the claim `v` is `poly4`
 of the challenge from `st`, it returns like a function; otherwise the run gets stuck. -/

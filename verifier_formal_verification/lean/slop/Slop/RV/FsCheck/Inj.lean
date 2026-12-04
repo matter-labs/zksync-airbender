@@ -1,5 +1,8 @@
-import Human.SpecExt4
-import Mathlib.Tactic.ComputeDegree
+module
+public import Human.SpecExt4
+public import Mathlib.Tactic.ComputeDegree
+
+@[expose] public section
 
 /-! Every `E4` element has limbs, and they are unique: `{1, w, w², w³}` is a basis of `F[w]/(w⁴ - 11)`. -/
 

@@ -1,6 +1,9 @@
-import Human.Delegations
-import Mathlib.Tactic.FinCases
-import Mathlib.Data.Fintype.Card
+module
+public import Human.Delegations
+public import Mathlib.Tactic.FinCases
+public import Mathlib.Data.Fintype.Card
+
+@[expose] public section
 
 /-! Airbender's Keccak special5 delegation (CSR `0x7cb`), one call at a time: the 31 lanes as seen through the slots of
 round `r` (`Rep`: lane `p` in slot `laneSlot r p`, scratch lane `i` at `25 + i`), and what each of the seven

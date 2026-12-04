@@ -1,6 +1,12 @@
-import Slop.RV.Ext4Call
-import Slop.RV.Code.ext4_horner
-import Slop.Block.Block
+module
+public import Slop.RV.Ext4Call
+public meta import Slop.RV.Ext4Call
+public import Slop.RV.Code.ext4_horner
+public meta import Slop.RV.Code.ext4_horner
+public import Slop.Block.Block
+public meta import Slop.Block.Block
+
+@[expose] public section
 
 /-! The epilogue of `ext4_horner`, shared by the `n = 0` path and the loop exit: one symbolic block (words 26 … 40)
 and `ret`. -/

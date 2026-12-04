@@ -1,6 +1,12 @@
-import Slop.RV.Code.fs_check
-import Slop.RV.Code.finish_error
-import Slop.Sym.Meta
+module
+public import Slop.RV.Code.fs_check
+public meta import Slop.RV.Code.fs_check
+public import Slop.RV.Code.finish_error
+public meta import Slop.RV.Code.finish_error
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+
+@[expose] public section
 
 /-! `fs_check` (same words in both images except the calls): the symbolic runs of its straight-line blocks — A (the
 challenge, up to the call of `ext4_poly`), B (the comparison, up to the branch), E (the epilogue, up to `ret`). -/

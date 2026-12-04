@@ -1,4 +1,7 @@
-import Human.RV32
+module
+public import Human.RV32
+
+@[expose] public section
 
 /-! Byte-memory lemmas for `RV.read` / `RV.write`. -/
 

@@ -1,6 +1,9 @@
-import Slop.RV.Ext4Call
-import Slop.RV.Coeffs4
-import Slop.RV.Ext4PolyMop.Block
+module
+public import Slop.RV.Ext4Call
+public import Slop.RV.Coeffs4
+public import Slop.RV.Ext4PolyMop.Block
+
+@[expose] public section
 
 /-! `ext4_poly` with the field opcodes, after `ext4_horner` returns: block B (`out = to_u32(e)`, saved registers
 back) and the `ret`. -/

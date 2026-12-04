@@ -1,7 +1,10 @@
-import Slop.RV.Horner
-import Slop.RV.MulAddMop
-import Slop.RV.Ext4PolyMop.PartA
-import Slop.RV.Ext4PolyMop.PartB
+module
+public import Slop.RV.Horner
+public import Slop.RV.MulAddMop
+public import Slop.RV.Ext4PolyMop.PartA
+public import Slop.RV.Ext4PolyMop.PartB
+
+@[expose] public section
 
 /-! `ext4_poly(out, y)` with the field opcodes: block A (`new` on `y`), `ext4_horner` over `COEFFS4` (with
 `ext4_mul_add` by the field opcodes), block B (`to_u32`). -/

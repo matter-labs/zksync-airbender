@@ -1,6 +1,9 @@
-import Slop.Block.ParSym
-import Slop.RV.Code.blake2s_compress
-import Slop.RV.Blake.BlockStates
+module
+public import Slop.Block.ParSym
+public import Slop.RV.Code.blake2s_compress
+public import Slop.RV.Blake.BlockStates
+
+@[expose] public section
 
 /-! Part 2 of `blake2s_compress`'s symbolic run (`Block.lean`): its kernel check, from the previous boundary state. -/
 

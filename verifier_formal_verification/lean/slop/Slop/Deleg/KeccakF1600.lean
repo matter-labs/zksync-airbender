@@ -1,4 +1,7 @@
-import Slop.Deleg.KeccakRound
+module
+public import Slop.Deleg.KeccakRound
+
+@[expose] public section
 
 /-! The Keccak-f1600 delegations (CSRs `0x7cd` column parity, `0x7cc` θ+ρ, `0x7ce` χ) on the slot view: one call
 of each (`par_rep`, `thetaRho_rep`, `chi_rep`), and a round of 15 calls is a Keccak-f round (`f1600_round`). -/

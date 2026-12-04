@@ -1,6 +1,9 @@
-import Slop.RV.Memcpy
-import Slop.RV.InitRuns
-import Slop.Block.Block
+module
+public import Slop.RV.Memcpy
+public import Slop.RV.InitRuns
+public import Slop.Block.Block
+
+@[expose] public section
 
 /-! riscv_common's `boot_sequence::init` (as linked by the real Airbender guests): copies `.rodata` and `.data`
 from ROM to RAM with `memcpy`. -/

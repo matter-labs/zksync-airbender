@@ -1,5 +1,8 @@
-import Human.SpecMerkle
-import Human.Delegations
+module
+public import Human.SpecMerkle
+public import Human.Delegations
+
+@[expose] public section
 
 /-! `merkle_step`'s contract (`merklePre` → `merklePost`): what `merkle_check`'s proof uses of it, without its proof
 (`Step.lean`, `StepMop.lean`), so the two build in parallel. -/

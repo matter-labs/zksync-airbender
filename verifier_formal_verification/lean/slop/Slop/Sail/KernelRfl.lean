@@ -1,4 +1,8 @@
-import Lean
+module
+public import Lean
+public meta import Lean
+
+public meta section
 
 /-! `kernel_rfl`: close `a = b` with `Eq.refl a`, checked ONLY by the Lean kernel (the elaborator's
 definitional-equality check is skipped; it is far slower on the generated Sail model). Soundness is

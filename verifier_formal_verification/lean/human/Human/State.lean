@@ -1,3 +1,6 @@
+module
+
+@[expose] public section
 /-! # The machine state of Airbender: registers, PC, byte memory, the non-determinism input -/
 
 namespace RV

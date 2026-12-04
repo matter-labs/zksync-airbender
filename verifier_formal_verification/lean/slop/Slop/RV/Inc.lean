@@ -1,5 +1,8 @@
-import Slop.RV.Tactic
-import Slop.RV.Code.inc
+module
+public import Slop.RV.Tactic
+public import Slop.RV.Code.inc
+
+@[expose] public section
 
 namespace RV
 

@@ -1,7 +1,10 @@
-import Slop.RV.Coeffs
-import Human.SpecPoly
-import Mathlib.Tactic.Ring
-import Mathlib.Algebra.BigOperators.Ring.Finset
+module
+public import Slop.RV.Coeffs
+public import Human.SpecPoly
+public import Mathlib.Tactic.Ring
+public import Mathlib.Algebra.BigOperators.Ring.Finset
+
+@[expose] public section
 
 /-! From the `Nat` Horner value of the coefficient table to the `ZMod P` polynomial of the human spec. -/
 

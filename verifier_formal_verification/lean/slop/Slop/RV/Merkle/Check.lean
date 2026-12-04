@@ -1,5 +1,8 @@
-import Slop.RV.Merkle.Loop
-import Slop.RV.Merkle.Exit
+module
+public import Slop.RV.Merkle.Loop
+public import Slop.RV.Merkle.Exit
+
+@[expose] public section
 
 /-! `merkle_check(leaf)`, the whole function: the prologue, the root and the depth (9 input reads), the depth
 check (at most 32), the leaf copied into `MERKLE.state`, then the loop (`mc_loop`) or, for depth 0, the end

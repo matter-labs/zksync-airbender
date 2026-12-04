@@ -1,4 +1,7 @@
-import Slop.Deleg.KeccakSlots
+module
+public import Slop.Deleg.KeccakSlots
+
+@[expose] public section
 
 /-! One round of Keccak special5 calls (27) is one Keccak-f round on the slot view, in five stages: delayed ι and the
 column parities (`stageA`), θ's `D` (`stageB`), θ (`stageC`), ρ (`stageD`), π and χ (`stageE`). -/

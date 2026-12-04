@@ -1,5 +1,8 @@
-import Slop.Sym.Sound
-import Mathlib.Tactic.IntervalCases
+module
+public import Slop.Sym.Sound
+public import Mathlib.Tactic.IntervalCases
+
+@[expose] public section
 
 /-! # Running a straight-line block with the symbolic executor -/
 

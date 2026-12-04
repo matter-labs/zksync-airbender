@@ -1,5 +1,10 @@
-import Slop.Sym.Meta
-import Slop.RV.Code.blake2s_compress_mop
+module
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+public import Slop.RV.Code.blake2s_compress_mop
+public meta import Slop.RV.Code.blake2s_compress_mop
+
+@[expose] public section
 
 /-! The symbolic runs of `blake2s_compress` by the round-function delegation (for `RV/BlakeDeleg/Impl.lean`): the
 prologue, the counter and the last-block words (words 0 … 17); the epilogue after the seven calls (25 … 27). -/

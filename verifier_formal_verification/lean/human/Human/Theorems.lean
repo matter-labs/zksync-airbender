@@ -1,12 +1,15 @@
-import Human.Call
-import Human.Spec
-import Human.SpecPoly
-import Human.SpecExt4
-import Image
-import ImageMop
-import Human.SpecBlake
-import Human.SpecFS
-import Human.SpecMerkle
+module
+public import Human.Call
+public import Human.Spec
+public import Human.SpecPoly
+public import Human.SpecExt4
+public import Image
+public import ImageMop
+public import Human.SpecBlake
+public import Human.SpecFS
+public import Human.SpecMerkle
+
+@[expose] public section
 
 /-! # The final theorems (statements only)
 

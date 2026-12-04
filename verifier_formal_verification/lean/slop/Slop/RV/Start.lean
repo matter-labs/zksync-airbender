@@ -1,5 +1,10 @@
-import Slop.RV.Tactic
-import Slop.RV.Code.start
+module
+public import Slop.RV.Tactic
+public meta import Slop.RV.Tactic
+public import Slop.RV.Code.start
+public meta import Slop.RV.Code.start
+
+@[expose] public section
 
 /-! riscv_common's `_start`, `_abs_start`, `_start_rust` (the same bytes in both images): from reset to `main`
 (at `0x38`, right after them) with the stack pointer set. -/

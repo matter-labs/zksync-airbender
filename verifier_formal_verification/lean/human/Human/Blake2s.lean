@@ -1,5 +1,8 @@
-import Human.State
-import Mathlib.Data.Fin.VecNotation
+module
+public import Human.State
+public import Mathlib.Data.Fin.VecNotation
+
+@[expose] public section
 
 /-! # The Blake2s building blocks (RFC 7693): constants, `G`, one round. Used by `SpecBlake` (what the program
 should compute) and by Airbender's Blake2s delegation (`Delegations`). -/

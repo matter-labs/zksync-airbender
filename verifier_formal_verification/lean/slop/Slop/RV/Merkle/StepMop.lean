@@ -1,6 +1,9 @@
-import Slop.RV.Merkle.Step
-import Slop.RV.Merkle.BlockMop
-import Slop.RV.BlakeDeleg.Impl
+module
+public import Slop.RV.Merkle.Step
+public import Slop.RV.Merkle.BlockMop
+public import Slop.RV.BlakeDeleg.Impl
+
+@[expose] public section
 
 /-! `merkle_step` of the delegation build: as `Merkle/Step`, with the delegation's evaluator (block at `+128`,
 counter at `+192`, 128-aligned) and `blake2s_compress` by the round-function delegation. -/

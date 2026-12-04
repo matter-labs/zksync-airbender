@@ -1,4 +1,8 @@
-import Slop.RV.MemcpyBlocks
+module
+public import Slop.RV.MemcpyBlocks
+public meta import Slop.RV.MemcpyBlocks
+
+@[expose] public section
 
 /-! `memcpy`, aligned path: the tail's decisions on the bits of the remaining count (`< 64`), from bit 4 (`16`) down
 to bit 0, each running its block (`MemcpyBlocks`) when the bit is set; ends at one of the two epilogues. -/

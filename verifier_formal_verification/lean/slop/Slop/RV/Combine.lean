@@ -1,6 +1,9 @@
-import Slop.RV.Inc
-import Slop.RV.Double
-import Slop.RV.Code.combine
+module
+public import Slop.RV.Inc
+public import Slop.RV.Double
+public import Slop.RV.Code.combine
+
+@[expose] public section
 
 set_option maxHeartbeats 1000000
 

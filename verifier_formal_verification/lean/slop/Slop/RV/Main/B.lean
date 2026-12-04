@@ -1,6 +1,9 @@
-import Slop.RV.Main.A
-import Slop.RV.Ext4Call
-import Slop.RV.Main.Blake
+module
+public import Slop.RV.Main.A
+public import Slop.RV.Ext4Call
+public import Slop.RV.Main.Blake
+
+@[expose] public section
 
 /-! `main`, second part (both images): `ext4_poly` (any implementation of its contract) and the Blake2s part (any
 proof of `MainBlakeOK`); from `main + 0x68` to `main + 0x14c`. -/

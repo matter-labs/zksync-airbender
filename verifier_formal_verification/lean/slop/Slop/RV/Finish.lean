@@ -1,9 +1,12 @@
-import Slop.RV.Halt
-import Slop.RV.CopyRun
-import Slop.RV.Code.finish_success
-import Slop.RV.Code.finish_success_extended
-import Slop.Block.Block
-import Slop.RV.FinishRuns
+module
+public import Slop.RV.Halt
+public import Slop.RV.CopyRun
+public import Slop.RV.Code.finish_success
+public import Slop.RV.Code.finish_success_extended
+public import Slop.Block.Block
+public import Slop.RV.FinishRuns
+
+@[expose] public section
 
 /-! riscv_common's `zksync_os_finish_success` (the output protocol), at any address. -/
 

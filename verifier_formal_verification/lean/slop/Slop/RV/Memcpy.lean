@@ -1,4 +1,8 @@
-import Slop.RV.MemcpyTail
+module
+public import Slop.RV.MemcpyTail
+public meta import Slop.RV.MemcpyTail
+
+@[expose] public section
 
 /-! `memcpy`, aligned path, whole: entry (prologue, alignment check, short/long dispatch), the 64-byte loop
 (`MemcpyLoop`), the tail (`MemcpyTail`) and the epilogue. -/

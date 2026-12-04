@@ -1,6 +1,12 @@
-import Slop.RV.Ext4Call
-import Slop.RV.Code.ext4_mul_add_mop
-import Slop.Sym.Meta
+module
+public import Slop.RV.Ext4Call
+public meta import Slop.RV.Ext4Call
+public import Slop.RV.Code.ext4_mul_add_mop
+public meta import Slop.RV.Code.ext4_mul_add_mop
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+
+@[expose] public section
 
 /-! `ext4_mul_add` with the field opcodes (feature `mop`): `mul_assign_flat_impl_fma` and the add, inlined.
 By the symbolic executor: one kernel run of the body, then the four stored limbs as terms. -/

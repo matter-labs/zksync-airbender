@@ -1,4 +1,7 @@
-import Slop.Deleg.BlakeRun
-import Slop.Deleg.KeccakRun
-import Slop.Deleg.KeccakF1600Run
-import Slop.Deleg.Vectors
+module
+public import Slop.Deleg.BlakeRun
+public import Slop.Deleg.KeccakRun
+public import Slop.Deleg.KeccakF1600Run
+public import Slop.Deleg.Vectors
+
+@[expose] public section

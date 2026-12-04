@@ -1,7 +1,14 @@
-import Slop.RV.MulMod
-import Slop.RV.Code.poly_eval
-import Slop.Block.Block
-import Slop.Sym.Func
+module
+public import Slop.RV.MulMod
+public meta import Slop.RV.MulMod
+public import Slop.RV.Code.poly_eval
+public meta import Slop.RV.Code.poly_eval
+public import Slop.Block.Block
+public meta import Slop.Block.Block
+public import Slop.Sym.Func
+public meta import Slop.Sym.Func
+
+@[expose] public section
 
 /-! The Horner loop of `poly_eval` (loop head at `poly_eval + 0x3c`): one iteration, then induction on the
 remaining count. Generic in the code's address and in the coefficient table. The straight-line parts of an

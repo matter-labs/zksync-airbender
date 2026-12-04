@@ -1,4 +1,8 @@
-import Slop.RV.MemcpyIter
+module
+public import Slop.RV.MemcpyIter
+public meta import Slop.RV.MemcpyIter
+
+@[expose] public section
 
 /-! `memcpy`, aligned path: its 64-byte loop, by induction on the iterations left. -/
 

@@ -1,5 +1,8 @@
-import Human.Theorems
-import Slop.RV.FsCheck.Inj
+module
+public import Human.Theorems
+public import Slop.RV.FsCheck.Inj
+
+@[expose] public section
 
 /-! `RV.NonVacuousOf`: for any image that fits in ROM, a start state (the image at address 0, zero elsewhere) and
 inputs with a right claim and path (zero input, empty path to the input's own digest, the claim's limbs from

@@ -1,5 +1,8 @@
-import Slop.RV.CallW
-import Slop.RV.BB
+module
+public import Slop.RV.CallW
+public import Slop.RV.BB
+
+@[expose] public section
 
 /-! The contract of the Ext4 functions: elements as 4 words in memory (Montgomery form, canonical). -/
 

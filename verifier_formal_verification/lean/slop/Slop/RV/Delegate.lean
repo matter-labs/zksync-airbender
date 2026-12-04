@@ -1,5 +1,8 @@
-import Slop.RV.Mem
-import Slop.RV.Input
+module
+public import Slop.RV.Mem
+public import Slop.RV.Input
+
+@[expose] public section
 
 /-! Delegation calls on our spec, for any precompile: one step applies the effect; what the written words read back
 as (`readWords_storeAll`) and that other words keep their value (`read_storeAll_other`). -/

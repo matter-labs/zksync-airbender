@@ -1,4 +1,7 @@
-import Slop.RV.Tactic
+module
+public import Slop.RV.Tactic
+
+@[expose] public section
 
 /-! Calls that may also write an out-parameter: `len` bytes at the address passed in `a0` (Rust `&mut`), outside
 the callee's stack frame. -/

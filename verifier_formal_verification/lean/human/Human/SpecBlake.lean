@@ -1,4 +1,7 @@
-import Human.Blake2s
+module
+public import Human.Blake2s
+
+@[expose] public section
 
 /-! # What `blake2s_compress` should compute: one Blake2s compression (RFC 7693), reduced to 7 rounds
 

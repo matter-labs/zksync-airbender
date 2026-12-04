@@ -1,4 +1,7 @@
-import Human.SpecBlake
+module
+public import Human.SpecBlake
+
+@[expose] public section
 
 /-! # The Merkle path the program checks
 

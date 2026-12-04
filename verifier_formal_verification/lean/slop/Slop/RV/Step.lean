@@ -1,6 +1,9 @@
-import Human.Call
-import Slop.RV.Mem
-import Slop.RV.Attr
+module
+public import Human.Call
+public import Slop.RV.Mem
+public import Slop.RV.Attr
+
+@[expose] public section
 
 /-! Rewriting lemmas for symbolic runs on the RV32 spec. -/
 

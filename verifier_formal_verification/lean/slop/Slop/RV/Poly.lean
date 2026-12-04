@@ -1,4 +1,7 @@
-import Slop.RV.PolyEmpty
+module
+public import Slop.RV.PolyEmpty
+
+@[expose] public section
 
 /-! `poly_eval` for `n ≥ 1`: prologue to the loop head, then the loop lemma; and the combined contract. -/
 

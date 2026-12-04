@@ -1,11 +1,14 @@
-import Slop.RV.Start
-import Slop.RV.Main.C
-import Slop.RV.Main.F
-import Slop.RV.Main.M
-import Slop.RV.PolyZMod
-import Slop.RV.Input
-import Slop.RV.Halt
-import Human.Theorems
+module
+public import Slop.RV.Start
+public import Slop.RV.Main.C
+public import Slop.RV.Main.F
+public import Slop.RV.Main.M
+public import Slop.RV.PolyZMod
+public import Slop.RV.Input
+public import Slop.RV.Halt
+public import Human.Theorems
+
+@[expose] public section
 
 /-! The whole program for either image, from reset, given the code at its addresses: `_start` → `main` (`init`, the
 input reads, parts A, B, the claim reads, `fs_check`, the Merkle path, part C) → the final self-jump, or stuck in

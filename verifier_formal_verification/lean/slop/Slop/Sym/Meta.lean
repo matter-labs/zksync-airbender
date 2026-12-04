@@ -1,4 +1,8 @@
-import Slop.Sym.Func
+module
+public import Slop.Sym.Func
+public meta import Slop.Sym.Func
+
+public meta section
 
 /-! # Tooling: running the executor while elaborating
 
@@ -11,12 +15,6 @@ import Slop.Sym.Func
 namespace RV.Sym
 open Lean Elab Command Term Meta
 
-deriving instance DecidableEq for RV.Cond
-deriving instance DecidableEq for RV.DelegationKind
-deriving instance DecidableEq for RV.Instr
-deriving instance DecidableEq for RV.Sym.Node
-deriving instance DecidableEq for RV.Sym.Pool
-deriving instance DecidableEq for RV.Sym.SState
 deriving instance ToExpr for RV.Op
 deriving instance ToExpr for RV.FieldOp
 deriving instance ToExpr for RV.Cond
@@ -59,7 +57,9 @@ theorem load_val (instrs : List Instr) (σ : SState) (hrun : symRun instrs initS
   rw [val_var S σ.pool he b hb]
   cases sg <;> simp [ctxOf, sext_word]
 
-private def addDef (n : Name) (type val : Expr) : CoreM Unit := do
+-- `withExporting`: in a module, a definition added by a command is otherwise exported without its body (as an
+-- axiom), so importers and their kernel checks could not unfold it (`@[expose] def` does the same).
+private def addDef (n : Name) (type val : Expr) : CoreM Unit := withExporting do
   addAndCompile <| .defnDecl (mkDefinitionValEx n [] type val (.regular 0) .safe [])
 
 /-- Chunk size of the kernel runs: each chunk starts from a literal state, so the kernel's cost stays linear in the
@@ -217,7 +217,7 @@ elab "sym_generalize" : tactic => Tactic.withMainContext do
   let (_, g') ← g.generalize args
   Tactic.replaceMainGoal [g']
 
-theorem getReg_x0 (S : State) : S.getReg (BitVec.ofNat 5 0) = 0#32 := rfl
+theorem getReg_x0 (S : State) : S.getReg (BitVec.ofNat 5 0) = 0#32 := by rfl
 
 /-- The side goals of `returnsW_of_sym` about regions (`hR`, `hA`, `hdst`): unfolded to linear arithmetic over the
 initial registers, for `omega` with the caller's hypotheses. -/

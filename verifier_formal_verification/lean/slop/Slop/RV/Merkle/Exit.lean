@@ -1,13 +1,16 @@
-import Slop.RV.Tactic
-import Slop.RV.Input
-import Slop.RV.CopyRun
-import Slop.RV.Stuck
-import Slop.RV.FsCheck.Blocks
-import Slop.RV.Code.merkle_check
-import Human.SpecMerkle
-import Slop.RV.Merkle.MFrame
-import Slop.Block.Block
-import Slop.RV.Merkle.ExitRuns
+module
+public import Slop.RV.Tactic
+public import Slop.RV.Input
+public import Slop.RV.CopyRun
+public import Slop.RV.Stuck
+public import Slop.RV.FsCheck.Blocks
+public import Slop.RV.Code.merkle_check
+public import Human.SpecMerkle
+public import Slop.RV.Merkle.MFrame
+public import Slop.Block.Block
+public import Slop.RV.Merkle.ExitRuns
+
+@[expose] public section
 
 /-! `merkle_check`, the end (from word 68): the node in `MERKLE.state` against the root (in `s9 … s2`), then either
 the epilogue and `ret` (they match) or `zksync_os_finish_error` (they differ: the run gets stuck). -/

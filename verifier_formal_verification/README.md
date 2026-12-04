@@ -70,6 +70,8 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
 
 ## Other
 - `rust/` — Airbender-style no_std guest, build flags, `build.sh` (deterministic).
+- `lean/scripts/` — `modulize.py` (every file that can be a Lean module becomes one; re-run after adding files) and
+  `module_budget.py` (`verify.sh`: every module compiles in at most 30 s of CPU).
 - `sail/` — scripts and pins to regenerate the Sail RV32 Lean model; `sail/fetch-lean-sail.sh` fetches the pinned lean-sail
   library (no upstream licence, so never committed; `verify.sh` runs it). The generated model (`lean/sail-rv32/SailRV32/`, ~52 MB) is
   gitignored: never commit it or any other large/generated data (this is a public repo; see `LOG.txt`).

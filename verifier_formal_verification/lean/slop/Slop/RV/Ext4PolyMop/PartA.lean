@@ -1,6 +1,9 @@
-import Slop.RV.Ext4Call
-import Slop.RV.Coeffs4
-import Slop.RV.Ext4PolyMop.Block
+module
+public import Slop.RV.Ext4Call
+public import Slop.RV.Coeffs4
+public import Slop.RV.Ext4PolyMop.Block
+
+@[expose] public section
 
 /-! `ext4_poly` with the field opcodes, up to the call of `ext4_horner`: block A (`yy = new(y)` twice into the
 frame, saved registers, call arguments) and the `jal`. -/

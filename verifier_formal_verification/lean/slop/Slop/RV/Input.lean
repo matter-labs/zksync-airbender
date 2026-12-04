@@ -1,4 +1,7 @@
-import Slop.RV.Step
+module
+public import Slop.RV.Step
+
+@[expose] public section
 
 /-! The input (CSR 0x7c0) and runs that read none of it: a run that succeeds with the input empty reads nothing and
 runs the same with any input (`run_lift`). So no contract (`Returns`, …) needs to mention the input. -/

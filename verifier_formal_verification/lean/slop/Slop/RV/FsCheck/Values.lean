@@ -1,5 +1,10 @@
-import Slop.RV.FsCheck.Blocks
-import Human.SpecExt4
+module
+public import Slop.RV.FsCheck.Blocks
+public meta import Slop.RV.FsCheck.Blocks
+public import Human.SpecExt4
+public meta import Human.SpecExt4
+
+@[expose] public section
 
 /-! The values `fs_check`'s blocks compute: the reduction of a word into BabyBear (two branch-free conditional
 subtractions, as rustc compiles `from_raw_repr_with_reduction`), the challenge (block A), the comparison

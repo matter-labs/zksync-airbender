@@ -1,4 +1,7 @@
-import Slop.Sym.Check
+module
+public import Slop.Sym.Check
+
+@[expose] public section
 
 /-! # Reading values back: a node as an expression tree
 
@@ -12,6 +15,13 @@ variable (c : Ctx)
 
 deriving instance DecidableEq for RV.Op
 deriving instance DecidableEq for RV.FieldOp
+deriving instance DecidableEq for RV.Cond
+deriving instance DecidableEq for RV.DelegationKind
+deriving instance DecidableEq for RV.Instr
+deriving instance DecidableEq for RV.Sym.Node
+deriving instance DecidableEq for RV.Sym.Pool
+deriving instance DecidableEq for RV.Sym.SState
+-- not in Slop/Sym/Meta.lean: an instance derived in a `meta` section has no body that `decide` can unfold
 
 inductive Tree
   | ref (i : Nat)

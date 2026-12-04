@@ -1,5 +1,8 @@
-import Slop.RV.AddMod
-import Slop.RV.Code.mul_mod
+module
+public import Slop.RV.AddMod
+public import Slop.RV.Code.mul_mod
+
+@[expose] public section
 
 /-! Mersenne31 `mul_mod`: 64-bit product split at bit 31, then a tail call into `add_mod`. -/
 

@@ -1,9 +1,18 @@
-import Slop.RV.CopyRun
-import Slop.RV.CallW
-import Slop.RV.BlakeDeleg.Rounds
-import Slop.Block.Block
-import Slop.RV.BlakeDeleg.ImplRuns
-import Slop.RV.Code.blake2s_compress_mop
+module
+public import Slop.RV.CopyRun
+public meta import Slop.RV.CopyRun
+public import Slop.RV.CallW
+public meta import Slop.RV.CallW
+public import Slop.RV.BlakeDeleg.Rounds
+public meta import Slop.RV.BlakeDeleg.Rounds
+public import Slop.Block.Block
+public meta import Slop.Block.Block
+public import Slop.RV.BlakeDeleg.ImplRuns
+public meta import Slop.RV.BlakeDeleg.ImplRuns
+public import Slop.RV.Code.blake2s_compress_mop
+public meta import Slop.RV.Code.blake2s_compress_mop
+
+@[expose] public section
 
 /-! `blake2s_compress(st, len, last)` by Airbender's round-function delegation (`blake2_with_compression`): the
 counter and last-block words into the extended state, seven calls of CSR `0x7c7` (`blake_calls`), return. -/

@@ -1,7 +1,10 @@
-import Slop.Sym.Meta
-import Slop.RV.Input
-import Slop.RV.Jal
-import Slop.RV.CopyRun
+module
+public import Slop.Sym.Meta
+public import Slop.RV.Input
+public import Slop.RV.Jal
+public import Slop.RV.CopyRun
+
+@[expose] public section
 
 /-! # Straight-line blocks and the steps around them
 

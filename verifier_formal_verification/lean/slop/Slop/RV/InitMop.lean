@@ -1,5 +1,8 @@
-import Slop.RV.Init
-import Slop.RV.Code.init_mop
+module
+public import Slop.RV.Init
+public import Slop.RV.Code.init_mop
+
+@[expose] public section
 
 /-! `init` of the `mop` image (`.rodata` at ROM `0x26d8`). -/
 

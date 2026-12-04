@@ -1,6 +1,9 @@
-import Slop.Sym.Tree
-import Slop.Sym.Block
-import Slop.RV.CallW
+module
+public import Slop.Sym.Tree
+public import Slop.Sym.Block
+public import Slop.RV.CallW
+
+@[expose] public section
 
 /-! # A leaf function by the symbolic executor
 

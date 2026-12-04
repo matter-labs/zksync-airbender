@@ -1,5 +1,8 @@
-import Slop.RV.Step
-import Human.Theorems
+module
+public import Slop.RV.Step
+public import Human.Theorems
+
+@[expose] public section
 
 /-! Link check: the image bytes at each function's address are the code words the proofs use.
 Checked in one pass over the image (`linkedFrom`, fast in the kernel), then turned into `CodeAt`. -/

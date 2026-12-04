@@ -1,6 +1,12 @@
-import Slop.Sym.Meta
-import Human.SpecBlake
-import Mathlib.Data.BitVec
+module
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+public import Human.SpecBlake
+public meta import Human.SpecBlake
+public import Mathlib.Data.BitVec
+public meta import Mathlib.Data.BitVec
+
+@[expose] public section
 
 /-! # Blake2s as the compiler emits it, for executor proofs
 

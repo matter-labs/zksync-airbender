@@ -1,5 +1,8 @@
-import Slop.RV.BlakeDeleg.Rounds
-import Human.DelegationRuns
+module
+public import Slop.RV.BlakeDeleg.Rounds
+public import Human.DelegationRuns
+
+@[expose] public section
 
 /-! Runs of delegation calls (`calls`): one call writing inside a buffer, composing runs, reading what they wrote. -/
 

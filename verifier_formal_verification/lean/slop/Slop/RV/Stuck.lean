@@ -1,7 +1,10 @@
-import Slop.RV.Halt
-import Slop.RV.Input
-import Slop.RV.CopyRun
-import Human.Theorems
+module
+public import Slop.RV.Halt
+public import Slop.RV.Input
+public import Slop.RV.CopyRun
+public import Human.Theorems
+
+@[expose] public section
 
 /-! A run that gets stuck never reached the halt loop (which runs forever): what "the program fails" means. And
 ROM never changes. -/

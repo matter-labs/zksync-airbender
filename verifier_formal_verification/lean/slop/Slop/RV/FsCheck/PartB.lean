@@ -1,8 +1,11 @@
-import Slop.RV.FsCheck.Values
-import Slop.RV.Jal
-import Slop.RV.Ext4Call
-import Slop.RV.CopyRun
-import Slop.RV.Stuck
+module
+public import Slop.RV.FsCheck.Values
+public import Slop.RV.Jal
+public import Slop.RV.Ext4Call
+public import Slop.RV.CopyRun
+public import Slop.RV.Stuck
+
+@[expose] public section
 
 /-! `fs_check(st, v)`, part B, after `ext4_poly` returns: the comparison (block B) and its branch; then either the
 epilogue and `ret` (the claim is right), or `zksync_os_finish_error`, whose `csrrw x0, cycle, x0` has no next state

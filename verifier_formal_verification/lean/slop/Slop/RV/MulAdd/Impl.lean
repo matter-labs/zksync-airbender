@@ -1,5 +1,8 @@
-import Slop.RV.Ext4Call
-import Slop.RV.MulAdd.Values
+module
+public import Slop.RV.Ext4Call
+public import Slop.RV.MulAdd.Values
+
+@[expose] public section
 
 /-! `ext4_mul_add` in plain Rust: the call contract, from the symbolic run (`Block`) and the values of the four stored
 limbs (`Values`). -/

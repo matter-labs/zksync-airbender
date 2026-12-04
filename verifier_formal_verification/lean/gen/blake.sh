@@ -12,3 +12,4 @@ for f in "$out"/*.lean; do
   cmp -s "$f" "$t" || cp "$f" "$t"
 done
 rm -r "$out"
+python3 scripts/modulize.py --quiet  # the new files become Lean modules

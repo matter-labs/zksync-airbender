@@ -1,5 +1,8 @@
-import Human.SpecBlake
-import Human.SpecExt4
+module
+public import Human.SpecBlake
+public import Human.SpecExt4
+
+@[expose] public section
 
 /-! # The Fiat–Shamir check the program makes
 

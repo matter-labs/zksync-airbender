@@ -1,4 +1,7 @@
-import Slop.RV.PolyLoop
+module
+public import Slop.RV.PolyLoop
+
+@[expose] public section
 
 /-! `poly_eval` — shared definitions and the `n = 0` path. `poly_eval(coeffs, n, x)` at any address, for any table of `n` field elements: prologue (or the `n = 0` exit),
 then the loop lemma. -/

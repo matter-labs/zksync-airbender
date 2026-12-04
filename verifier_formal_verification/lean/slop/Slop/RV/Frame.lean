@@ -1,4 +1,7 @@
-import Slop.Block.Mem
+module
+public import Slop.Block.Mem
+
+@[expose] public section
 
 /-! A stack frame's stores as a list: the words `v` stored at `sp - c` for each `(c, v)` (`frameWrites`), read back by
 a lookup in the list (`read_frameWrites`), and memory outside the frame unchanged (`frameWrites_outside`). Proven

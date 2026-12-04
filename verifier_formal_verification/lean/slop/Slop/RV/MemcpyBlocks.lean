@@ -1,4 +1,8 @@
-import Slop.RV.MemcpyLoop
+module
+public import Slop.RV.MemcpyLoop
+public meta import Slop.RV.MemcpyLoop
+
+@[expose] public section
 
 /-! `memcpy`, aligned path: the tail blocks (32, 16, 8, 4, 2, 1 bytes) after the 64-byte loop, each copying from `q`
 (`a1`) to `p` (`a3`) and advancing both. General in the code's address, the pointers and the memory. -/

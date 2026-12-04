@@ -1,5 +1,8 @@
-import Slop.Sym.Exec
-import Slop.RV.Step
+module
+public import Slop.Sym.Exec
+public import Slop.RV.Step
+
+@[expose] public section
 
 /-! # Soundness of the symbolic executor -/
 

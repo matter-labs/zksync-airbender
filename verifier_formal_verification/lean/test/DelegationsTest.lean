@@ -1,6 +1,9 @@
-import Human.Delegations
-import Human.SpecBlake
-import Human.SpecMerkle
+module
+public import Human.Delegations
+public import Human.SpecBlake
+public import Human.SpecMerkle
+
+@[expose] public section
 open RV Spec RV.Delegation
 
 /-! Sanity checks of `Human/Delegations.lean` (compiled, not a proof): complete runs of each precompile, call by

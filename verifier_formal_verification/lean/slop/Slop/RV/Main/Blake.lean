@@ -1,6 +1,9 @@
-import Slop.RV.Main.A
-import Slop.RV.Blake.Impl
-import Slop.RV.BlakeDeleg.Impl
+module
+public import Slop.RV.Main.A
+public import Slop.RV.Blake.Impl
+public import Slop.RV.BlakeDeleg.Impl
+
+@[expose] public section
 
 /-! `main`, the Blake2s part: from `main + 0x88` to `main + 0x14c`, the evaluator `BLAKE` (`0x1401000`, zero at
 start) set up with the configured IV and the five input words (`s4 … s8`), then `blake2s_compress(BLAKE, 20, true)`.

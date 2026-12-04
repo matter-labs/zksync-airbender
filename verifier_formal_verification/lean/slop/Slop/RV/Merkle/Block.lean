@@ -1,6 +1,12 @@
-import Slop.RV.Blake.Impl
-import Slop.Sym.Meta
-import Slop.RV.Code.merkle_step
+module
+public import Slop.RV.Blake.Impl
+public meta import Slop.RV.Blake.Impl
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+public import Slop.RV.Code.merkle_step
+public meta import Slop.RV.Code.merkle_step
+
+@[expose] public section
 
 /-! `merkle_step`, its straight-line middle (words 9 … 70, after the side branch has put the left half's pointer in
 `a1` and the right half's in `a2`): the block `left ‖ right` at `st + 64`, the configured IV at `st`, the counter

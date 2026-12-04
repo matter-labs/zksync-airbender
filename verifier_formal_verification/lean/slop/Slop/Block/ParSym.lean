@@ -1,4 +1,8 @@
-import Slop.Sym.Meta
+module
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+
+public meta section
 
 /-! # Parallel symbolic blocks
 
@@ -16,7 +20,9 @@ parts' kernel runs in parallel:
 namespace RV.Sym
 open Lean Elab Command Term Meta
 
-private def addDefP (n : Name) (type val : Expr) : CoreM Unit := do
+-- `withExporting`: in a module, a definition added by a command is otherwise exported without its body (as an
+-- axiom), so importers and their kernel checks could not unfold it (`@[expose] def` does the same).
+private def addDefP (n : Name) (type val : Expr) : CoreM Unit := withExporting do
   addAndCompile <| .defnDecl (mkDefinitionValEx n [] type val (.regular 0) .safe [])
 
 /-- The decoded instructions of `code` without its `ret`. -/

@@ -1,10 +1,13 @@
-import Slop.RV.Main.Run
-import Slop.RV.InitMop
-import Slop.RV.Ext4Poly.Impl
-import Slop.RV.LinkPlain
-import Slop.RV.Merkle.Step
-import Slop.RV.Stuck
-import Slop.RV.NonVacuous
+module
+public import Slop.RV.Main.Run
+public import Slop.RV.InitMop
+public import Slop.RV.Ext4Poly.Impl
+public import Slop.RV.LinkPlain
+public import Slop.RV.Merkle.Step
+public import Slop.RV.Stuck
+public import Slop.RV.NonVacuous
+
+@[expose] public section
 
 /-! The final theorem for the plain image: link check (image bytes = the code and tables the proofs use), then the
 whole program (`main_run`); a wrong claim: the run gets stuck, so it never halts (`stuck_never_halts`). -/

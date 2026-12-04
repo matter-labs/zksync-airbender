@@ -1,5 +1,8 @@
-import Slop.RV.Tactic
-import Slop.RV.Code.add_mod
+module
+public import Slop.RV.Tactic
+public import Slop.RV.Code.add_mod
+
+@[expose] public section
 
 /-! Mersenne31 `add_mod`, in `Nat` form (the `ZMod` statement is derived in `PolyFinal`). -/
 

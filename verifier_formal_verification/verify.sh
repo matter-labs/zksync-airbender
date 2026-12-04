@@ -23,8 +23,12 @@ git diff --exit-code -- lean/slop/Slop/RV/Code || { echo "FAIL: generated code f
 (cd lean && python3 gen/machine_checks.py)
 git diff --exit-code -- lean/slop/Slop/Equiv/Checks.lean || { echo "FAIL: Slop/Equiv/Checks.lean is stale (gen/machine_checks.py)"; exit 1; }
 
-echo "== 3. Lean build (spec + proofs)"
-(cd lean && lake build Human Slop.RV.FinalPlain Slop.RV.FinalMop Slop.Deleg 2>&1 | grep -E "error|Build completed" )
+echo "== 3. Lean build: spec, proofs, the Sail equivalence and the tests in one lake build (per-module CPU recorded)"
+[[ -d lean/sail-rv32/SailRV32 ]] || { echo "FAIL: no generated Sail model (run sail/regen.sh)"; exit 1; }
+(cd lean && python3 scripts/module_budget.py build Human HumanSail Slop Slop.RV.FinalPlain Slop.RV.FinalMop Slop.Deleg \
+  Slop.Equiv.Decode Slop.Equiv.Final Image Test dump_image run_image) || { echo "FAIL: lake build"; exit 1; }
+echo "== 3b. Module budget: every module compiles in at most 30 s of CPU, alone (lean/scripts/module_budget.py)"
+(cd lean && python3 scripts/module_budget.py check) || { echo "FAIL: module budget"; exit 1; }
 
 echo "== 4. Final theorems (plain-Rust image, field-opcode image), delegation runs, standards' test vectors: statements and axioms"
 thms=("program_correct : RV.ProgramCorrect" "program_correct_mop : RV.ProgramCorrectMop"
@@ -44,10 +48,8 @@ for t in "${thms[@]}"; do
     || { [[ -n "$axs" ]] && ! tr ',' '\n' <<< "$axs" | tr -d ' ' | grep -qvxE 'propext|Classical\.choice|Quot\.sound'; } \
     || { echo "FAIL: unexpected axioms (${t%% *})"; exit 1; }
 done
-echo "== 5. Our spec vs Sail (needs the generated Sail model: sail/regen.sh)"
-[[ -d lean/sail-rv32/SailRV32 ]] || { echo "FAIL: no generated Sail model (run sail/regen.sh)"; exit 1; }
-out=$(cd lean && lake build HumanSail Slop.Equiv.Decode Slop.Equiv.Final 2>&1 \
-  | grep -E "error|Build completed" ; lake env lean --stdin <<'LEAN'
+echo "== 5. Our spec vs Sail"
+out=$(cd lean && lake env lean --stdin <<'LEAN'
 import Slop.Equiv.Decode
 import Slop.Equiv.Final
 #check (Slop.Equiv.decode_is_sail : Airbender.DecodeIsSail)
@@ -84,7 +86,7 @@ echo "   human/ imports nothing else, no axiom/sorry/native evaluation, unsafe c
 
 if [[ "${1:-}" == "--sanity" ]]; then
   echo "== 6. Sanity (not a proof): run both images and the delegations on the RV32 spec for a few inputs"
-  (cd lean && lake build run_image >/dev/null && lake exe run_image)
+  (cd lean && .lake/build/bin/run_image)
 fi
 echo "OK: the images at build/app.bin, build/app_mop.bin satisfy RV.ProgramCorrect, RV.ProgramCorrectMop (lean/human/Human/Theorems.lean)"
 echo "OK: and Airbender.ProgramCorrect, Airbender.ProgramCorrectMop on the Sail-based Airbender machine (lean/human/HumanSail/Theorems.lean)"

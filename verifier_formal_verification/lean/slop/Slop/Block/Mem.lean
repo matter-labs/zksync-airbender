@@ -1,4 +1,7 @@
-import Slop.RV.Mem
+module
+public import Slop.RV.Mem
+
+@[expose] public section
 
 /-! # Memory facts at base-plus-offset addresses, with Nat side conditions
 

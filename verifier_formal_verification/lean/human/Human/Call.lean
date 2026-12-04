@@ -1,4 +1,7 @@
-import Human.RV32
+module
+public import Human.RV32
+
+@[expose] public section
 
 /-! # What "this code implements a function" means (RISC-V C calling convention) -/
 

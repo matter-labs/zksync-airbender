@@ -1,5 +1,8 @@
-import Human.Delegations
-import Human.SpecBlake
+module
+public import Human.Delegations
+public import Human.SpecBlake
+
+@[expose] public section
 
 /-! # The standards' test vectors
 

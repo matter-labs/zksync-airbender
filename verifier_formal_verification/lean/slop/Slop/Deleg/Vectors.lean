@@ -1,4 +1,7 @@
-import Human.Vectors
+module
+public import Human.Vectors
+
+@[expose] public section
 
 /-! `RV.StandardVectors`, each by evaluation in the kernel. Keccak-f[1600] in two halves of 12 rounds (one
 evaluation of all 24 takes the kernel about 13 s), through the state after round 12 (`keccakMid`, computed once). -/

@@ -1,5 +1,8 @@
-import Slop.RV.Ext4Call
-import Slop.RV.Code.COEFFS4
+module
+public import Slop.RV.Ext4Call
+public import Slop.RV.Code.COEFFS4
+
+@[expose] public section
 
 /-! The Ext4 coefficient table `COEFFS4`: 32 elements, 4 Montgomery-form limbs each, holding `Spec.coeff4 i`. -/
 

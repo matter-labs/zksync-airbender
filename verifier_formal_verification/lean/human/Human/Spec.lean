@@ -1,6 +1,9 @@
 /-
 # What the Rust functions in rust/src/main.rs should compute (u32 = BitVec 32, arithmetic mod 2^32).
 -/
+module
+
+@[expose] public section
 namespace Spec
 
 def inc (x : BitVec 32) : BitVec 32 := x + 1

@@ -1,6 +1,9 @@
-import Slop.RV.Main.B
-import Slop.RV.Finish
-import Slop.RV.FinishExt
+module
+public import Slop.RV.Main.B
+public import Slop.RV.Finish
+public import Slop.RV.FinishExt
+
+@[expose] public section
 
 /-! `main`, last part (both images): the 8 output words to `zksync_os_finish_success`, which ends at its final
 self-jump with the outputs in `x10 … x25`. From `main + 0x148`. -/

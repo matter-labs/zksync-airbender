@@ -1,6 +1,12 @@
-import Slop.RV.Code.main
-import Slop.RV.Code.main_mop
-import Slop.Sym.Meta
+module
+public import Slop.RV.Code.main
+public meta import Slop.RV.Code.main
+public import Slop.RV.Code.main_mop
+public meta import Slop.RV.Code.main_mop
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+
+@[expose] public section
 
 /-! `main` (same words in both images except the calls): the symbolic runs of its six straight-line blocks, each
 ending at a call (`init`, `u32_combine`, `m31_poly_eval`, `ext4_poly`, `blake2s_compress`, `fs_check`,

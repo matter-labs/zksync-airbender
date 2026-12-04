@@ -1,6 +1,9 @@
-import Slop.RV.FsCheck.Values
-import Slop.RV.Jal
-import Slop.RV.Ext4Call
+module
+public import Slop.RV.FsCheck.Values
+public import Slop.RV.Jal
+public import Slop.RV.Ext4Call
+
+@[expose] public section
 
 /-! `fs_check(st, v)`, part A: the frame, the challenge `z` (`red` of the 4 words at `st`) at `sp - 56`, and the call
 of `ext4_poly(sp - 40, sp - 56)`. -/

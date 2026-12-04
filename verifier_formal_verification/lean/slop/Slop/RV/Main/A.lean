@@ -1,11 +1,14 @@
-import Slop.RV.Init
-import Slop.RV.Combine
-import Slop.RV.Poly
-import Slop.RV.Coeffs
-import Slop.RV.Coeffs4
-import Slop.RV.Main.Blocks
-import Slop.RV.Jal
-import Slop.RV.Input
+module
+public import Slop.RV.Init
+public import Slop.RV.Combine
+public import Slop.RV.Poly
+public import Slop.RV.Coeffs
+public import Slop.RV.Coeffs4
+public import Slop.RV.Main.Blocks
+public import Slop.RV.Jal
+public import Slop.RV.Input
+
+@[expose] public section
 
 /-! `main`, first part (both images): the prologue and `init` (`main_init`), the five input reads (`main_reads`),
 `u32_combine` and `m31_poly_eval` (`main_a`); up to `main + 0x68`. Blocks by the symbolic executor, calls by their

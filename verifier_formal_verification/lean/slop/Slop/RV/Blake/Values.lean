@@ -1,4 +1,8 @@
-import Slop.RV.Blake.Steps
+module
+public import Slop.RV.Blake.Steps
+public meta import Slop.RV.Blake.Steps
+
+@[expose] public section
 
 /-! The compression's results from the chain of `G`s (`Steps`), the counter, `v12`, `v14`. The results `out0` …
 `out7` are stated on the pool values; `values` reads them as `H` and `S56` with `Pool.val` kept folded. -/

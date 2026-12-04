@@ -1,5 +1,8 @@
-import Slop.RV.Stuck
-import Human.SpecMerkle
+module
+public import Slop.RV.Stuck
+public import Human.SpecMerkle
+
+@[expose] public section
 
 /-! `merkle_check`'s frame (`MFrame`) and end (`McFinal`): the interface between its parts (the start, `Check`; the
 loop, `Loop`; the end, `Exit`), so they build in parallel. -/

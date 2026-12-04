@@ -21,8 +21,8 @@ with `-E hasSorry`, which turns Lean's "declaration uses `sorry`" warning into a
 ### 1.1 `verify.sh` is the definition of "done"
 
 `./verify.sh` rebuilds the guest binaries and every generated artifact (Lean images, code lists) and checks they
-match what is committed; builds the spec and proofs; checks every final theorem by name, statement and axioms;
-checks the equivalence of our spec with Sail. Anything it does not check does not count. `./verify.sh --sanity` also
+match what is committed; builds the spec, the proofs and the Sail equivalence in one `lake build`; checks the module
+budget (2); checks every final theorem by name, statement and axioms; checks the equivalence of our spec with Sail. Anything it does not check does not count. `./verify.sh --sanity` also
 runs the images and the delegations on sample inputs: a test, not needed for the proof.
 
 - **Every final theorem is in its check list.** A theorem that exists but is not listed is not verified. When you
@@ -46,15 +46,30 @@ runs the images and the delegations on sample inputs: a test, not needed for the
   through the import graph). Wall time is bounded by the critical path, not the sum.
 - Measure on a quiet machine. Timings under parallel load are off by 2–4×; compare CPU (user) time when you can't.
 
-### 1.3 Lake has no early cutoff
+### 1.3 Lean modules: what an edit rebuilds
 
-Lake rebuilds every module downstream of a changed file, even for a comment edit (`touch` alone does not trigger
-it; it hashes content). So:
-- An edit to a widely imported file costs a large rebuild. Keep such files small and stable, and keep imports narrow.
+Every file that can be a Lean module is one (`module`, `public import`, `@[expose] public section`). A module's
+`.olean` has a public part (statements, and definition bodies, all exposed) and a private part (theorem proofs).
+Lake rebuilds an importer only when the public part of an import changes: an edit inside a proof rebuilds that module
+alone (measured: 5 modules instead of 146), while an edit to a statement or a definition rebuilds everything
+downstream. A file that reaches the Sail model cannot be a module (Sail and lean-sail are not); such files read every
+import whole, so any edit below them rebuilds them. `lake` hashes content, so `touch` alone does nothing. So:
+- An edit to a widely imported statement or definition costs a large rebuild. Keep such files small and stable, and
+  keep imports narrow.
 - A proof should import the smallest module that states what it needs (an interface or contract), not the module
   that proves or defines everything (2.1, 2.2).
 - The machine includes its delegation (precompile) semantics, so an edit to a delegation definition rebuilds
   everything that depends on the machine. Batch such edits.
+
+Keeping the conversion working (`lean/scripts/modulize.py` converts every file it can, and is re-run after adding
+files; generators emit module headers themselves or run it):
+- A theorem proved by the term `rfl` is a `dsimp` lemma for importers; `by rfl` is not. Keep `:= rfl`.
+- A command that adds a definition (`addDecl`) must do so under `withExporting`, or importers (and their kernel
+  checks) get it without its body, as an axiom.
+- An instance derived inside a `meta` section is meta-only: `decide` cannot unfold it. Derive it in an ordinary
+  module.
+- A command or tactic that evaluates a term while elaborating (`sym_run`, `sym_unfold`, …) needs the term's
+  definitions through `public meta import`; `modulize.py` adds those imports for the files that use one.
 
 ### 1.4 Toolchain: latest stable, upgraded deliberately
 
@@ -104,7 +119,10 @@ are proven.
 
 ## 2. Keeping `slop/` fast and modular
 
-Budget: about 10 s per module, 30 s at most. A slow proof is a design problem, not a limit to raise.
+Budget: about 10 s per module, 30 s of CPU at most, checked by `verify.sh` (`lean/scripts/module_budget.py`: the CPU
+time of each module's `lean` process, recorded during the build, a module over budget compiled again alone; scaled
+by a pinned calibration file's time on the machine against the reference machine). A slow proof is a design problem,
+not a limit to raise.
 
 ### 2.1 Do less prover work first
 
@@ -246,4 +264,5 @@ Adding a library, an assumption or a tactic module is a change to that `human/` 
 5. Check that nothing you added is unused (2.6), that every new final theorem is in `verify.sh` (1.1) and states that
    its assumptions can be met (3.3), and that a new
    library, assumption or tactic module is listed in the trust file (3.5).
-6. Stage generated files, run `./verify.sh`, commit with Conventional Commits.
+6. New files: run `lean/scripts/modulize.py`. Stage generated files, run `./verify.sh`, commit with Conventional
+   Commits.

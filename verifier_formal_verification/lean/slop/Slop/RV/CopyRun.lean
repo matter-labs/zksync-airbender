@@ -1,5 +1,8 @@
-import Slop.RV.Tactic
-import Slop.RV.Copy
+module
+public import Slop.RV.Tactic
+public import Slop.RV.Copy
+
+@[expose] public section
 
 /-! Running copy code: `j` load/store pairs extend a block copy by `4j` bytes (general in registers, offsets, the
 code's address and `j`), and code in ROM survives copies into RAM. -/

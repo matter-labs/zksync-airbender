@@ -1,5 +1,10 @@
-import Slop.Sym.Meta
-import Slop.RV.Code.merkle_check
+module
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+public import Slop.RV.Code.merkle_check
+public meta import Slop.RV.Code.merkle_check
+
+@[expose] public section
 
 /-! The symbolic runs of `merkle_check`'s end (for `RV/Merkle/Exit.lean`): the comparison of the computed node with the
 root (words 68 … 93, up to the branch at 94), and the epilogue (words 95 … 108, up to `ret` at 109). -/

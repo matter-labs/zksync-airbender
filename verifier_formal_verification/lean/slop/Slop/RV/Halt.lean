@@ -1,4 +1,7 @@
-import Slop.RV.Step
+module
+public import Slop.RV.Step
+
+@[expose] public section
 
 /-! The halt loop `j .` (`jal x0, 0`): once there, every later step keeps the PC and all registers. -/
 

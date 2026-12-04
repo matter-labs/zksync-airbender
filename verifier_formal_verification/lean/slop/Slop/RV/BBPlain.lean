@@ -1,5 +1,10 @@
-import Slop.RV.BBMont
-import Slop.Sym.Meta
+module
+public import Slop.RV.BBMont
+public meta import Slop.RV.BBMont
+public import Slop.Sym.Meta
+public meta import Slop.Sym.Meta
+
+@[expose] public section
 
 /-! # Plain-Rust BabyBear arithmetic as the compiler emits it, for executor proofs
 

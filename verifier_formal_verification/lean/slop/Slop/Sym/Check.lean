@@ -1,4 +1,7 @@
-import Slop.Sym.Sound
+module
+public import Slop.Sym.Sound
+
+@[expose] public section
 
 /-! # Discharging side conditions by computation
 

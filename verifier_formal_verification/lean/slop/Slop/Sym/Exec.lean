@@ -1,4 +1,7 @@
-import Slop.Sym.Expr
+module
+public import Slop.Sym.Expr
+
+@[expose] public section
 
 /-! # Symbolic execution of straight-line code
 

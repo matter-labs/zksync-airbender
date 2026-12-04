@@ -1,14 +1,17 @@
-import Slop.RV.Main.Run
-import Slop.RV.InitMop
-import Slop.RV.Ext4PolyMop
-import Slop.RV.MulAddMop
-import Slop.RV.LinkMop
-import Slop.RV.Merkle.StepMop
-import Slop.RV.Code.merkle_check
-import Slop.RV.Code.main_mop
-import Slop.RV.Code.fs_check_mop
-import Slop.RV.Stuck
-import Slop.RV.NonVacuous
+module
+public import Slop.RV.Main.Run
+public import Slop.RV.InitMop
+public import Slop.RV.Ext4PolyMop
+public import Slop.RV.MulAddMop
+public import Slop.RV.LinkMop
+public import Slop.RV.Merkle.StepMop
+public import Slop.RV.Code.merkle_check
+public import Slop.RV.Code.main_mop
+public import Slop.RV.Code.fs_check_mop
+public import Slop.RV.Stuck
+public import Slop.RV.NonVacuous
+
+@[expose] public section
 
 /-! The final theorem for the `mop` image: link check (image bytes = the code and tables the proofs use), then the
 whole program (`main_run`); a wrong claim: the run gets stuck, so it never halts (`stuck_never_halts`). -/

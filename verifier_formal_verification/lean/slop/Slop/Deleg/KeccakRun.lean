@@ -1,5 +1,8 @@
-import Slop.Deleg.KeccakRound
-import Slop.Deleg.KeccakCalls
+module
+public import Slop.Deleg.KeccakRound
+public import Slop.Deleg.KeccakCalls
+
+@[expose] public section
 
 /-! 649 Keccak special5 calls from `x10 = 0` are Keccak-f[1600] (`keccak_special5_run`): 24 rounds of 27 calls
 (`round_rep`), then the last delayed ι. -/

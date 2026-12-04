@@ -1,5 +1,8 @@
-import Slop.RV.CallW
-import Slop.RV.Blake.Values
+module
+public import Slop.RV.CallW
+public import Slop.RV.Blake.Values
+
+@[expose] public section
 
 /-! `blake2s_compress(st, len, last)`: the call contract, from the symbolic run (`Block`) and the values (`Values`). -/
 

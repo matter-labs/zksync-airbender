@@ -1,5 +1,8 @@
-import Slop.RV.Main.F
-import Slop.RV.Merkle.Check
+module
+public import Slop.RV.Main.F
+public import Slop.RV.Merkle.Check
+
+@[expose] public section
 
 /-! `main`, the Merkle path (both images): `merkle_check(&BLAKE.state)`, from `main + 0x140` (word 80) to
 `main + 0x148` (word 82), or stuck in `zksync_os_finish_error` (a wrong root). `merkle_step` is any implementation

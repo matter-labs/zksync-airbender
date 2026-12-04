@@ -1,6 +1,9 @@
-import Human.Spec
-import Mathlib.Data.ZMod.Basic
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+module
+public import Human.Spec
+public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+
+@[expose] public section
 
 /-! # What `poly_eval(COEFFS, 100, x)` should compute: a polynomial over the Mersenne31 field -/
 
