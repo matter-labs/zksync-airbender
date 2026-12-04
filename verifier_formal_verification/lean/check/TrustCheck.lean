@@ -58,7 +58,7 @@ elab "#trust_check" : command => do
     let hatch := ci.isUnsafe
       || (Compiler.implementedByAttr.getParam? env n).isSome || isExtern env n
     if hatch && !inList m Trust.tacticModules then
-      errs := errs.push s!"{n}: unsafe/partial/implemented_by/extern outside Trust.tacticModules ({m})"
+      errs := errs.push s!"{n}: escape hatch outside Trust.tacticModules ({m})"
   if finals == 0 then errs := errs.push "no final theorems found"
   if errs.isEmpty then
     logInfo m!"trust check: OK ({finals} final theorems)"

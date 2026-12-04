@@ -22,8 +22,9 @@ with `-E hasSorry`, which turns Lean's "declaration uses `sorry`" warning into a
 
 `./verify.sh` rebuilds the guest binaries and every generated artifact (Lean images, code lists) and checks they
 match what is committed; builds the spec, the proofs and the Sail equivalence in one `lake build`; checks the module
-budget (2); checks every final theorem by name, statement and axioms; checks the equivalence of our spec with Sail. Anything it does not check does not count. `./verify.sh --sanity` also
-runs the images and the delegations on sample inputs: a test, not needed for the proof.
+budget (2); checks every final theorem by name, statement and axioms (`lean/check/Audit.lean`), the equivalence of our
+spec with Sail among them; checks the trust file (3.5). Anything it does not check does not count. `./verify.sh
+--sanity` also runs the images and the delegations on sample inputs: a test, not needed for the proof.
 
 - **Every final theorem is in its check list.** A theorem that exists but is not listed is not verified. When you
   add a statement to `human/`, add it to the list in the same change.
@@ -261,7 +262,7 @@ Adding a library, an assumption or a tactic module is a change to that `human/` 
 2. Reuse helpers; if one is missing, add it to the shared toolkit in general form (2.5).
 3. Prove general facts once and cite them (2.1); keep contracts separate from proofs (2.2).
 4. Measure the module (1.2); if it is slow, do less work before splitting (2.1, 2.3).
-5. Check that nothing you added is unused (2.6), that every new final theorem is in `verify.sh` (1.1) and states that
+5. Check that nothing you added is unused (2.6), that every new final theorem is in `lean/check/Audit.lean` (1.1) and states that
    its assumptions can be met (3.3), and that a new
    library, assumption or tactic module is listed in the trust file (3.5).
 6. New files: run `lean/scripts/modulize.py`. Stage generated files, run `./verify.sh`, commit with Conventional

@@ -2,6 +2,9 @@ name = "airbender_fv"
 defaultTargets = ["Human"]
 # no `sorry` anywhere: Lean's "declaration uses `sorry`" warning (message kind `hasSorry`) is an error
 moreLeanArgs = ["-E", "hasSorry"]
+# With Lake's shared artifact cache on (LAKE_ARTIFACT_CACHE=true), keep every build product in .lake/build too (hard
+# links into the cache): `lake env lean` (verify.sh's audits) finds .olean files only there. No effect otherwise.
+restoreAllArtifacts = true
 
 [[require]]
 name = "mathlib"

@@ -7,7 +7,8 @@ module
 Everything the final theorems (`Human/Theorems.lean`, `HumanSail/Theorems.lean`, `Human/DelegationRuns.lean`) claim is
 stated in `human/`, in terms of the libraries listed here; `verify.sh` checks this (no statement depends on a
 definition from `slop/`; `human/` imports only these libraries; every proof uses only the standard axioms; no
-`sorry` anywhere, enforced by the build).
+`sorry` anywhere, enforced by the build; no source declares an axiom or adds declarations without the kernel, and
+`human/` defines no command or elaborator, `scripts/check_trusted_code.py`).
 
 1. **Lean**: the Lean 4 kernel (the toolchain pinned in `lean-toolchain`) and its three standard axioms `propext`,
    `Classical.choice`, `Quot.sound`. `backup-check.sh` re-checks every declaration with a second kernel, by hand every
