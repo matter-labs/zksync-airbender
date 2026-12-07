@@ -113,6 +113,7 @@
 //! 2^33`): 0.92 bits per row, and every such row has its own oracle word, so the rows are
 //! independent. With 1.5 such rows per iteration scratch Boolean 3 gains 1.38 bits per iteration.
 
+#[cfg(target_arch = "riscv32")]
 use common_constants::mops::MOP_TRI_ADD;
 
 /// ID of the masking query, in the system subspace of the oracle protocol (`0x4000_0000` is the
