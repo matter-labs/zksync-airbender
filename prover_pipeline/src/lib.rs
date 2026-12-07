@@ -127,6 +127,10 @@ pub struct ProgramProverConfig {
     /// Cycle limit for the proved program. Proving fails if execution stops before the
     /// program's exit point. `None` compiles no limit check.
     pub cycles_bound: Option<u32>,
+    /// Simulate field operations (MOPs) without reducing their inputs.
+    /// Use only if every program the session proves never feeds a non-canonical
+    /// value into a field operation.
+    pub assume_canonical_mop_inputs: bool,
     pub ram_size: RamSize,
     /// `None` uses every core.
     pub worker_threads: Option<usize>,
@@ -144,6 +148,7 @@ impl Default for ProgramProverConfig {
             target: ProofTarget::RecursionUnified,
             backend: default_backend_for_build(),
             cycles_bound: None,
+            assume_canonical_mop_inputs: true,
             ram_size: RamSize::default(),
             worker_threads: None,
             replay_threads: None,
@@ -288,6 +293,7 @@ impl<B: execution_prover::backend::ExecutionBackend> PipelineBackend<B> {
                 .unwrap_or(defaults.replay_worker_threads_count),
             soundness_mode: config.soundness_mode,
             ram_config: config.ram_size.jit(),
+            assume_canonical_mop_inputs: config.assume_canonical_mop_inputs,
             ..defaults
         }
     }
@@ -2219,6 +2225,31 @@ mod recursion_binding_tests {
         }
         let (bin, _) = ProgramSource::legacy_binaries_from_bin(&path).load_unpadded();
         find_binary_exit_point(&bin).expect("shipped binary must contain one exit sequence");
+    }
+}
+
+#[cfg(test)]
+mod configuration_tests {
+    use super::*;
+
+    #[test]
+    fn pipeline_configuration_forwards_assume_canonical_mop_inputs() {
+        let mut config = ProgramProverConfig::default();
+        assert!(config.assume_canonical_mop_inputs);
+        for assume_canonical_mop_inputs in [true, false] {
+            config.assume_canonical_mop_inputs = assume_canonical_mop_inputs;
+            assert_eq!(
+                PipelineBackend::<cpu_execution_prover::CpuBackend>::configuration(&config)
+                    .assume_canonical_mop_inputs,
+                assume_canonical_mop_inputs
+            );
+            #[cfg(feature = "gpu")]
+            assert_eq!(
+                PipelineBackend::<gpu_execution_prover::GpuBackend>::configuration(&config)
+                    .assume_canonical_mop_inputs,
+                assume_canonical_mop_inputs
+            );
+        }
     }
 }
 

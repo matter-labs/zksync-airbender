@@ -349,6 +349,7 @@ fn make_prover_config(
         replay_threads: settings.replay_threads,
         #[cfg(feature = "gpu")]
         gpu_memory_preset: settings.gpu_memory_preset.into(),
+        ..ProgramProverConfig::default()
     }
 }
 
