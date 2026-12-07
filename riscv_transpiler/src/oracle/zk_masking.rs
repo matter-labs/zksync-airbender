@@ -48,7 +48,7 @@ impl MaskingMemoryLayout {
     /// covers every row block.
     pub const fn for_trace_len_log2(trace_len_log2: u32) -> Self {
         Self {
-            total_init_memory_bytes: INITS_AND_TEARDOWNS_SETS * WORD_BYTES << trace_len_log2,
+            total_init_memory_bytes: (INITS_AND_TEARDOWNS_SETS * WORD_BYTES) << trace_len_log2,
             rom_bytes: common_constants::rom::ROM_BYTE_SIZE as u32,
         }
     }
@@ -65,8 +65,10 @@ impl MaskingMemoryLayout {
     /// that is ROM as a whole is left out.
     pub fn writable_chunks_of_set(&self, set: u32) -> Vec<(u32, u32)> {
         assert!(set < INITS_AND_TEARDOWNS_SETS);
-        assert!(self.total_init_memory_bytes % (ADDRESS_CHUNKS * WORD_BYTES) == 0);
-        assert!(self.rom_bytes % WORD_BYTES == 0);
+        assert!(self
+            .total_init_memory_bytes
+            .is_multiple_of(ADDRESS_CHUNKS * WORD_BYTES));
+        assert!(self.rom_bytes.is_multiple_of(WORD_BYTES));
         (0..INITS_AND_TEARDOWNS_ROW_BLOCKS)
             .filter_map(|block| {
                 let chunk_start = set * self.set_bytes() + block * self.chunk_bytes();
