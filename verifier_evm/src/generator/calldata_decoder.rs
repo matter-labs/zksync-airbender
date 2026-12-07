@@ -344,7 +344,7 @@ pub(crate) fn gkr_decoder(
             if and(byte(0, calldataload({ts_last})), {ts_pad_mask:#x}) {{ revert(0, 0) }}
             // pinned inits/teardowns top bits (the setup cap below overwrites the rest of the word)
             mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), 0x{top_word})
-            extcodecopy(mload(SETUP_PTR), add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES)
+            extcodecopy(mload(SETUP_ADDRESS_PTR), add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES)
             // memory cap at calldata byte {cap_off}: {cap} digests of {db} bytes, as preimage LE words and as the WHIR
             // half's BE base-oracle cap
             for {{ let i := 0 }} lt(i, {cap}) {{ i := add(i, 1) }} {{

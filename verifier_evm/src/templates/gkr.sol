@@ -59,10 +59,10 @@ contract GkrWhirVerifier {
     // read it via mload instead of a `ptr` parameter (that param was the single deepest stack
     // slot pushing each of them 1 over the EVM limit). Spill-safe slot 1, just above P_PTR.
     uint256 constant CIRCUIT_PTR = 2080; // == MINIMUM_FREE_HEAP_PTR + 32
-    uint256 constant SETUP_PTR = 2112; // == MINIMUM_FREE_HEAP_PTR + 64, for Yul functions
+    uint256 constant SETUP_ADDRESS_PTR = 2112; // == MINIMUM_FREE_HEAP_PTR + 64: slot holding the setup data contract address, for Yul functions
 
     // ── Heap layout (GENERATED sizes: the regions are chained back to back from
-    //    SETUP_PTR + 32 by the `*_PTR()` accessors below, each region's size — a
+    //    SETUP_ADDRESS_PTR + 32 by the `*_PTR()` accessors below, each region's size — a
     //    whole number of 32-byte words — derived from the circuit / prover config, see
     //    gkr_heap_regions in assemble.rs). NOTE: the accessors are deliberately a chain of
     //    `add(previous(), SIZE)` calls rather than absolute literals — with absolute literals the
@@ -173,7 +173,7 @@ contract GkrWhirVerifier {
 
         // Heap regions, chained by their GENERATED sizes (the generated circuit.yul calls these
         // by name). The chain order here is verified by the generator against its allocator.
-        function MEMORY_CHALLS_PTR() -> ptr { ptr := add(SETUP_PTR, 32) }
+        function MEMORY_CHALLS_PTR() -> ptr { ptr := add(SETUP_ADDRESS_PTR, 32) }
         function LOGUP_CHALLS_PTR()  -> ptr { ptr := add(MEMORY_CHALLS_PTR(), __TEMPLATE_GKR_MEMORY_CHALLS_BYTES) }
         function POINT_PTR()         -> ptr { ptr := add(LOGUP_CHALLS_PTR(), __TEMPLATE_GKR_LOGUP_CHALLS_BYTES) }
         // The seed region also holds the transcript scratch the absorbs use at SEED+32/+64, the
@@ -736,7 +736,7 @@ contract GkrWhirVerifier {
             revert(0, 0)
         }
         if iszero(eq(extcodehash(setup), runtimeHash)) { revert(0, 0) }
-        mstore(SETUP_PTR, setup)
+        mstore(SETUP_ADDRESS_PTR, setup)
         mstore(P_PTR, 0x7000000000000000000000000000001)
 
         // Keep `alpha` inside this block so its stack slot is free before the tail.

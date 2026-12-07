@@ -23,7 +23,7 @@ and final PC as immutables. It rejects a zero registry and requires setup code
 with an `EXTCODEHASH` matching the supplied hash. The constructor encodes the
 final PC as a little-endian u32. The fallback passes that word to the decoder,
 repeats the hash check before copying setup bytes, and places the setup address
-in `SETUP_PTR` for the Yul readers.
+in `SETUP_ADDRESS_PTR` for the Yul readers.
 
 WHIR authenticates each setup opening to a level-9 frontier node. The GKR
 transcript absorbs the setup cap image. The proof omits the upper siblings, so

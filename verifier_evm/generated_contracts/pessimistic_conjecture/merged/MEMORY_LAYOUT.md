@@ -14,7 +14,7 @@ All ranges are byte offsets with exclusive ends; addresses and sizes are decimal
 | via_ir spill zone | 128 / `0x80` | 1920 / `0x780` | 2048 / `0x800` | Compiler stack spills |
 | `P_PTR` | 2048 / `0x800` | 32 / `0x20` | 2080 / `0x820` | Field modulus |
 | `CIRCUIT_PTR` | 2080 / `0x820` | 32 / `0x20` | 2112 / `0x840` | Circuit-layer image cursor |
-| `SETUP_PTR` | 2112 / `0x840` | 32 / `0x20` | 2144 / `0x860` | Setup address for the Yul readers |
+| `SETUP_ADDRESS_PTR` | 2112 / `0x840` | 32 / `0x20` | 2144 / `0x860` | Setup address for the Yul readers |
 
 The fallback rejects `mload(0x40) > MINIMUM_FREE_HEAP_PTR` (2048 / `0x800`) before decoding or proof verification. All fixed slots and heap regions begin at or above that limit.
 

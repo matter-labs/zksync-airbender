@@ -112,8 +112,8 @@ the 128 bytes of ABI-encoded constructor arguments.
 
 | Mode | Setup address | Verifier address |
 | --- | --- | --- |
-| `pessimistic_conjecture` | `0xe3aaeb1ad09aa8dea232a3fc5e64bfc158e5b700` | `0x98dbc29a3c5855a2ac42f87e2429758dab1a8ce6` |
-| `ethproofs_soundcalc` | `0x935e862d8aa57dbf43827366c9219423e155139c` | `0x7f96bc716bdfb0f49563245b3a765e55ae0593aa` |
+| `pessimistic_conjecture` | `0xe3aaeb1ad09aa8dea232a3fc5e64bfc158e5b700` | `0x4a436a77af40ead10cf36462c00f9a3f2bafbad6` |
+| `ethproofs_soundcalc` | `0x935e862d8aa57dbf43827366c9219423e155139c` | `0x07585cc27e3d661e05c5ccfc784cd56718dcf298` |
 
 | Mode | Verifier runtime / initcode (B) | Setup runtime / initcode (B) | Calldata (B) | First proof gas (Osaka) | First proof gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -122,7 +122,7 @@ the 128 bytes of ABI-encoded constructor arguments.
 
 | Mode | Setup creation gas (Osaka) | Verifier creation gas (Osaka) | Setup creation gas (Amsterdam) | Verifier creation gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: |
-| `pessimistic_conjecture` | 3,605,430 | 4,457,652 | 25,591,508 | 31,601,366 |
+| `pessimistic_conjecture` | 3,605,430 | 4,457,664 | 25,591,508 | 31,601,378 |
 | `ethproofs_soundcalc` | 3,660,295 | 4,458,312 | 25,986,901 | 31,604,692 |
 
 TestRegistry creation used 178,311 gas on Osaka and 1,075,599 gas

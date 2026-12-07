@@ -107,7 +107,7 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     }
     let frontier_copy = source
         .lines()
-        .find(|line| line.contains("extcodecopy(mload(SETUP_PTR), 0,"))
+        .find(|line| line.contains("extcodecopy(mload(SETUP_ADDRESS_PTR), 0,"))
         .unwrap();
     assert_eq!(frontier_copy.matches("add(1, mul(").count(), 1);
     let shifted_setup = source.replacen(

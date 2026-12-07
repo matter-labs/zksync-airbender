@@ -505,7 +505,7 @@ fn render(
     let min_free = read_const(GKR_TEMPLATE, "MINIMUM_FREE_HEAP_PTR");
     assert_eq!(read_const(GKR_TEMPLATE, "P_PTR"), min_free);
     assert_eq!(read_const(GKR_TEMPLATE, "CIRCUIT_PTR"), min_free + 32);
-    let setup_ptr = read_const(GKR_TEMPLATE, "SETUP_PTR");
+    let setup_ptr = read_const(GKR_TEMPLATE, "SETUP_ADDRESS_PTR");
     assert_eq!(setup_ptr, min_free + 64);
     let mut heap = HeapAlloc::new(setup_ptr + 32);
     let seed = SeedLayout::from(stats);
@@ -553,7 +553,7 @@ fn render(
             );
         }
         let expected_body = match previous {
-            None => "add(SETUP_PTR, 32)".to_string(),
+            None => "add(SETUP_ADDRESS_PTR, 32)".to_string(),
             Some((prev_name, prev_accessor)) => {
                 format!("add({prev_accessor}(), __TEMPLATE_GKR_{prev_name}_BYTES)")
             }
@@ -926,7 +926,7 @@ fn memory_layout(
     for (i, name, purpose) in [
         (0, "P_PTR", "Field modulus"),
         (1, "CIRCUIT_PTR", "Circuit-layer image cursor"),
-        (2, "SETUP_PTR", "Setup address for the Yul readers"),
+        (2, "SETUP_ADDRESS_PTR", "Setup address for the Yul readers"),
     ] {
         let start = min_free + 32 * i;
         writeln!(

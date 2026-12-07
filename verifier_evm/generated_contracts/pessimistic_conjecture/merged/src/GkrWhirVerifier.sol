@@ -63,10 +63,10 @@ contract GkrWhirVerifier {
     // read it via mload instead of a `ptr` parameter (that param was the single deepest stack
     // slot pushing each of them 1 over the EVM limit). Spill-safe slot 1, just above P_PTR.
     uint256 constant CIRCUIT_PTR = 2080; // == MINIMUM_FREE_HEAP_PTR + 32
-    uint256 constant SETUP_PTR = 2112; // == MINIMUM_FREE_HEAP_PTR + 64, for Yul functions
+    uint256 constant SETUP_ADDRESS_PTR = 2112; // == MINIMUM_FREE_HEAP_PTR + 64: slot holding the setup data contract address, for Yul functions
 
     // ── Heap layout (GENERATED sizes: the regions are chained back to back from
-    //    SETUP_PTR + 32 by the `*_PTR()` accessors below, each region's size — a
+    //    SETUP_ADDRESS_PTR + 32 by the `*_PTR()` accessors below, each region's size — a
     //    whole number of 32-byte words — derived from the circuit / prover config, see
     //    gkr_heap_regions in assemble.rs). NOTE: the accessors are deliberately a chain of
     //    `add(previous(), SIZE)` calls rather than absolute literals — with absolute literals the
@@ -232,7 +232,7 @@ contract GkrWhirVerifier {
 
         // Heap regions, chained by their GENERATED sizes (the generated circuit.yul calls these
         // by name). The chain order here is verified by the generator against its allocator.
-        function MEMORY_CHALLS_PTR() -> ptr { ptr := add(SETUP_PTR, 32) }
+        function MEMORY_CHALLS_PTR() -> ptr { ptr := add(SETUP_ADDRESS_PTR, 32) }
         function LOGUP_CHALLS_PTR()  -> ptr { ptr := add(MEMORY_CHALLS_PTR(), __TEMPLATE_GKR_MEMORY_CHALLS_BYTES) }
         function POINT_PTR()         -> ptr { ptr := add(LOGUP_CHALLS_PTR(), __TEMPLATE_GKR_LOGUP_CHALLS_BYTES) }
         // The seed region also holds the transcript scratch the absorbs use at SEED+32/+64, the
@@ -364,7 +364,7 @@ contract GkrWhirVerifier {
             if and(byte(0, calldataload(284)), 0x3) { revert(0, 0) }
             // pinned inits/teardowns top bits (the setup cap below overwrites the rest of the word)
             mstore(add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), 0x0000000001000000000000000000000000000000000000000000000000000000)
-            extcodecopy(mload(SETUP_PTR), add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES)
+            extcodecopy(mload(SETUP_ADDRESS_PTR), add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES)
             // memory cap at calldata byte 285: 8 digests of 25 bytes, as preimage LE words and as the WHIR
             // half's BE base-oracle cap
             for { let i := 0 } lt(i, 8) { i := add(i, 1) } {
@@ -1258,7 +1258,7 @@ function sumcheck_circuit_layer0(ptr, alpha) -> next_ptr {
             mstore(add(GKR_GATEVAL_PTR(), mul(32, 29)), 0x380000000000000000000000000) // gate slot 29: relation constant via Proth120::to_u128
             mstore(add(GKR_GATEVAL_PTR(), mul(32, 30)), 0x37ffe4000000000000000000000) // gate slot 30: relation constant via Proth120::to_u128
             mstore(add(GKR_GATEVAL_PTR(), mul(32, 77)), 0x7800000100000000) // gate slot 77: relation constant via Proth120::to_u128
-            extcodecopy(mload(SETUP_PTR), GKR_QTABLE_PTR(), __TEMPLATE_DATA_QTABLE_OFFSET, __TEMPLATE_DATA_QTABLE_BYTES)
+            extcodecopy(mload(SETUP_ADDRESS_PTR), GKR_QTABLE_PTR(), __TEMPLATE_DATA_QTABLE_OFFSET, __TEMPLATE_DATA_QTABLE_BYTES)
             // accumulate every term into gateval[gate_slot], one loop per bucket
             {
             let modulus := P
@@ -2348,7 +2348,7 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             switch cap_ptr
             case 0 {
                 if iszero(lt(cap_index, shl(__TEMPLATE_FRONTIER_LEVEL, 1))) { revert(0, 0) }
-                extcodecopy(mload(SETUP_PTR), 0, add(1, mul(__TEMPLATE_DIGEST_BYTES, cap_index)), __TEMPLATE_DIGEST_BYTES)
+                extcodecopy(mload(SETUP_ADDRESS_PTR), 0, add(1, mul(__TEMPLATE_DIGEST_BYTES, cap_index)), __TEMPLATE_DIGEST_BYTES)
                 sink2(h, and(mload(0), __TEMPLATE_DIGEST_MASK))
             }
             default { sink2(h, mload(add(cap_ptr, mul(cap_index, 32)))) }
@@ -2649,7 +2649,7 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             revert(0, 0)
         }
         if iszero(eq(extcodehash(setup), runtimeHash)) { revert(0, 0) }
-        mstore(SETUP_PTR, setup)
+        mstore(SETUP_ADDRESS_PTR, setup)
         mstore(P_PTR, 0x7000000000000000000000000000001)
 
         // Keep `alpha` inside this block so its stack slot is free before the tail.
