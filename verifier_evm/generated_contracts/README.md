@@ -30,8 +30,9 @@ The pessimistic wrap uses folds `[1,4,4,4,5]`, query PoW `[27,25,30,30,30]`,
 folding PoW `[10,10,9,10,10]`, and 14 bits of batching PoW. Each intermediate
 oracle uses one OOD sample with PoW `[18,20,26,30]`. The final polynomial has
 64 coefficients. The oracle domain logs are `[32,32,31,32,32]` and the cap
-size is 8. The Ethproofs wrap has a 2^22 trace and a cap size of 32. Its
-ProverConfig supplies the soundcalc certificate.
+size is 8. The Ethproofs wrap has a 2^22 trace and a cap size of 16. Its four
+internal rounds leave 64 final coefficients. Its ProverConfig supplies the
+soundcalc certificate.
 
 ## Generate and test
 
@@ -101,17 +102,17 @@ node loaded the Osaka state saved after deployment.
 | Mode | Setup address | Verifier address |
 | --- | --- | --- |
 | `pessimistic_conjecture` | `0xe3aaeb1ad09aa8dea232a3fc5e64bfc158e5b700` | `0x21ea32b7b2ac856bf41d810fd0376a25f31877e1` |
-| `ethproofs_soundcalc` | `0xf62877ab1b33ea9efa6420c6c7bc6a701e79b2d8` | `0x47bdf1972dac7cbd467b6239c6c6175c5f64246f` |
+| `ethproofs_soundcalc` | `0x935e862d8aa57dbf43827366c9219423e155139c` | `0x25f6c29b858059e481e41275cc3d708bdab26fce` |
 
 | Mode | Verifier runtime / initcode (B) | Setup runtime / initcode (B) | Calldata (B) | First proof gas (Osaka) | First proof gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `pessimistic_conjecture` | 20,287 / 20,313 | 16,410 / 16,422 | 64,726 | 3,289,012 | 4,157,464 |
-| `ethproofs_soundcalc` | 20,322 / 20,348 | 17,178 / 17,190 | 117,956 | 6,396,269 | 7,564,184 |
+| `ethproofs_soundcalc` | 20,289 / 20,315 | 16,666 / 16,678 | 109,268 | 5,417,993 | 7,008,152 |
 
 | Mode | Setup creation gas (Osaka) | Verifier creation gas (Osaka) | Setup creation gas (Amsterdam) | Verifier creation gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: |
 | `pessimistic_conjecture` | 3,603,918 | 4,447,455 | 25,589,896 | 31,590,569 |
-| `ethproofs_soundcalc` | 3,768,393 | 4,455,565 | 26,775,955 | 31,645,241 |
+| `ethproofs_soundcalc` | 3,658,782 | 4,448,463 | 25,985,288 | 31,594,243 |
 
 Separate fresh deployments used 176,814 gas for TestRegistry
 on Osaka and 1,074,002 gas on Amsterdam. The Amsterdam proof

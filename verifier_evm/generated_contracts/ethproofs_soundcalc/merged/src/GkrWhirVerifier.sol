@@ -14,8 +14,8 @@ interface IVerificationRegistry {
 
 contract GkrWhirVerifier {
     address constant __TEMPLATE_REGISTRY = address(0x0078d549f2a140923c517c23b008dffe979b3c4e91);
-    uint256 constant SETUP_ADDRESS = 0x00f62877ab1b33ea9efa6420c6c7bc6a701e79b2d8;
-    uint256 constant SETUP_HASH = 0xf6a6a696e018f2c101f9e84b527eb217b10914dc355fe4431b79855bcadf0c0f;
+    uint256 constant SETUP_ADDRESS = 0x00935e862d8aa57dbf43827366c9219423e155139c;
+    uint256 constant SETUP_HASH = 0xad8ed6c0df059aa4706acd69c7b17aee4c8ae9efac001db3dfc3e8baaf0140bd;
 
     // Every `__TEMPLATE_*` constant below is assigned by the generator (assemble.rs); in the
     // template they hold the string literal "{unassigned}", which does not compile as a number —
@@ -96,9 +96,9 @@ contract GkrWhirVerifier {
     uint256 constant __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET       = 32 * 12 + 12;
     uint256 constant __TEMPLATE_PREIMAGE_TOP_BITS_BYTES        = 4 * 2;
     uint256 constant __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET      = 32 * 12 + 12 + 4 * 2;
-    uint256 constant __TEMPLATE_PREIMAGE_MEMORY_CAP_OFFSET     = 32 * 12 + 12 + 4 * 2 + 32 * 8 * 4;
-    uint256 constant __TEMPLATE_PREIMAGE_CAP_BYTES             = 32 * 8 * 4;
-    uint256 constant __TEMPLATE_GKR_INIT_PREIMAGE_BYTES    = 32 * 12 + 12 + 4 * 2 + 32 * 8 * 4 + 32 * 8 * 4; // registers ‖ final PC ‖ top bits ‖ setup cap ‖ memory cap
+    uint256 constant __TEMPLATE_PREIMAGE_MEMORY_CAP_OFFSET     = 32 * 12 + 12 + 4 * 2 + 16 * 8 * 4;
+    uint256 constant __TEMPLATE_PREIMAGE_CAP_BYTES             = 16 * 8 * 4;
+    uint256 constant __TEMPLATE_GKR_INIT_PREIMAGE_BYTES    = 32 * 12 + 12 + 4 * 2 + 16 * 8 * 4 + 16 * 8 * 4; // registers ‖ final PC ‖ top bits ‖ setup cap ‖ memory cap
     uint256 constant __TEMPLATE_FACTORED_ROUND_SLOT_BYTES = 32; // image bytes of a factored-round run: its calldata bit offset
     // The inits/teardowns RAM-set base chunk indices (`top_bits`) are deployment parameters of
     // the program: decode_calldata writes them into the preimage, and the layer-0
@@ -128,7 +128,7 @@ contract GkrWhirVerifier {
     uint256 constant __TEMPLATE_GKR_CIRCUIT_LAYER_ROUNDS = 22; // trace_log2
 
     // ── GKR→WHIR handoff (generated; shared with the WHIR half where the names coincide) ──────
-    uint256 constant __TEMPLATE_WHIR_CAP            = 1 << 5; // base-oracle merkle cap size
+    uint256 constant __TEMPLATE_WHIR_CAP            = 1 << 4; // base-oracle merkle cap size
     uint256 constant __TEMPLATE_WHIR_BATCH_POW_BITS = 32; // batched_proximity_check_pow_bits
     // Base-layer at-point claims (dense in layer 0's eval block of the image): mem++wit = NUM_MEMWIT
     // cols, setup = NUM_SETUP cols. The merge folds each 2^PACK_LOG2-chunk by the PACK_LOG2
@@ -154,53 +154,53 @@ contract GkrWhirVerifier {
     // root of unity (`Proth120::TWO_ADICITY_GENERATORS[base_domain_log2]`).
     uint256 constant __TEMPLATE_WHIR_BASE_DOMAIN_ROOT     = 0x048B6B79BA191BD30B0910E6758FBC8E;
     uint256 constant __TEMPLATE_WHIR_BASE_DOMAIN_ROOT_INV = 0x0521CD7F2760EB0D44309DC8A890B5C2;
-    uint256 constant __TEMPLATE_WHIR_NUM_ROUNDS   = 6;
-    uint256 constant __TEMPLATE_WHIR_RFIN         = 25 - (1 + 1 + 4 + 4 + 4 + 4);  // final-poly log2 = message_log2 - sum(folds)
+    uint256 constant __TEMPLATE_WHIR_NUM_ROUNDS   = 5;
+    uint256 constant __TEMPLATE_WHIR_RFIN         = 25 - (1 + 4 + 5 + 5 + 4);  // final-poly log2 = message_log2 - sum(folds)
     // Merkle cap: each commitment is a cap of 2^CAP_LOG2 hashes, so a Merkle path is CAP_LOG2
     // levels shorter. Caps shrink paths but grow every commitment to CAP*32 bytes.
-    uint256 constant __TEMPLATE_WHIR_CAP_LOG2 = 5;
+    uint256 constant __TEMPLATE_WHIR_CAP_LOG2 = 4;
     // Merkle leaf/node hash: keccak256 truncated to the digest bytes (the high bytes kept).
     uint256 constant __TEMPLATE_DIGEST_MASK = 0xffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000;
     uint256 constant __TEMPLATE_DIGEST_BYTES = 25; // Merkle digest bytes in the compressed calldata
-    uint256 constant __TEMPLATE_DATA_CAP_BYTES = 1024;
+    uint256 constant __TEMPLATE_DATA_CAP_BYTES = 512;
     uint256 constant __TEMPLATE_DATA_QTABLE_BYTES = 3353;
     uint256 constant __TEMPLATE_DATA_CAP_OFFSET = 12801;
-    uint256 constant __TEMPLATE_DATA_QTABLE_OFFSET = 13825;
+    uint256 constant __TEMPLATE_DATA_QTABLE_OFFSET = 13313;
     // Setup frontier: the setup tree's 2^LEVEL nodes at that level (DIGEST_BYTES each, physical
     // order) in the setup data contract. Setup paths stop SKIP = LEVEL − CAP_LOG2 levels early.
     uint256 constant __TEMPLATE_FRONTIER_LEVEL = 9;
-    uint256 constant __TEMPLATE_FRONTIER_SKIP = 4;
+    uint256 constant __TEMPLATE_FRONTIER_SKIP = 5;
 
     // ── Memory map (generated: contiguous regions above the GKR heap, each sized from the
     //    schedule — see WhirGenConfig::memory_regions for every region's size formula) ────────
-    uint256 constant __TEMPLATE_WHIR_SEED_PTR     = 30592;  // seed + in-place absorb scratch
-    uint256 constant __TEMPLATE_WHIR_Z_PTR        = 31648;  // z: the evaluation-point coords
-    uint256 constant __TEMPLATE_WHIR_POW_PTR      = 32448;  // (scalar, running eq, coefficient) x numpow
-    uint256 constant __TEMPLATE_WHIR_ACC_PREF_PTR = 41088;
-    uint256 constant __TEMPLATE_WHIR_GAMMA_PTR    = 41120;  // one gamma power per batched base column
-    uint256 constant __TEMPLATE_WHIR_FOLD_CH_PTR  = 41568;  // max_fold challenges
-    uint256 constant __TEMPLATE_WHIR_HPO_PTR      = 41696;  // 2^(fold_0 - 1) high-power offsets (round 0)
-    uint256 constant __TEMPLATE_WHIR_FBUF_PTR     = 41728;  // 2^max_fold folding buffer
-    uint256 constant __TEMPLATE_WHIR_LEAF_PTR     = 42240;  // leaf hashing scratch
-    uint256 constant __TEMPLATE_WHIR_REG_CD       = 42624;  // calldata cursor
-    uint256 constant __TEMPLATE_WHIR_REG_CLAIM    = 42656;
-    uint256 constant __TEMPLATE_WHIR_REG_NUMPOW   = 42688;
-    uint256 constant __TEMPLATE_WHIR_REG_ZIOFF    = 42720;
-    uint256 constant __TEMPLATE_WHIR_REG_CC       = 42752;
-    uint256 constant __TEMPLATE_WHIR_REG_CURDELIN = 42784;
+    uint256 constant __TEMPLATE_WHIR_SEED_PTR     = 29568;  // seed + in-place absorb scratch
+    uint256 constant __TEMPLATE_WHIR_Z_PTR        = 30112;  // z: the evaluation-point coords
+    uint256 constant __TEMPLATE_WHIR_POW_PTR      = 30912;  // (scalar, running eq, coefficient) x numpow
+    uint256 constant __TEMPLATE_WHIR_ACC_PREF_PTR = 37728;
+    uint256 constant __TEMPLATE_WHIR_GAMMA_PTR    = 37760;  // one gamma power per batched base column
+    uint256 constant __TEMPLATE_WHIR_FOLD_CH_PTR  = 38208;  // max_fold challenges
+    uint256 constant __TEMPLATE_WHIR_HPO_PTR      = 38368;  // 2^(fold_0 - 1) high-power offsets (round 0)
+    uint256 constant __TEMPLATE_WHIR_FBUF_PTR     = 38400;  // 2^max_fold folding buffer
+    uint256 constant __TEMPLATE_WHIR_LEAF_PTR     = 39424;  // leaf hashing scratch
+    uint256 constant __TEMPLATE_WHIR_REG_CD       = 39936;  // calldata cursor
+    uint256 constant __TEMPLATE_WHIR_REG_CLAIM    = 39968;
+    uint256 constant __TEMPLATE_WHIR_REG_NUMPOW   = 40000;
+    uint256 constant __TEMPLATE_WHIR_REG_ZIOFF    = 40032;
+    uint256 constant __TEMPLATE_WHIR_REG_CC       = 40064;
+    uint256 constant __TEMPLATE_WHIR_REG_CURDELIN = 40096;
     // cap regions (CAP*32 bytes each)
-    uint256 constant __TEMPLATE_WHIR_BCAP0_PTR    = 42816;  // memory+witness base-oracle cap
-    uint256 constant __TEMPLATE_WHIR_QCAP_PTR     = 43840;  // current query cap (rounds >= 1)
-    uint256 constant __TEMPLATE_WHIR_NCAP_PTR     = 44864;  // just-read intermediate cap
+    uint256 constant __TEMPLATE_WHIR_BCAP0_PTR    = 40128;  // memory+witness base-oracle cap
+    uint256 constant __TEMPLATE_WHIR_QCAP_PTR     = 40640;  // current query cap (rounds >= 1)
+    uint256 constant __TEMPLATE_WHIR_NCAP_PTR     = 41152;  // just-read intermediate cap
     // Per-round query drawing (matches prover `draw_query_bits`/`BitSource`):
     //   QIDX_BUF holds the drawn query indices (max_q words);
     //   DRAW_BUF holds the little-endian u32 words squeezed from the seed (one per slot).
-    uint256 constant __TEMPLATE_WHIR_QIDX_BUF_PTR = 45888;
-    uint256 constant __TEMPLATE_WHIR_DRAW_BUF_PTR = 46592;
+    uint256 constant __TEMPLATE_WHIR_QIDX_BUF_PTR = 41664;
+    uint256 constant __TEMPLATE_WHIR_DRAW_BUF_PTR = 42336;
     // do_final scratch: the plain-text tail is 2^RFIN monomials (MONO), then the tail absorb +
     // halving-fold scratch (FEVAL, 2^RFIN words).
-    uint256 constant __TEMPLATE_WHIR_MONO_PTR     = 47360;
-    uint256 constant __TEMPLATE_WHIR_FEVAL_PTR    = 51456;
+    uint256 constant __TEMPLATE_WHIR_MONO_PTR     = 43104;
+    uint256 constant __TEMPLATE_WHIR_FEVAL_PTR    = 45152;
 
     fallback(bytes calldata) external returns (bytes memory) {
         // The verified statement, assembled from the preimage inside the assembly block (mark_word)
@@ -355,17 +355,17 @@ contract GkrWhirVerifier {
             mstore(add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), 0x0000000001000000000000000000000000000000000000000000000000000000)
             // pinned setup cap
             extcodecopy(SETUP_ADDRESS, add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES)
-            // memory cap at calldata byte 285: 32 digests of 25 bytes, as preimage LE words and as the WHIR
+            // memory cap at calldata byte 285: 16 digests of 25 bytes, as preimage LE words and as the WHIR
             // half's BE base-oracle cap
-            for { let i := 0 } lt(i, 32) { i := add(i, 1) } {
+            for { let i := 0 } lt(i, 16) { i := add(i, 1) } {
                 let d := cd_digest(add(285, mul(25, i)))
                 mstore(add(IMAGE_PTR(), add(__TEMPLATE_PREIMAGE_MEMORY_CAP_OFFSET, mul(32, i))), bswap32x8(d))
                 mstore(add(__TEMPLATE_WHIR_BCAP0_PTR, mul(32, i)), d)
             }
-            // Wire preimage: 1085 bytes = register u32s + packed timestamps + wire cap.
+            // Wire preimage: 685 bytes = register u32s + packed timestamps + wire cap.
             // Decode 40 output-evaluation lanes, then layers with k=2..22 sumcheck rounds.
             // Each dimension-reduction boundary has 20 lanes (two per output polynomial).
-            let cd := 1085
+            let cd := 685
             let image := __TEMPLATE_GKR_INIT_PREIMAGE_BYTES
             calldatacopy(add(IMAGE_PTR(), image), cd, 8) // external PoW nonce
             cd, image := decode_next_run(add(cd, 8), add(image, 8), 40)
@@ -380,8 +380,8 @@ contract GkrWhirVerifier {
                 cd, image := decode_next_run(cd, image, and(shr(mul(16, l), 0x006a004a001a0012000c), 0xffff))
             }
             calldatacopy(add(IMAGE_PTR(), image), cd, 8) // WHIR batching PoW nonce
-            // Include the trailing 8-byte nonce: calldata ends at 21971, image at 14084.
-            if iszero(and(eq(add(cd, 8), 21971), eq(add(image, 8), 14084))) { revert(0, 0) }
+            // Include the trailing 8-byte nonce: calldata ends at 21571, image at 13060.
+            if iszero(and(eq(add(cd, 8), 21571), eq(add(image, 8), 13060))) { revert(0, 0) }
         }
 
         // Read one little-endian u32 from the transcript preimage (byte offset in the image).
@@ -2399,10 +2399,9 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             switch r
             case 0 { root := 0x048B6B79BA191BD30B0910E6758FBC8E }
             case 1 { root := 0x048B6B79BA191BD30B0910E6758FBC8E }
-            case 2 { root := 0x048B6B79BA191BD30B0910E6758FBC8E }
-            case 3 { root := 0x05F2F0518F231C5E26AA251C6E25027E }
-            case 4 { root := 0x05AAEFB98DA2664FD6254856A869AD67 }
-            default { root := 0x06510476F9662713D6B5172425CBA5B0 }
+            case 2 { root := 0x0185A11C7443AE4CE2A05717A9358BB1 }
+            case 3 { root := 0x05AAEFB98DA2664FD6254856A869AD67 }
+            default { root := 0x01ED1B75826C49535C85164BF498B751 }
         }
         function do_query(r, fold, qib, vp, delin, cb, qq) {
             let cp := mload(__TEMPLATE_WHIR_REG_CD)
@@ -2473,11 +2472,11 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             copy_cap(__TEMPLATE_WHIR_QCAP_PTR, __TEMPLATE_WHIR_NCAP_PTR) // this round's intermediate cap is next round's query cap
         }
 
-        // 128 monomial coefficients, one 32-byte word each; highest coefficient at byte 4064.
+        // 64 monomial coefficients, one 32-byte word each; highest coefficient at byte 2016.
         // Process blocks of 8 words (256 bytes), offsets 224/192/160/128/96/64/32/0;
         // stop at byte 224, then finish the 7 remaining low coefficients.
-        function horner_128(x) -> ev {
-            let ptr := add(__TEMPLATE_WHIR_MONO_PTR, 4064)
+        function horner_64(x) -> ev {
+            let ptr := add(__TEMPLATE_WHIR_MONO_PTR, 2016)
             let end := add(__TEMPLATE_WHIR_MONO_PTR, 224)
             ev := mload(ptr)
             for { } gt(ptr, end) { } {
@@ -2530,13 +2529,13 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
 
             for { let qq := 0 } lt(qq, q) { qq := add(qq, 1) } {
                 let qidx := mload(add(__TEMPLATE_WHIR_QIDX_BUF_PTR, mul(qq, 32)))
-                let base_root := powmod(0x06510476F9662713D6B5172425CBA5B0, qidx)
+                let base_root := powmod(0x01ED1B75826C49535C85164BF498B751, qidx)
                 cp := read_leaf(cp, vp, depth, __TEMPLATE_WHIR_QCAP_PTR, qidx, cb)
                 // final round queries an intermediate oracle: its coefficient leaves fold
                 // with the plain monomial tensor
                 let folded := fold_multilinear(fold)
                 let qp := exp_pow2(base_root, fold)
-                sink2(horner_128(qp), folded)
+                sink2(horner_64(qp), folded)
             }
             mstore(__TEMPLATE_WHIR_REG_CD, cp)
 
@@ -2559,7 +2558,7 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             for { let e := 0 } lt(e, n) { e := add(e, 1) } {
                 let b := add(__TEMPLATE_WHIR_POW_PTR, mul(e, 96))
                 let weight := mulmod(mload(add(b, 32)), mload(add(b, 64)), P)
-                let ev := mulmod(horner_128(mload(b)), weight, P)
+                let ev := mulmod(horner_64(mload(b)), weight, P)
                 expected := addmod(expected, ev, P)
             }
             sink2(expected, mload(__TEMPLATE_WHIR_REG_CLAIM))
@@ -2585,18 +2584,16 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             // `cb` = coset bits = log2(LDE factor) for this round's oracle tree.
             let fold, q, pow_bits, fold_pow_bits, ood_pow_bits, qib, vp, cb
             switch r
-            // Round 0: fold 1 variables at 28 PoW bits; 22 queries at 31 PoW bits, OOD PoW 12; 31-bit indices, 2 values per leaf, 7 coset bits.
-            case 0 { fold := 1 q := 22 pow_bits := 31 fold_pow_bits := 28 ood_pow_bits := 12 qib := 31 vp := 2 cb := 7 }
-            // Round 1: fold 1 variables at 29 PoW bits; 19 queries at 29 PoW bits, OOD PoW 12; 31-bit indices, 2 values per leaf, 8 coset bits.
-            case 1 { fold := 1 q := 19 pow_bits := 29 fold_pow_bits := 29 ood_pow_bits := 12 qib := 31 vp := 2 cb := 8 }
-            // Round 2: fold 4 variables at 31 PoW bits; 17 queries at 28 PoW bits, OOD PoW 9; 28-bit indices, 16 values per leaf, 9 coset bits.
-            case 2 { fold := 4 q := 17 pow_bits := 28 fold_pow_bits := 31 ood_pow_bits := 9 qib := 28 vp := 16 cb := 9 }
-            // Round 3: fold 4 variables at 29 PoW bits; 15 queries at 29 PoW bits, OOD PoW 7; 25-bit indices, 16 values per leaf, 10 coset bits.
-            case 3 { fold := 4 q := 15 pow_bits := 29 fold_pow_bits := 29 ood_pow_bits := 7 qib := 25 vp := 16 cb := 10 }
-            // Round 4: fold 4 variables at 30 PoW bits; 12 queries at 31 PoW bits, OOD PoW 4; 23-bit indices, 16 values per leaf, 12 coset bits.
-            case 4 { fold := 4 q := 12 pow_bits := 31 fold_pow_bits := 30 ood_pow_bits := 4 qib := 23 vp := 16 cb := 12 }
-            // Round 5: fold 4 variables at 29 PoW bits; 11 queries at 31 PoW bits, OOD PoW 0; 20-bit indices, 16 values per leaf, 13 coset bits.
-            default { fold := 4 q := 11 pow_bits := 31 fold_pow_bits := 29 ood_pow_bits := 0 qib := 20 vp := 16 cb := 13 }
+            // Round 0: fold 1 variables at 28 PoW bits; 21 queries at 32 PoW bits, OOD PoW 12; 31-bit indices, 2 values per leaf, 7 coset bits.
+            case 0 { fold := 1 q := 21 pow_bits := 32 fold_pow_bits := 28 ood_pow_bits := 12 qib := 31 vp := 2 cb := 7 }
+            // Round 1: fold 4 variables at 29 PoW bits; 19 queries at 29 PoW bits, OOD PoW 10; 28-bit indices, 16 values per leaf, 8 coset bits.
+            case 1 { fold := 4 q := 19 pow_bits := 29 fold_pow_bits := 29 ood_pow_bits := 10 qib := 28 vp := 16 cb := 8 }
+            // Round 2: fold 5 variables at 30 PoW bits; 15 queries at 29 PoW bits, OOD PoW 7; 25-bit indices, 32 values per leaf, 10 coset bits.
+            case 2 { fold := 5 q := 15 pow_bits := 29 fold_pow_bits := 30 ood_pow_bits := 7 qib := 25 vp := 32 cb := 10 }
+            // Round 3: fold 5 variables at 30 PoW bits; 12 queries at 31 PoW bits, OOD PoW 3; 22-bit indices, 32 values per leaf, 12 coset bits.
+            case 3 { fold := 5 q := 12 pow_bits := 31 fold_pow_bits := 30 ood_pow_bits := 3 qib := 22 vp := 32 cb := 12 }
+            // Round 4: fold 4 variables at 28 PoW bits; 11 queries at 31 PoW bits, OOD PoW 0; 19-bit indices, 16 values per leaf, 13 coset bits.
+            default { fold := 4 q := 11 pow_bits := 31 fold_pow_bits := 28 ood_pow_bits := 0 qib := 19 vp := 16 cb := 13 }
 
             {
             let scbase := mload(__TEMPLATE_WHIR_REG_CD)
@@ -2673,7 +2670,7 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
         // section, and requires its cursor to land exactly at the end of the calldata — so the
         // whole stream (GKR ‖ nonce ‖ WHIR) is checked for exact consumption.
         emit_gkr_mark(ptr)
-        whir_verify(21971)
+        whir_verify(21571)
 
         // The verified statement, handed to Solidity: publicInput = registers x10..x17,
         // auxInput = x18..x25 (u32 LE each, concatenated, from the preimage).
@@ -2699,27 +2696,27 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
 //     6912 ..   9280  CIRCUIT_CLAIMS (32 * 74 = 2368 B)
 //     9280 ..  13120  GATEVAL (32 * 120 = 3840 B)
 //    13120 ..  16480  QTABLE (32 * 105 = 3360 B)
-//    16480 ..  30592  IMAGE (32 * 441 = 14112 B)
-//    30592 ..  31648  WHIR_SEED_PTR (32 + 1024 = 1056 B)
-//    31648 ..  32448  WHIR_Z_PTR (25 * 32 = 800 B)
-//    32448 ..  41088  WHIR_POW_PTR (90 * 96 = 8640 B)
-//    41088 ..  41120  WHIR_ACC_PREF_PTR (32 = 32 B)
-//    41120 ..  41568  WHIR_GAMMA_PTR (14 * 32 = 448 B)
-//    41568 ..  41696  WHIR_FOLD_CH_PTR (4 * 32 = 128 B)
-//    41696 ..  41728  WHIR_HPO_PTR ((1 << 0) * 32 = 32 B)
-//    41728 ..  42240  WHIR_FBUF_PTR ((1 << 4) * 32 = 512 B)
-//    42240 ..  42624  WHIR_LEAF_PTR (12 * 32 = 384 B)
-//    42624 ..  42656  WHIR_REG_CD (32 = 32 B)
-//    42656 ..  42688  WHIR_REG_CLAIM (32 = 32 B)
-//    42688 ..  42720  WHIR_REG_NUMPOW (32 = 32 B)
-//    42720 ..  42752  WHIR_REG_ZIOFF (32 = 32 B)
-//    42752 ..  42784  WHIR_REG_CC (32 = 32 B)
-//    42784 ..  42816  WHIR_REG_CURDELIN (32 = 32 B)
-//    42816 ..  43840  WHIR_BCAP0_PTR ((1 << 5) * 32 = 1024 B)
-//    43840 ..  44864  WHIR_QCAP_PTR ((1 << 5) * 32 = 1024 B)
-//    44864 ..  45888  WHIR_NCAP_PTR ((1 << 5) * 32 = 1024 B)
-//    45888 ..  46592  WHIR_QIDX_BUF_PTR (22 * 32 = 704 B)
-//    46592 ..  47360  WHIR_DRAW_BUF_PTR (24 * 32 = 768 B)
-//    47360 ..  51456  WHIR_MONO_PTR ((1 << 7) * 32 = 4096 B)
-//    51456 ..  55552  WHIR_FEVAL_PTR ((1 << 7) * 32 = 4096 B)
-//   heap end: 55552
+//    16480 ..  29568  IMAGE (32 * 409 = 13088 B)
+//    29568 ..  30112  WHIR_SEED_PTR (32 + 512 = 544 B)
+//    30112 ..  30912  WHIR_Z_PTR (25 * 32 = 800 B)
+//    30912 ..  37728  WHIR_POW_PTR (71 * 96 = 6816 B)
+//    37728 ..  37760  WHIR_ACC_PREF_PTR (32 = 32 B)
+//    37760 ..  38208  WHIR_GAMMA_PTR (14 * 32 = 448 B)
+//    38208 ..  38368  WHIR_FOLD_CH_PTR (5 * 32 = 160 B)
+//    38368 ..  38400  WHIR_HPO_PTR ((1 << 0) * 32 = 32 B)
+//    38400 ..  39424  WHIR_FBUF_PTR ((1 << 5) * 32 = 1024 B)
+//    39424 ..  39936  WHIR_LEAF_PTR (16 * 32 = 512 B)
+//    39936 ..  39968  WHIR_REG_CD (32 = 32 B)
+//    39968 ..  40000  WHIR_REG_CLAIM (32 = 32 B)
+//    40000 ..  40032  WHIR_REG_NUMPOW (32 = 32 B)
+//    40032 ..  40064  WHIR_REG_ZIOFF (32 = 32 B)
+//    40064 ..  40096  WHIR_REG_CC (32 = 32 B)
+//    40096 ..  40128  WHIR_REG_CURDELIN (32 = 32 B)
+//    40128 ..  40640  WHIR_BCAP0_PTR ((1 << 4) * 32 = 512 B)
+//    40640 ..  41152  WHIR_QCAP_PTR ((1 << 4) * 32 = 512 B)
+//    41152 ..  41664  WHIR_NCAP_PTR ((1 << 4) * 32 = 512 B)
+//    41664 ..  42336  WHIR_QIDX_BUF_PTR (21 * 32 = 672 B)
+//    42336 ..  43104  WHIR_DRAW_BUF_PTR (24 * 32 = 768 B)
+//    43104 ..  45152  WHIR_MONO_PTR ((1 << 6) * 32 = 2048 B)
+//    45152 ..  47200  WHIR_FEVAL_PTR ((1 << 6) * 32 = 2048 B)
+//   heap end: 47200

@@ -71,9 +71,9 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
             "e3aaeb1ad09aa8dea232a3fc5e64bfc158e5b700",
         ),
         SoundnessMode::EthproofsSoundnessCalc => (
-            17_178,
-            "f6a6a696e018f2c101f9e84b527eb217b10914dc355fe4431b79855bcadf0c0f",
-            "f62877ab1b33ea9efa6420c6c7bc6a701e79b2d8",
+            16_666,
+            "ad8ed6c0df059aa4706acd69c7b17aee4c8ae9efac001db3dfc3e8baaf0140bd",
+            "935e862d8aa57dbf43827366c9219423e155139c",
         ),
     };
     let contract = &contracts.setup_contract;

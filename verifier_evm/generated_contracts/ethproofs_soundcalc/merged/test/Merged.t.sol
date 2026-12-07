@@ -158,7 +158,7 @@ contract MergedTest is MergedBase {
 
     function test_rejects_whir_sumcheck_pad() external {
         _rejectsRunPad("whir_0_sumcheck");
-        _rejectsRunPad("whir_1_sumcheck");
+        _rejectsRunPad("whir_3_sumcheck");
     }
 
     function test_rejects_setup_leaf_pad() external {
@@ -213,7 +213,7 @@ contract MergedTest is MergedBase {
         bytes memory code = setupAddress.code;
         uint256 nodes = 1 << vm.parseJsonUint(fields, ".setup_frontier_level");
         uint256 cap = 1 + nodes * vm.parseJsonUint(fields, ".digest_bytes");
-        uint256 table = cap + 32 * 32;
+        uint256 table = cap + 32 * 16;
         _rejectsSetupMutation(code, "");
         _rejectsSetupMutation(code, _flipCodeByte(code, 1));
         _rejectsSetupMutation(code, _flipCodeByte(code, cap));

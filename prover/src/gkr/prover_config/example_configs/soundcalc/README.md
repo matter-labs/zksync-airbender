@@ -82,16 +82,18 @@ PYTHONPATH=/tmp/soundcalc cargo test -p prover --features test --lib \
 PYTHONPATH=/tmp/soundcalc python3 l1_wrap.py
 ```
 
-The driver reads the generated Ethproofs L1 wrap prover config and certifies
-every WHIR PCS term at 100 bits or more with soundcalc. It uses the 2^22 trace, packing by 8,
-14 packed columns, a cap of 32 and the Johnson bound with m = 3 at every oracle.
-The base LDE factor is 128. The internal factors are 256, 512, 1024, 4096 and 8192.
-The driver applies each oracle's configured folding grind at every step and
-checks both the Proth120 field size and the conservative challenge denominator
-`2^128 / 37`. With the same challenge denominator, a 20-bit external
-challenge grind and a 5.31-bit Johnson list loss, the committed layout gives
-107.28 bits for GKR lookup and 110.90 bits for single-instance memory with a
-2-bit reserve. The `ethproofs_l1_wrap_gkr_security_margins` test checks both terms.
+The driver reads the generated Ethproofs L1 wrap prover config. It uses the
+2^22 trace, packing by 8, 14 packed columns, a cap of 16 and the Johnson bound
+with m = 3 at every oracle. The base LDE factor is 128. The four internal
+factors are 256, 1024, 4096 and 8192. The final polynomial has 64 coefficients.
+The driver applies each oracle's configured folding grind at every step.
+Every PCS term reaches at least 100 bits under both the Proth120 field size and
+the conservative challenge denominator `2^128 / 37`. Batching and multiple
+round terms attain the 100-bit minimum. With the conservative denominator, a
+20-bit external challenge grind and a 5.31-bit Johnson list loss, the committed
+layout gives 107.28 bits for GKR lookup and 110.90 bits for single-instance
+memory with a 2-bit reserve. The `ethproofs_l1_wrap_gkr_security_margins` test
+checks both terms.
 
 ## Rebalancing the pessimistic ladders' late rounds (`late_round_rebalance.py`)
 
