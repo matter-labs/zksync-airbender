@@ -124,7 +124,8 @@ pub struct ProgramProverConfig {
     pub soundness_mode: prover::definitions::SoundnessMode,
     pub target: ProofTarget,
     pub backend: ProverBackend,
-    /// Cycle limit for the proved program; `None` compiles no limit check.
+    /// Cycle limit for the proved program. Proving fails if execution stops before the
+    /// program's exit point. `None` compiles no limit check.
     pub cycles_bound: Option<u32>,
     pub ram_size: RamSize,
     /// `None` uses every core.
@@ -1099,10 +1100,16 @@ impl ProgramProver {
             profile: ProofProfile::Standard,
         });
         let base_ms = elapsed_ms(start);
-        log::info!("base layer proved ({} cycles)", proof.executed_cycles());
+        let program_cycles = proof.executed_cycles();
+        validate_base_exit_pc(
+            &self.program.bin_u32,
+            proof.final_pc,
+            program_cycles,
+            self.config.cycles_bound,
+        )?;
+        log::info!("base layer proved ({program_cycles} cycles)");
 
         let base_end_params = compute_end_params(&setups, proof.final_pc);
-        let program_cycles = proof.executed_cycles();
         let state = RecursionState {
             stage: ProofTarget::Base,
             l1: None,
@@ -1567,6 +1574,25 @@ fn verify_against_chain(
 fn find_binary_exit_point(binary: &[u32]) -> Result<u32, String> {
     std::panic::catch_unwind(|| setups::program_setups::find_binary_exit_point(binary))
         .map_err(|_| "binary has no unique exit sequence".to_string())
+}
+
+fn validate_base_exit_pc(
+    binary: &[u32],
+    final_pc: u32,
+    program_cycles: u64,
+    cycles_bound: Option<u32>,
+) -> Result<(), String> {
+    let exit_pc = find_binary_exit_point(binary).map_err(|error| {
+        format!(
+            "base run ended at PC {final_pc:#x} after {program_cycles} cycles (cycle bound {cycles_bound:?}), expected exit PC unavailable ({error})"
+        )
+    })?;
+    if final_pc != exit_pc {
+        return Err(format!(
+            "base run ended at PC {final_pc:#x} after {program_cycles} cycles (cycle bound {cycles_bound:?}), expected exit PC {exit_pc:#x}"
+        ));
+    }
+    Ok(())
 }
 
 /// Which setup family a layer's program is proven under.
@@ -2162,6 +2188,25 @@ mod recursion_binding_tests {
         );
 
         assert!(find_binary_exit_point(&[0u32; 32]).is_err());
+    }
+
+    #[test]
+    fn base_run_must_end_at_the_exit_point() {
+        let mut binary = vec![0x0000_0013u32; 10];
+        binary.extend_from_slice(riscv_common::EXIT_SEQUENCE);
+        let exit_pc = ((binary.len() - 1) * 4) as u32;
+
+        assert_eq!(validate_base_exit_pc(&binary, exit_pc, 42, None), Ok(()));
+        assert_eq!(
+            validate_base_exit_pc(&binary, 4, 10, Some(10)).unwrap_err(),
+            format!(
+                "base run ended at PC 0x4 after 10 cycles (cycle bound Some(10)), expected exit PC {exit_pc:#x}"
+            )
+        );
+        assert_eq!(
+            validate_base_exit_pc(&[0u32; 32], 4, 42, None).unwrap_err(),
+            "base run ended at PC 0x4 after 42 cycles (cycle bound None), expected exit PC unavailable (binary has no unique exit sequence)"
+        );
     }
 
     /// The exit point of a real shipped program: hashed_fibonacci's `.bin`.
