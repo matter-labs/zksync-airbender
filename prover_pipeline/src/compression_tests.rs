@@ -35,7 +35,7 @@ pub(super) fn empty_gkr_proof<
     }
 }
 
-fn program() -> LoadedProgram {
+pub(super) fn program() -> LoadedProgram {
     LoadedProgram {
         bin_bytes: vec![],
         text_bytes: vec![],

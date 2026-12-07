@@ -952,9 +952,10 @@ fn unified_recursion_has_converged(proof: &ProgramProof) -> bool {
     riscv == 1 && delegation == 1
 }
 
-/// A proving session.
+/// A proving session that uses the program loaded at creation.
 pub struct ProgramProver {
     source: ProgramSource,
+    program: LoadedProgram,
     config: ProgramProverConfig,
     backend: BackendImpl,
     fsv: FsvPrograms,
@@ -964,7 +965,7 @@ impl ProgramProver {
     pub fn new(source: ProgramSource, config: ProgramProverConfig) -> Result<Self, String> {
         let fsv = FsvPrograms::load(config.target, config.soundness_mode);
         // Resolve source errors before creating the backend's worker pools and buffers.
-        let loaded = load_program(&source)?;
+        let program = load_program(&source)?;
         let backend = match config.backend {
             ProverBackend::Cpu => BackendImpl::Cpu(PipelineBackend::new(&config)),
             ProverBackend::Gpu => {
@@ -986,16 +987,17 @@ impl ProgramProver {
         };
         let mut prover = Self {
             source,
+            program,
             fsv,
             config,
             backend,
         };
-        prover.register_pipeline_binaries(&loaded);
+        prover.register_pipeline_binaries();
         Ok(prover)
     }
 
     /// Register the complete pipeline from the user program through the target.
-    fn register_pipeline_binaries(&mut self, loaded: &LoadedProgram) {
+    fn register_pipeline_binaries(&mut self) {
         let started = Instant::now();
         let cycles_bound = self.config.cycles_bound;
         if let Some(cycles_bound) = cycles_bound {
@@ -1005,7 +1007,7 @@ impl ProgramProver {
             );
         }
         let registrations = pipeline_registrations(
-            loaded,
+            &self.program,
             self.config.target,
             self.config.soundness_mode,
             cycles_bound,
@@ -1028,8 +1030,10 @@ impl ProgramProver {
             validate_continuation_request(artifact, self.config.target)?;
         }
         validate_artifact_envelope(artifact)?;
-        let loaded = load_and_validate_program(&self.source, artifact)?;
+        validate_program_security_level(artifact)?;
+        validate_program_hashes(&self.program, &self.source, artifact)?;
         validate_artifact_chain(artifact)?;
+        let loaded = &self.program;
         let fsv = &self.fsv;
         let backend = self.backend.as_dyn();
         let mut final_setups = None;
@@ -1083,14 +1087,12 @@ impl ProgramProver {
         batch_id: u64,
         input_words: Vec<u32>,
     ) -> Result<ProofArtifact, String> {
-        let loaded = load_program(&self.source)?;
-
         // Base layer: the user program, unrolled, full-unsigned ISA.
         let start = Instant::now();
         let (proof, setups) = self.backend.as_dyn().prove(ProveRequest {
             batch_id,
-            bin: &loaded.bin_u32,
-            text: &loaded.text_u32,
+            bin: &self.program.bin_u32,
+            text: &self.program.text_u32,
             kind: ExecutionKind::Unrolled,
             machine: MachineType::FullUnsigned,
             nd_words: input_words,
@@ -1128,14 +1130,18 @@ impl ProgramProver {
             batch_id,
         );
 
-        Ok(finalize_artifact(&self.config, batch_id, &loaded, state))
+        Ok(finalize_artifact(
+            &self.config,
+            batch_id,
+            &self.program,
+            state,
+        ))
     }
 
     /// Verify and continue an artifact using this session's registered pipeline.
     pub fn continue_artifact(&mut self, artifact: ProofArtifact) -> Result<ProofArtifact, String> {
         validate_continuation_request(&artifact, self.config.target)?;
         self.verify(&artifact)?;
-        let loaded = load_and_validate_program(&self.source, &artifact)?;
 
         let batch_id = artifact.batch_id;
         // A single chain entry (just the base end-params) means no recursion
@@ -1162,7 +1168,12 @@ impl ProgramProver {
             batch_id,
         );
 
-        Ok(finalize_artifact(&self.config, batch_id, &loaded, state))
+        Ok(finalize_artifact(
+            &self.config,
+            batch_id,
+            &self.program,
+            state,
+        ))
     }
 }
 
@@ -1965,14 +1976,27 @@ fn load_and_validate_program(
     source: &ProgramSource,
     artifact: &ProofArtifact,
 ) -> Result<LoadedProgram, String> {
+    validate_program_security_level(artifact)?;
+    let loaded = load_program(source)?;
+    validate_program_hashes(&loaded, source, artifact)?;
+    Ok(loaded)
+}
+
+fn validate_program_security_level(artifact: &ProofArtifact) -> Result<(), String> {
     if artifact.security_level != COMPILED_SECURITY_LEVEL {
         return Err(format!(
             "proof security level ({:?}) does not match binary security level ({:?})",
             artifact.security_level, COMPILED_SECURITY_LEVEL
         ));
     }
+    Ok(())
+}
 
-    let loaded = load_program(source)?;
+fn validate_program_hashes(
+    loaded: &LoadedProgram,
+    source: &ProgramSource,
+    artifact: &ProofArtifact,
+) -> Result<(), String> {
     if keccak256(&loaded.bin_bytes) != artifact.program_bin_keccak {
         return Err(format!(
             "proof artifact program_bin_keccak does not match the flat image of {source}"
@@ -1983,7 +2007,7 @@ fn load_and_validate_program(
             "proof artifact program_text_keccak does not match the text section of {source}"
         ));
     }
-    Ok(loaded)
+    Ok(())
 }
 
 pub fn u32_from_hex_string(hex_string: &str) -> Vec<u32> {

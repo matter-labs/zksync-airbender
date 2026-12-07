@@ -1,5 +1,5 @@
 use super::*;
-use crate::compression_tests::{compression_artifact, empty_gkr_proof};
+use crate::compression_tests::{compression_artifact, empty_gkr_proof, program};
 use prover::definitions::FinalRegisterValue;
 
 fn result() -> L1WrapResult {
@@ -76,10 +76,11 @@ fn malformed_l1_envelopes_fail_verify_and_continuation_before_loading_programs()
             .and_then(|()| validate_continuation_request(&checkpoint, ProofTarget::L1))
             .unwrap_err()
             .contains(expected));
-        // The session's own verify checks the same envelope before it reads its source or
-        // reaches a backend (the test backend is unused).
+        // The session's own verify checks the same envelope before checking the program or
+        // reaching the backend.
         let mut session = ProgramProver {
             source: unused_source(),
+            program: program(),
             config: ProgramProverConfig {
                 target: checkpoint.target,
                 ..Default::default()
