@@ -159,10 +159,8 @@ fn cpu_aggregation_proves_and_verifies() {
 
     let artifact = prover.aggregate(&inputs).unwrap();
     let claim = artifact.aggregation.clone().unwrap();
-    assert_eq!(
-        claim.batch_ids,
-        vec![inputs[0].batch_id, inputs[1].batch_id]
-    );
+    assert_eq!(claim.public_inputs.len(), 2);
+    assert_eq!(artifact.batch_id, inputs[0].batch_id);
     assert_eq!(artifact.chain_end_params.len(), 3);
 
     let output = verify_artifact_in_mode(&artifact, &source(), mode).unwrap();

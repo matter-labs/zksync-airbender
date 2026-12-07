@@ -1141,6 +1141,7 @@ impl ProgramProver {
                 .iter()
                 .map(|artifact| fsv_input(guest, &artifact.setups, &artifact.proof)),
         );
+        // Job label for the backend (see `ProofArtifact::batch_id`); not part of the statement.
         let batch_id = artifacts[0].batch_id;
         let start = Instant::now();
         let (mut proof, setups) = backend.prove(ProveRequest {
@@ -1182,7 +1183,6 @@ impl ProgramProver {
                 .map(|artifact| artifact.program_cycles)
                 .sum(),
             aggregation: Some(AggregationClaim {
-                batch_ids: artifacts.iter().map(|artifact| artifact.batch_id).collect(),
                 public_inputs,
                 accepted_chains: accepted,
             }),
@@ -1675,10 +1675,8 @@ fn verify_aggregation_claim(artifact: &ProofArtifact, output: &[u32; 16]) -> Res
     let Some(claim) = &artifact.aggregation else {
         return Ok(());
     };
-    if claim.public_inputs.len() < 2 || claim.batch_ids.len() != claim.public_inputs.len() {
-        return Err(
-            "aggregation claim must list two or more batches with their public inputs".to_string(),
-        );
+    if claim.public_inputs.len() < 2 {
+        return Err("aggregation claim must list two or more batch public inputs".to_string());
     }
     if output[..8] != aggregated_public_input(&claim.public_inputs) {
         return Err(

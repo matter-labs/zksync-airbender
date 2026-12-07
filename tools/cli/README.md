@@ -200,8 +200,9 @@ them as one statement, then continues that proof to `--target` (`recursion-unifi
 unrolled layers. The aggregation guest checks that each input's recursion chain is one of the
 program's three trusted unified chains, outputs the keccak of the inputs' public inputs (what L1
 computes as `keccak256(abi.encodePacked(publicInputs))`) and starts its chain at a commitment to
-that chain set. The artifact lists the aggregated batches in its `aggregation` field, which
-`verify` checks against the proven output.
+that chain set. The artifact lists the aggregated batches' public inputs in its `aggregation`
+field, which `verify` checks against the proven output. The artifact's `batch_id` is an
+unverified job label, taken from the first input.
 
 ```bash
 cargo run --release -p cli -- aggregate \

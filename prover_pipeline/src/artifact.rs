@@ -17,6 +17,8 @@ pub struct ProofArtifact {
     pub security_level: SecurityLevel,
     pub soundness_mode: SoundnessMode,
     pub target: ProofTarget,
+    /// Job label chosen by the caller and passed to the prover backend. Not part of the proven
+    /// statement and not verified. An aggregated artifact carries its first input's label.
     pub batch_id: u64,
     /// `proof.executed_cycles()` of the artifact's (final) proof layer.
     pub cycles: u64,
@@ -52,11 +54,10 @@ pub struct ProofArtifact {
 }
 
 /// What a multi-batch artifact covers. Untrusted CLAIM data: verification checks the public inputs
-/// against the proven output and recomputes the accepted chain set from the program.
+/// against the proven output and recomputes the accepted chain set from the program. The batches
+/// are identified by their public inputs only.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AggregationClaim {
-    /// `batch_id` of each aggregated artifact, in aggregation order.
-    pub batch_ids: Vec<u64>,
     /// Each aggregated proof's output words x10..x17 (its batch public input), in order.
     pub public_inputs: Vec<[u32; 8]>,
     /// The accepted recursion chains the aggregation program committed to, in order.
