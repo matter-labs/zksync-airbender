@@ -4,17 +4,8 @@ use common::MERGED_VERIFIER;
 use prover::definitions::SoundnessMode;
 use sha3::{Digest, Keccak256};
 
-// CreateX deployCreate2 address for TestRegistry (factory/salt in deploy.sh).
-// TestRegistry intentionally does not import the generated verifier, keeping its initcode stable.
-const REGISTRY_ADDRESS: [u8; 20] = [
-    0x78, 0xd5, 0x49, 0xf2, 0xa1, 0x40, 0x92, 0x3c, 0x51, 0x7c, 0x23, 0xb0, 0x08, 0xdf, 0xfe, 0x97,
-    0x9b, 0x3c, 0x4e, 0x91,
-];
-
-/// The proof aux must match the pinned inputs (external PoW floor, exit PC, top bits).
-/// Packing comes from the prover config.
-/// Returns the final PC.
-fn check_pinned_inputs(
+/// Read the bundle's final PC and check the wrap inputs, including the compiled top bits.
+fn checked_final_pc(
     mode: SoundnessMode,
     proof: &common::Proof,
     operation_mode: &prover::gkr::prover::OperationMode,
@@ -35,7 +26,7 @@ fn check_pinned_inputs(
     assert_eq!(
         common::final_pc(mode),
         *final_pc,
-        "pinned exit PC must match proof aux"
+        "wrap program exit PC must match proof aux"
     );
     assert_eq!(
         common::INITS_TEARDOWNS_TOP_BITS,
@@ -48,73 +39,53 @@ fn check_pinned_inputs(
 fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     let (circuit, proof, operation_mode) = common::load(mode);
     let config = common::prover_config(mode);
-    let pc = check_pinned_inputs(mode, &proof, &operation_mode);
+    let pc = checked_final_pc(mode, &proof, &operation_mode);
     let (level, nodes) = common::setup_frontier(mode);
     let params = verifier_evm::encoding::FormatParams {
         setup_frontier_level: level,
     };
-    let generate = |pc| {
-        verifier_evm::generate_wrap_verifier(
-            &circuit,
-            &config,
-            &params,
-            pc,
-            common::INITS_TEARDOWNS_TOP_BITS,
-            &proof.whir_proof.setup_commitment.commitment.cap.cap,
-            &nodes,
-            REGISTRY_ADDRESS,
-        )
-    };
-    let contracts = generate(pc);
-    let wrong = generate(pc ^ 1);
-    // Preserve the complete former data-contract runtime, including its leading STOP.
-    // The code tail makes its placement independent of Solidity's metadata trailer.
-    let source = &contracts.verifier_sol;
-    assert!(!source.contains("SetupFrontier"));
-    assert!(!source.contains("extcodecopy("));
-    assert!(!source.contains("extcodehash("));
-    assert!(source.contains("constructor()"));
-    assert!(source.contains("sub(codesize(), __TEMPLATE_SETUP_DATA_BYTES)"));
-    let data = hex::decode(
-        source
-            .split_once("hex\"")
-            .unwrap()
-            .1
-            .split('"')
-            .next()
-            .unwrap(),
-    )
-    .unwrap();
-    let data_hash = hex::encode(Keccak256::digest(&data));
-    let (expected_setup_len, expected_setup_hash) = match mode {
-        SoundnessMode::PessimisticConjecture => (
-            29_210,
-            "eba1f358ebbaf2322d3ec3cfc9f33e6aaf4bf15953bf52f6370a3ae774fed773",
-        ),
-        SoundnessMode::EthproofsSoundnessCalc => (
-            29_978,
-            "08533672f76282afef58266afb1c35b581bd89810804a18156b076c06d6dc551",
-        ),
-    };
-    assert_eq!(data.len(), expected_setup_len, "{mode:?} setup length");
-    assert_eq!(data_hash, expected_setup_hash, "{mode:?} setup Keccak256");
-    // The negative changes only the decoder's pinned PC word.
-    assert_eq!(
-        contracts.verifier_sol.lines().count(),
-        wrong.verifier_sol.lines().count()
+    let contracts = verifier_evm::generate_wrap_verifier(
+        &circuit,
+        &config,
+        &params,
+        common::INITS_TEARDOWNS_TOP_BITS,
+        &proof.whir_proof.setup_commitment.commitment.cap.cap,
+        &nodes,
     );
-    let differences: Vec<_> = contracts
-        .verifier_sol
-        .lines()
-        .zip(wrong.verifier_sol.lines())
-        .filter(|(a, b)| a != b)
-        .collect();
-    assert_eq!(differences.len(), 1);
-    assert!(differences
+    let source = &contracts.verifier_sol;
+    let contract = &contracts.setup_contract;
+    let runtime = contract.runtime();
+    assert_eq!(contract.initcode.len(), runtime.len() + 12);
+    assert!(runtime.len() <= 24_576 && contract.initcode.len() <= 49_152);
+    assert_eq!(runtime[0], 0);
+    let frontier_end = 1 + nodes.len() * common::DIGEST_BYTES;
+    let frontier: Vec<_> = nodes
         .iter()
-        .all(|(a, b)| a.contains("// pinned final PC") && b.contains("// pinned final PC")));
-    assert!(source.contains("address(0x0078d549f2a140923c517c23b008dffe979b3c4e91)"));
-    assert!(!source.contains("abi.encode(registry_)"));
+        .flat_map(verifier_evm::encoding::digest_wire)
+        .collect();
+    assert_eq!(&runtime[1..frontier_end], frontier);
+    let cap_image: Vec<_> = proof
+        .whir_proof
+        .setup_commitment
+        .commitment
+        .cap
+        .cap
+        .iter()
+        .flatten()
+        .flat_map(|word| word.to_le_bytes())
+        .collect();
+    let table_start = frontier_end + cap_image.len();
+    assert_eq!(&runtime[frontier_end..table_start], cap_image);
+    assert_eq!(runtime.len() - table_start, 3353);
+
+    assert_eq!(Keccak256::digest(runtime)[..], contract.runtime_hash);
+    let manifest = common::setup_manifest(level, contract, pc);
+    let manifest_json: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+    assert_eq!(manifest_json["final_pc"], pc);
+    assert_eq!(
+        manifest_json["contract"]["initcode_hash"],
+        format!("0x{}", hex::encode(Keccak256::digest(&contract.initcode)))
+    );
     assert!(source.contains("ptr := add(SEED_PTR(), __TEMPLATE_GKR_CACHE_OFFSET)"));
     assert!(source.contains("__TEMPLATE_GKR_CACHE_OFFSET         = 448;"));
     assert!(source.contains("__TEMPLATE_GKR_SEED_BYTES           = 32 * 34;"));
@@ -134,8 +105,22 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     for (&zeros, &bits) in queries.iter().zip(&schedule) {
         assert!(zeros >= bits, "honest proof misses query PoW");
     }
+    let frontier_copy = source
+        .lines()
+        .find(|line| line.contains("extcodecopy(mload(SETUP_ADDRESS_PTR), 0,"))
+        .unwrap();
+    let frontier_code_offset = "__TEMPLATE_SETUP_FRONTIER_CODE_OFFSET";
+    assert_eq!(frontier_copy.matches(frontier_code_offset).count(), 1);
+    let shifted_frontier_read = source.replacen(
+        frontier_copy,
+        &frontier_copy.replace(
+            frontier_code_offset,
+            &format!("add({frontier_code_offset}, 1)"),
+        ),
+        1,
+    );
     let mut negative = vec![
-        ("wrong_final_pc".into(), wrong.verifier_sol),
+        ("shifted_frontier_read".into(), shifted_frontier_read),
         (
             "external_pow".into(),
             raised_difficulty(source, "__TEMPLATE_EXTERNAL_POW_BITS", external + 1),
@@ -206,6 +191,7 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
         files.push((format!("negative/{name}/src/GkrWhirVerifier.sol"), control));
         files.push((format!("negative/{name}/foundry.toml"), foundry.to_owned()));
     }
+    files.push(("merged/setup.json".into(), manifest));
     files.push((MERGED_VERIFIER.into(), contracts.verifier_sol));
     files.push(("merged/MEMORY_LAYOUT.md".into(), contracts.memory_layout));
     let data_path = format!("../../../debug_data/{}", mode.file_suffix());
@@ -220,12 +206,7 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     };
     let controls = include_str!("forge/Merged.t.sol")
         .replace("@CAP_SIZE@", &config.cap_size.to_string())
-        .replace("@SETUP_HASH@", &data_hash)
-        .replace("@PADDED_WHIR_ROUND@", &padded_round)
-        .replace(
-            "@SETUP_SIZE@",
-            &format!("{}_{:03}", data.len() / 1000, data.len() % 1000),
-        );
+        .replace("@PADDED_WHIR_ROUND@", &padded_round);
     files.extend([
         (
             "merged/foundry.toml".into(),
@@ -248,8 +229,7 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     files
 }
 
-// Controls use the real generator's complete output, changing exactly one difficulty.
-// They intentionally cannot be produced through the production API's parameter guards.
+// Each control changes one line of the verifier source.
 fn assert_one_changed_line(source: &str, control: &str) {
     assert_eq!(source.lines().count(), control.lines().count());
     assert_eq!(
@@ -295,31 +275,57 @@ fn raised_round_difficulty(source: &str, selector: &str, name: &str, old: u32, n
 }
 
 #[test]
+fn changing_setup_frontier_and_cap_preserves_verifier_source() {
+    let mode = SoundnessMode::PessimisticConjecture;
+    let (circuit, proof, _) = common::load(mode);
+    let config = common::prover_config(mode);
+    let params = common::format_params(mode);
+    let (_, mut frontier) = common::setup_frontier(mode);
+    let cap = &proof.whir_proof.setup_commitment.commitment.cap.cap;
+    let generate = |cap: &[[u32; 8]], frontier: &[[u32; 8]]| {
+        verifier_evm::generate_wrap_verifier(
+            &circuit,
+            &config,
+            &params,
+            common::INITS_TEARDOWNS_TOP_BITS,
+            cap,
+            frontier,
+        )
+    };
+    let original = generate(cap, &frontier);
+
+    frontier[0][0] ^= 1;
+    let reduce_levels = (frontier.len().ilog2() - cap.len().ilog2()) as usize;
+    let other_cap = verifier_evm::encoding::merkle_reduce(&frontier, reduce_levels);
+    assert_ne!(&other_cap, cap);
+    let other = generate(&other_cap, &frontier);
+
+    assert_ne!(
+        original.setup_contract.runtime_hash,
+        other.setup_contract.runtime_hash
+    );
+    assert_eq!(original.verifier_sol, other.verifier_sol);
+}
+
+#[test]
 fn generator_rejects_invalid_inputs() {
+    use prover::gkr::prover_config::ProverConfig;
+
     let mode = SoundnessMode::PessimisticConjecture;
     let (circuit, proof, _) = common::load(mode);
     let config = common::prover_config(mode);
     let (_, nodes) = common::setup_frontier(mode);
     let params = common::format_params(mode);
-    let generate = |circuit: &common::Circuit,
-                    config: &prover::gkr::prover_config::ProverConfig,
-                    top: &[u32]| {
-        verifier_evm::generate_wrap_verifier(
-            circuit,
-            config,
-            &params,
-            common::final_pc(mode),
-            top,
-            &proof.whir_proof.setup_commitment.commitment.cap.cap,
-            &nodes,
-            REGISTRY_ADDRESS,
-        )
+    let cap = &proof.whir_proof.setup_commitment.commitment.cap.cap;
+    let generate = |config: &ProverConfig, top: &[u32], cap: &[[u32; 8]], nodes: &[[u32; 8]]| {
+        verifier_evm::generate_wrap_verifier(&circuit, config, &params, top, cap, nodes)
     };
-    let rejects = |circuit: &common::Circuit,
-                   config: &prover::gkr::prover_config::ProverConfig,
+    let rejects = |config: &ProverConfig,
                    top: &[u32],
+                   cap: &[[u32; 8]],
+                   nodes: &[[u32; 8]],
                    expected: &str| {
-        let Err(panic) = std::panic::catch_unwind(|| generate(circuit, config, top)) else {
+        let Err(panic) = std::panic::catch_unwind(|| generate(config, top, cap, nodes)) else {
             panic!("generator accepted invalid inputs");
         };
         let message = panic
@@ -330,26 +336,44 @@ fn generator_rejects_invalid_inputs() {
         assert!(message.contains(expected), "unexpected panic: {message}");
     };
     for top in [&[0, 0][..], &[1, 0], &[0, 256]] {
-        rejects(&circuit, &config, top, "inits/teardowns top bits");
+        rejects(&config, top, cap, &nodes, "inits/teardowns top bits");
+    }
+    let mut wrong_frontier = nodes.clone();
+    wrong_frontier[0][0] ^= 1;
+    let mut wrong_cap = cap.clone();
+    wrong_cap[0][0] ^= 1;
+    for (cap, nodes) in [
+        (cap.as_slice(), wrong_frontier.as_slice()),
+        (wrong_cap.as_slice(), nodes.as_slice()),
+    ] {
+        rejects(
+            &config,
+            common::INITS_TEARDOWNS_TOP_BITS,
+            cap,
+            nodes,
+            "the setup frontier does not reduce to the setup cap",
+        );
     }
     let mut high = config.clone();
     high.whir_schedule.base_round.queries_pow_bits = 64;
     high.whir_schedule.base_round.batching_pow_bits = Some(64);
-    generate(&circuit, &high, common::INITS_TEARDOWNS_TOP_BITS);
+    generate(&high, common::INITS_TEARDOWNS_TOP_BITS, cap, &nodes);
 
     high.whir_schedule.base_round.queries_pow_bits = 65;
     rejects(
-        &circuit,
         &high,
         common::INITS_TEARDOWNS_TOP_BITS,
+        cap,
+        &nodes,
         "query PoW",
     );
     high.whir_schedule.base_round.queries_pow_bits = 64;
     high.whir_schedule.base_round.batching_pow_bits = Some(65);
     rejects(
-        &circuit,
         &high,
         common::INITS_TEARDOWNS_TOP_BITS,
+        cap,
+        &nodes,
         "WHIR batching PoW",
     );
 }

@@ -1,130 +1,150 @@
 #!/bin/sh
-# Requires Foundry v1.9.0 on PATH and a Glamsterdam-capable chain.
-# Deterministic deployment of the L1 wrap GkrWhirVerifier (+ a TestRegistry) through the CreateX
-# factory (https://github.com/pcaversaccio/createx, pre-deployed on most networks at the fixed
-# address below) via `ICreateX.deployCreate2(bytes32 salt, bytes initCode)`, so every address is a
-# pure function of (factory, salt, initCode).
-#
-# The verifier is generated for one registry address and takes NO constructor arguments.
-# Regenerate it (tests/generate_contracts.rs) if the registry changes. The default TestRegistry
-# address is deterministic for this factory, guarded salt and stable registry initcode.
-# Before any deployment, this script checks the selected registry against the generated constant.
-# On success the verifier calls `registry.markVerified(publicInput, auxInput)`. A production
-# registry must accept only approved verifier addresses (`msg.sender`), each pinned to one
-# setup embedded in its runtime code, and compare `auxInput` with the expected chain hash.
-#
-# CREATE2 reverts on an address collision. Changing the registry salt requires regenerating
-# the verifier for the new registry address; the verifier salt can be changed independently.
-# Feed the printed verifier address to ./send_proof.sh afterwards.
-set -e
+# Build and deploy the L1 verifier and setup through CreateX with Foundry 1.9.0,
+# solc 0.8.38 and jq. Supply the soundness mode, RPC and signer, or use the local
+# defaults. The deployer predicts the default TestRegistry address and checks its
+# runtime hash, or takes a nonzero REGISTRY_ADDR with code. It predicts the setup
+# address from the manifest initcode and passes both addresses, the checked setup
+# runtime hash and the manifest final PC to the verifier constructor.
+# A production registry must approve verifier callers and check auxInput.
+set -eu
 cd "$(dirname "$0")"
 
 case "${1:-}" in
-  pessimistic_conjecture|ethproofs_soundcalc) MODE=$1; shift ;;
+  pessimistic_conjecture|ethproofs_soundcalc) MODE=$1 ;;
   *) echo "usage: $0 <pessimistic_conjecture|ethproofs_soundcalc>" >&2; exit 1 ;;
 esac
+test "$#" -eq 1
 
-# ---- configuration: edit for the target network ------------------------------------------------
 RPC=${RPC:-http://127.0.0.1:8545}
 KEY=${KEY:-0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80}
-# First 20 bytes zero + 21st byte zero = CreateX's unpermissioned, non-redeploy-protected salt
-# flavor (anyone can reproduce the address).
+REGISTRY_ADDR=${REGISTRY_ADDR:-}
+CREATEX=0xba5ed099633d3b313e4d5f7bdc1305d3c28ba5ed
 REGISTRY_SALT=0x00000000000000000000000000000000000000000000000000616972621b0001
 VERIFIER_SALT=0x00000000000000000000000000000000000000000000000000616972621b0002
-# An already-deployed registry to bind the verifier to instead of deploying TestRegistry:
-REGISTRY_ADDR=${REGISTRY_ADDR:-}
-# ------------------------------------------------------------------------------------------------
+SETUP_SALT=0x00000000000000000000000000000000000000000000000000616972621b0003
 
-CREATEX=0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed
-
-# deploy_create2 <salt> <initcode> -> prints the created address (from the factory's event)
-deploy_create2() {
-  receipt=$(cast send "$CREATEX" "deployCreate2(bytes32,bytes)" "$1" "$2" \
-    --private-key "$KEY" --rpc-url "$RPC" --json)
-  status=$(printf '%s' "$receipt" | jq -r '.status')
-  if [ "$status" != "0x1" ] && [ "$status" != "1" ]; then
-    echo "ERROR: deployCreate2 transaction failed (status $status)" >&2
-    exit 1
-  fi
-  creation_sig=$(cast sig-event "ContractCreation(address indexed newContract, bytes32 indexed salt)")
-  topic=$(printf '%s' "$receipt" | jq -r --arg sig "$creation_sig" \
-    '.logs[] | select(.topics[0] == $sig) | .topics[1]' | head -1)
-  if [ -z "$topic" ] || [ "$topic" = "null" ]; then
-    echo "ERROR: no ContractCreation event in the deployment receipt" >&2
-    exit 1
-  fi
-  cast parse-bytes32-address "$topic"
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
 }
 
-echo "== building GkrWhirVerifier + TestRegistry =="
-( cd "$MODE/merged" && forge build >/dev/null )
+code_at() {
+  cast code "$1" --rpc-url "$RPC"
+}
 
-# Read the generated address before sending any transaction. address(0x00...) is an
-# integer-to-address literal, avoiding checksum interpretation by Solidity.
-GENERATED_REGISTRY=$(sed -n 's/.*constant __TEMPLATE_REGISTRY = address(0x00\([0-9a-f]\{40\}\));.*/0x\1/p' "$MODE/merged/src/GkrWhirVerifier.sol")
-if [ -z "$GENERATED_REGISTRY" ]; then
-  echo "ERROR: generated registry constant not found; regenerate the verifier." >&2
-  exit 1
-fi
-registry_artifact="$MODE/merged/out/TestRegistry.sol/TestRegistry.json"
-registry_initcode=$(jq -r '.bytecode.object' "$registry_artifact")
-if [ -z "$REGISTRY_ADDR" ]; then
-  # CreateX hashes this unpermissioned, cross-chain-unprotected salt before CREATE2:
-  # https://github.com/pcaversaccio/createx/blob/main/src/CreateX.sol (_guard).
-  guarded_salt=$(cast keccak "$REGISTRY_SALT")
-  registry_hash=$(cast keccak "$registry_initcode")
-  address_hash=$(cast keccak "0xff${CREATEX#0x}${guarded_salt#0x}${registry_hash#0x}")
-  EXPECTED_REGISTRY=0x$(printf '%s' "$address_hash" | tail -c 40)
-else
-  EXPECTED_REGISTRY=$REGISTRY_ADDR
-fi
-if [ "$(printf '%s' "$EXPECTED_REGISTRY" | tr 'A-F' 'a-f')" != "$GENERATED_REGISTRY" ]; then
-  echo "ERROR: selected registry $EXPECTED_REGISTRY differs from generated $GENERATED_REGISTRY." >&2
-  echo "       Regenerate the verifier for the selected registry before deploying." >&2
-  exit 1
-fi
+predict() {
+  guarded=$(cast keccak "$1") || return 1
+  init_hash=$(cast keccak "$2") || return 1
+  digest=$(cast keccak "0xff${CREATEX#0x}${guarded#0x}${init_hash#0x}") || return 1
+  printf '0x%s\n' "$(printf '%s' "$digest" | tail -c 40)"
+}
 
-factory_code=$(cast code "$CREATEX" --rpc-url "$RPC")
-if [ "$factory_code" = "0x" ]; then
-  echo "ERROR: no CreateX factory code at $CREATEX on this RPC." >&2
-  echo "       Use a network where CreateX is deployed (or etch/deploy it first)." >&2
-  exit 1
-fi
+hex_bytes() {
+  printf '%s\n' "$(( (${#1} - 2) / 2 ))"
+}
 
-if [ -z "$REGISTRY_ADDR" ]; then
-  registry_code=$(cast code "$EXPECTED_REGISTRY" --rpc-url "$RPC")
-  registry_runtime=$(jq -r '.deployedBytecode.object' "$registry_artifact")
-  if [ "$registry_code" = "0x" ]; then
-    echo "== deploying TestRegistry via CreateX deployCreate2 =="
-    REGISTRY_ADDR=$(deploy_create2 "$REGISTRY_SALT" "$registry_initcode")
-  elif [ "$registry_code" = "$registry_runtime" ]; then
-    echo "== reusing TestRegistry at $EXPECTED_REGISTRY =="
-    REGISTRY_ADDR=$EXPECTED_REGISTRY
-  else
-    echo "ERROR: registry code at $EXPECTED_REGISTRY differs from TestRegistry." >&2
-    exit 1
+check_sizes() {
+  runtime_bytes=$(hex_bytes "$2")
+  init_bytes=$(hex_bytes "$3")
+  if [ "$runtime_bytes" -le 0 ] || [ "$runtime_bytes" -gt 24576 ] ||
+     [ "$init_bytes" -le 0 ] || [ "$init_bytes" -gt 49152 ]; then
+    fail "$1 exceeds Osaka code size limits (runtime $runtime_bytes, initcode $init_bytes)"
   fi
-fi
-echo "   registry        : $REGISTRY_ADDR"
+}
 
-echo "== deploying GkrWhirVerifier() via CreateX deployCreate2 =="
-initcode=$(jq -r '.bytecode.object' "$MODE/merged/out/GkrWhirVerifier.sol/GkrWhirVerifier.json")
-registry_code=$(cast code "$REGISTRY_ADDR" --rpc-url "$RPC")
-if [ "$registry_code" = "0x" ]; then
-  echo "ERROR: registry $REGISTRY_ADDR has no code." >&2
-  exit 1
+check_occupied() {
+  occupied=$(code_at "$1")
+  if [ "$occupied" != 0x ] && [ -n "$2" ] && [ "$(cast keccak "$occupied")" != "$2" ]; then
+    fail "$3 at $1 has unexpected runtime hash"
+  fi
+}
+
+matches_runtime() {
+  runtime=$(code_at "$1") || return 1
+  [ "$runtime" != 0x ] && { [ -z "$2" ] || [ "$(cast keccak "$runtime")" = "$2" ]; }
+}
+
+deploy_or_reuse() (
+  label=$1 address=$2 salt=$3 init=$4 expected_hash=$5
+  check_occupied "$address" "$expected_hash" "$label"
+  if [ "$occupied" != 0x ]; then
+    printf 'Reused %s at %s\n' "$label" "$address"
+    exit 0
+  fi
+
+  if receipt=$(cast send "$CREATEX" 'deployCreate2(bytes32,bytes)' "$salt" "$init" \
+      --value 0 --private-key "$KEY" --rpc-url "$RPC" --json) &&
+      printf '%s' "$receipt" | jq -e '.status == "0x1" or .status == "1" or .status == 1' >/dev/null; then
+    event_address=$(printf '%s' "$receipt" | jq -er --arg factory "$CREATEX" --arg sig "$creation_sig" '
+      [.logs[] | select((.address | ascii_downcase) == $factory and .topics[0] == $sig) | .topics[1]]
+      | if length == 1 then "0x" + (.[0][-40:] | ascii_downcase) else error("expected one ContractCreation event") end
+    ') || fail "Could not read the $label creation event"
+    [ "$event_address" = "$address" ] || fail "$label creation event returned $event_address, expected $address"
+    matches_runtime "$address" "$expected_hash" || fail "$label at $address has unexpected runtime code"
+    tx=$(printf '%s' "$receipt" | jq -er '.transactionHash')
+    printf 'Deployed %s at %s (%s)\n' "$label" "$address" "$tx"
+  else
+    matches_runtime "$address" "$expected_hash" || fail "Creation failed for $label at $address"
+    printf 'Reused %s at %s after concurrent creation\n' "$label" "$address"
+  fi
+)
+
+cd "$MODE/merged"
+forge build src/GkrWhirVerifier.sol src/TestRegistry.sol --offline --skip-lint
+
+manifest=setup.json
+registry_artifact=out/TestRegistry.sol/TestRegistry.json
+verifier_artifact=out/GkrWhirVerifier.sol/GkrWhirVerifier.json
+factory_code=$(code_at "$CREATEX")
+[ "$factory_code" != 0x ] || fail "Missing CreateX factory code at $CREATEX"
+
+if [ -z "$REGISTRY_ADDR" ]; then
+  registry_init=$(jq -er '.bytecode.object' "$registry_artifact")
+  registry_runtime=$(jq -er '.deployedBytecode.object' "$registry_artifact")
+  registry=$(predict "$REGISTRY_SALT" "$registry_init")
+  check_sizes TestRegistry "$registry_runtime" "$registry_init"
+  registry_hash=$(cast keccak "$registry_runtime")
+  check_occupied "$registry" "$registry_hash" TestRegistry
+else
+  registry=$(printf '%s' "$REGISTRY_ADDR" | tr 'A-F' 'a-f')
+  printf '%s\n' "$registry" | grep -Eq '^0x[0-9a-f]{40}$' || fail "Invalid external registry address"
+  [ "$registry" != 0x0000000000000000000000000000000000000000 ] || fail "External registry is zero"
+  registry_code=$(code_at "$registry")
+  [ "$registry_code" != 0x ] || fail "External registry $registry has no code"
 fi
-ADDR=$(deploy_create2 "$VERIFIER_SALT" "$initcode")
-echo "   GkrWhirVerifier : $ADDR"
-# The runtime has no getter: compare its bytes with the generated runtime prefix
-# plus embedded setup. This also checks that the generated registry constant was deployed.
-prefix=$(jq -r '.deployedBytecode.object' "$MODE/merged/out/GkrWhirVerifier.sol/GkrWhirVerifierCode.json")
-setup=$(sed -n 's/.*bytes.concat(.*hex"\([0-9a-f]*\)").*/\1/p' "$MODE/merged/src/GkrWhirVerifier.sol")
-deployed=$(cast code "$ADDR" --rpc-url "$RPC")
-if [ -z "$setup" ] || [ "$deployed" != "0x${prefix#0x}${setup}" ]; then
-  echo "ERROR: deployed verifier runtime differs from the generated registry/setup" >&2
-  exit 1
+
+entry=$(jq -ec '.contract' "$manifest")
+setup_init=$(printf '%s' "$entry" | jq -er '.initcode | select(test("^0x([0-9a-f]{2})+$"))')
+setup_address=$(predict "$SETUP_SALT" "$setup_init")
+setup_runtime=0x$(printf '%s' "$setup_init" | cut -c 27-)
+check_sizes Setup "$setup_runtime" "$setup_init"
+length=$(hex_bytes "$setup_runtime")
+length_hex=$(printf '%04x' "$length")
+[ "$setup_init" = "0x61${length_hex}600c5f3961${length_hex}5ff3${setup_runtime#0x}" ] ||
+  fail "Setup has unexpected initcode prefix"
+case "$setup_runtime" in 0x00*) ;; *) fail "Setup does not start with STOP" ;; esac
+runtime_hash=$(cast keccak "$setup_runtime")
+init_hash=$(cast keccak "$setup_init")
+printf '%s' "$entry" | jq -e --argjson length "$length" --arg runtime "$runtime_hash" --arg init "$init_hash" '
+  .runtime_bytes == $length and .runtime_hash == $runtime and .initcode_hash == $init
+' >/dev/null || fail "Setup has unexpected manifest size or hashes"
+check_occupied "$setup_address" "$runtime_hash" Setup
+
+final_pc=$(jq -er '.final_pc' "$manifest")
+verifier_init=$(jq -er '.bytecode.object' "$verifier_artifact")
+args=$(cast abi-encode 'constructor(address,address,bytes32,uint32)' \
+  "$registry" "$setup_address" "$runtime_hash" "$final_pc")
+verifier_init=$verifier_init${args#0x}
+verifier=$(predict "$VERIFIER_SALT" "$verifier_init")
+verifier_runtime=$(jq -er '.deployedBytecode.object' "$verifier_artifact")
+check_sizes GkrWhirVerifier "$verifier_runtime" "$verifier_init"
+
+creation_sig=$(cast sig-event 'ContractCreation(address indexed newContract, bytes32 indexed salt)')
+if [ -z "$REGISTRY_ADDR" ]; then
+  deploy_or_reuse TestRegistry "$registry" "$REGISTRY_SALT" "$registry_init" "$registry_hash"
 fi
-echo "== done =="
-echo "send the proof transaction with:"
-echo "   ./send_proof.sh $MODE $ADDR"
+printf 'Registry %s\n' "$registry"
+deploy_or_reuse Setup "$setup_address" "$SETUP_SALT" "$setup_init" "$runtime_hash"
+printf 'Setup %s\n' "$setup_address"
+deploy_or_reuse GkrWhirVerifier "$verifier" "$VERIFIER_SALT" "$verifier_init" ""
+printf 'GkrWhirVerifier %s\n' "$verifier"

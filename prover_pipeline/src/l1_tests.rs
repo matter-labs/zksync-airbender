@@ -54,7 +54,7 @@ fn ethproofs_l1_wrap_gkr_security_margins() {
 }
 
 /// Setup-tree level pinned by the wrap verifier.
-const SETUP_FRONTIER_LEVEL: usize = 10;
+const SETUP_FRONTIER_LEVEL: usize = 9;
 
 /// Recommits the L1 wrap setup (setup only, no proof), checks its cap against the committed
 /// reference wrap proof, and writes the `2^SETUP_FRONTIER_LEVEL` setup-tree nodes at that

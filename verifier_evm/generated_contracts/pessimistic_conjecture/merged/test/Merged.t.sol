@@ -2,26 +2,24 @@
 pragma solidity =0.8.38;
 
 /// The L1 wrap proof, statement and malformed-input controls.
-import {GkrWhirVerifierCode} from "../src/GkrWhirVerifier.sol";
 import {TestRegistry} from "../src/TestRegistry.sol";
 import {MergedBase, RevertingRegistry, AlternateRegistry} from "./MergedBase.sol";
 
 contract MergedTest is MergedBase {
-    string constant VERIFIER_ARTIFACT = "out/GkrWhirVerifier.sol/GkrWhirVerifier.json";
-
     event log_named_uint(string key, uint256 val);
 
-    TestRegistry registry;
     address wrapVerifier;
     bytes proof;
     uint256 gkrBytes;
+    uint256 verifierInitcodeBytes;
+    uint256 verifierCreationGas;
     string fields;
 
     function setUp() public {
-        address pinnedRegistry = 0x78D549f2A140923c517c23b008DFfE979B3c4E91;
-        vm.etch(pinnedRegistry, type(TestRegistry).runtimeCode);
-        registry = TestRegistry(pinnedRegistry);
-        wrapVerifier = _deploy(VERIFIER_ARTIFACT);
+        _installSetup();
+        registry = new TestRegistry();
+        (wrapVerifier, verifierInitcodeBytes, verifierCreationGas) =
+            _deployVerifier(VERIFIER_ARTIFACT, address(registry), setupAddress, programValues);
         proof = _hex(string.concat(DATA, "single_tx_calldata.hex"));
         fields = vm.readFile(string.concat(DATA, "single_tx_calldata_fields.json"));
         gkrBytes = vm.parseJsonUint(fields, ".gkr_bytes");
@@ -53,77 +51,48 @@ contract MergedTest is MergedBase {
         return string.concat("whir_", vm.toString(vm.parseJsonUint(fields, ".whir_rounds") - 1), suffix);
     }
 
-    /// The constructor returns this exact runtime prefix before appending setup.
-    function _setupOffset() internal view returns (uint256) {
-        return vm.parseJsonBytes(
-            vm.readFile("out/GkrWhirVerifier.sol/GkrWhirVerifierCode.json"), ".deployedBytecode.object"
-        )
-        .length;
-    }
-
-    /// Absolute code offsets; the relative STOP/nodes/cap/table layout is unchanged.
-    function _dataOffsets() internal view returns (uint256 cap, uint256 table) {
-        uint256 db = vm.parseJsonUint(fields, ".digest_bytes");
-        cap = _setupOffset() + 1 + (1 << vm.parseJsonUint(fields, ".setup_frontier_level")) * db;
-        table = cap + 32 * 8;
-    }
-
     function _flipLastByte(string memory name) internal view returns (bytes memory m) {
         (uint256 offset, uint256 length) = _field(name);
         m = _copy(proof);
         m[offset + length - 1] ^= bytes1(uint8(1));
     }
 
-    function test_create_requires_glamsterdam_size_limit() external {
-        bytes memory init = _creation(VERIFIER_ARTIFACT);
-        require(init.length <= 131_072, "initcode exceeds Glamsterdam limit");
-        address verifier;
-        uint256 beforeCreate = gasleft();
-        assembly ("memory-safe") {
-            verifier := create(0, add(init, 32), mload(init))
-        }
-        uint256 deploymentGas = beforeCreate - gasleft();
-        require(verifier != address(0), "plain CREATE failed");
-        emit log_named_uint("runtime_bytes", verifier.code.length);
-        emit log_named_uint("deployment_gas_amsterdam", deploymentGas);
-        emit log_named_uint("initcode_bytes", init.length);
-        require(verifier.code.length > EIP170, "Glamsterdam size dependency missing");
-        require(verifier.code.length <= GLAMSTERDAM_CODE_LIMIT, "verifier exceeds EIP-7954");
-        address wrong = _deploy("../negative/wrong_final_pc/out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
-        emit log_named_uint("negative_verifier_bytes", wrong.code.length);
-        require(wrong.code.length <= GLAMSTERDAM_CODE_LIMIT, "negative verifier exceeds EIP-7954");
+    function test_create_fits_osaka_limits() external {
+        emit log_named_uint("verifier_runtime_bytes", wrapVerifier.code.length);
+        emit log_named_uint("verifier_initcode_bytes", verifierInitcodeBytes);
+        emit log_named_uint("verifier_create_gas", verifierCreationGas);
+        emit log_named_uint("setup_runtime_bytes", setupAddress.code.length);
+        emit log_named_uint("setup_initcode_bytes", setupInitcodeBytes);
+        emit log_named_uint("setup_create_gas", setupCreationGas);
     }
 
-    function test_registry_matches_deploy_create2_address() external view {
-        address factory = 0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed;
-        bytes32 salt = 0x00000000000000000000000000000000000000000000000000616972621b0001;
-        // CreateX _guard hashes this unpermissioned, non-redeploy-protected salt.
-        bytes32 guardedSalt = keccak256(abi.encode(salt));
-        address expected = address(
-            uint160(
-                uint256(
-                    keccak256(
-                        abi.encodePacked(hex"ff", factory, guardedSalt, keccak256(type(TestRegistry).creationCode))
-                    )
-                )
-            )
-        );
-        require(address(registry) == expected, "registry differs from deploy.sh CREATE2 address");
+    function _rejectsConstructor(address registryAddress, address setup, ProgramValues memory program) internal {
+        bytes memory init = _verifierInitcode(vm.readFile(VERIFIER_ARTIFACT), registryAddress, setup, program);
+        (address verifier,) = _create(init);
+        require(verifier == address(0), "invalid constructor arguments accepted");
     }
 
-    function test_embedded_setup_matches_reference() external view {
-        bytes memory code = wrapVerifier.code;
-        require(
-            keccak256(_slice(code, _setupOffset(), code.length))
-                == 0xeba1f358ebbaf2322d3ec3cfc9f33e6aaf4bf15953bf52f6370a3ae774fed773,
-            "embedded setup bytes changed"
-        );
-        bytes memory prefix = type(GkrWhirVerifierCode).runtimeCode;
-        require(code.length == prefix.length + 29_210, "runtime length differs");
-        // Check every byte; the pinned setup hash above identifies the complete suffix.
-        for (uint256 i; i < prefix.length; ++i) {
-            require(code[i] == prefix[i], "runtime prefix differs");
-        }
+    function test_constructor_rejects_zero_registry() external {
+        _rejectsConstructor(address(0), setupAddress, programValues);
+    }
+
+    function test_constructor_rejects_wrong_hash_and_missing_code() external {
+        ProgramValues memory program = programValues;
+        program.setupHash ^= bytes32(uint256(1));
+        _rejectsConstructor(address(registry), setupAddress, program);
+        program.setupHash = address(0).codehash;
+        _rejectsConstructor(address(registry), address(0), program);
+    }
+
+    function test_accepts_setup_deployed_at_another_address_without_a_factory() external {
+        address original = setupAddress;
+        _installSetup();
+        require(setupAddress != original, "setup address reused");
+        vm.etch(original, "");
+        address verifier = _deploy(VERIFIER_ARTIFACT);
+        bytes memory result = _accepts(verifier, proof);
+        require(keccak256(result) == keccak256(_hex(string.concat(DATA, "verified_mark.hex"))), "wrong statement");
+        require(registry.count() == 1 && registry.lastVerifier() == verifier, "mark not recorded");
     }
 
     function test_merged_single_tx() external {
@@ -237,28 +206,64 @@ contract MergedTest is MergedBase {
         require(_rejects(wrapVerifier, m), "memory/setup paths swapped");
     }
 
-    /// Corrupt the embedded setup sections, without a separate data contract or hash check.
+    function _rejectsSetupMutation(bytes memory init, bytes memory original, bytes memory altered) internal {
+        uint256 count = registry.count();
+        vm.etch(setupAddress, altered);
+        (address verifier,) = _create(init);
+        require(verifier == address(0), "constructor accepted altered setup");
+        require(_rejects(wrapVerifier, proof), "altered setup accepted");
+        require(registry.count() == count, "altered setup marked");
+        vm.etch(setupAddress, original);
+    }
+
+    function _flipCodeByte(bytes memory code, uint256 offset) internal pure returns (bytes memory altered) {
+        altered = _copy(code);
+        altered[offset] ^= 0x01;
+    }
+
+    function _setupOffsets() internal view returns (uint256 digestBytes, uint256 cap, uint256 table) {
+        uint256 nodes = 1 << vm.parseJsonUint(fields, ".setup_frontier_level");
+        digestBytes = vm.parseJsonUint(fields, ".digest_bytes");
+        cap = 1 + nodes * digestBytes;
+        table = cap + 32 * 8;
+    }
+
     function test_rejects_altered_setup_data() external {
         _accepts(wrapVerifier, proof);
-        bytes memory code = wrapVerifier.code;
-        (uint256 cap, uint256 table) = _dataOffsets();
-        uint256 db = vm.parseJsonUint(fields, ".digest_bytes");
-        bytes memory nodes = _copy(code);
-        // Change every node so this control covers the proof's queried frontier entries.
-        for (uint256 i = _setupOffset() + 1; i < cap; i += db) {
-            nodes[i] ^= 0x01;
-        }
-        vm.etch(wrapVerifier, nodes);
-        require(_rejects(wrapVerifier, proof), "altered embedded frontier accepted");
-        uint256[2] memory at = [cap, table];
-        for (uint256 i; i < at.length; ++i) {
-            bytes memory m = _copy(code);
-            m[at[i]] ^= 0x01;
-            vm.etch(wrapVerifier, m);
-            require(_rejects(wrapVerifier, proof), "altered embedded cap or table accepted");
-        }
-        vm.etch(wrapVerifier, code);
+        bytes memory init = _verifierInitcode(vm.readFile(VERIFIER_ARTIFACT), address(registry), setupAddress, programValues);
+        bytes memory code = setupAddress.code;
+        (, uint256 cap, uint256 table) = _setupOffsets();
+        _rejectsSetupMutation(init, code, "");
+        _rejectsSetupMutation(init, code, _flipCodeByte(code, 1));
+        _rejectsSetupMutation(init, code, _flipCodeByte(code, cap));
+        _rejectsSetupMutation(init, code, _flipCodeByte(code, table));
+        _rejectsSetupMutation(init, code, bytes.concat(hex"0001", _slice(code, 1, code.length)));
         _accepts(wrapVerifier, proof);
+        require(registry.count() == 2, "restored setup did not mark");
+    }
+
+    function _rejectsWithRehashedSetup(bytes memory original, bytes memory altered) internal {
+        uint256 count = registry.count();
+        vm.etch(setupAddress, altered);
+        ProgramValues memory program = programValues;
+        program.setupHash = keccak256(altered);
+        (address verifier,,) = _deployVerifier(VERIFIER_ARTIFACT, address(registry), setupAddress, program);
+        require(_rejects(verifier, proof), "proof accepted with rehashed setup mutation");
+        require(registry.count() == count, "rehashed setup marked");
+        vm.etch(setupAddress, original);
+    }
+
+    function test_rejects_rehashed_setup_data() external {
+        bytes memory code = setupAddress.code;
+        (uint256 digestBytes, uint256 cap, uint256 table) = _setupOffsets();
+        _rejectsWithRehashedSetup(code, _flipCodeByte(code, cap));
+        // The first table record is linear with its coefficient at byte 2.
+        _rejectsWithRehashedSetup(code, _flipCodeByte(code, table + 2));
+        bytes memory frontier = _copy(code);
+        for (uint256 i = 1; i < cap; i += digestBytes) {
+            frontier[i] ^= 0x01;
+        }
+        _rejectsWithRehashedSetup(code, frontier);
     }
 
     function test_rejects_altered_register_state() external {
@@ -276,7 +281,9 @@ contract MergedTest is MergedBase {
     }
 
     function test_rejects_wrong_final_pc() external {
-        address wrong = _deploy("../negative/wrong_final_pc/out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
+        ProgramValues memory program = programValues;
+        program.finalPc ^= 1;
+        (address wrong,,) = _deployVerifier(VERIFIER_ARTIFACT, address(registry), setupAddress, program);
         require(_rejects(wrong, proof), "verifier with another final PC");
     }
 
@@ -325,14 +332,11 @@ contract MergedTest is MergedBase {
         require(_rejects(wrapVerifier, proof), "refused registry mark accepted");
     }
 
-    /// A suffix added after setup displaces the tail-relative start by one byte.
-    function test_rejects_shifted_setup() external {
+    function test_rejects_shifted_frontier_read() external {
         _accepts(wrapVerifier, proof);
-        bytes memory original = wrapVerifier.code;
-        vm.etch(wrapVerifier, bytes.concat(original, hex"00"));
-        require(_rejects(wrapVerifier, proof), "shifted setup accepted");
-        vm.etch(wrapVerifier, original);
-        _accepts(wrapVerifier, proof);
+        address control = _deploy("../negative/shifted_frontier_read/out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
+        require(_rejects(control, proof), "shifted frontier read accepted");
+        require(registry.count() == 1, "shifted frontier read marked");
     }
 
     function test_rejects_selector_only_inputs() external {
@@ -349,20 +353,19 @@ contract MergedTest is MergedBase {
         require(_rejects(wrapVerifier, m), "old registry selector followed by proof accepted");
     }
 
-    function test_registry_implementation_can_be_replaced_at_generated_address() external {
-        TestRegistry other = new TestRegistry();
-        vm.etch(address(registry), type(AlternateRegistry).runtimeCode);
-        AlternateRegistry replacement = AlternateRegistry(address(registry));
-        bytes memory result = _accepts(wrapVerifier, proof);
+    function test_only_constructor_registry_receives_mark() external {
+        AlternateRegistry selected = new AlternateRegistry();
+        (address verifier,,) = _deployVerifier(VERIFIER_ARTIFACT, address(selected), setupAddress, programValues);
+        bytes memory result = _accepts(verifier, proof);
         require(
             keccak256(result) == keccak256(_hex(string.concat(DATA, "verified_mark.hex"))),
             "statement with another registry implementation"
         );
-        require(replacement.reporter() == wrapVerifier, "wrong registry caller");
+        require(selected.reporter() == verifier, "wrong registry caller");
         require(
-            keccak256(abi.encode(replacement.publicInput(), replacement.auxInput())) == keccak256(result),
+            keccak256(abi.encode(selected.publicInput(), selected.auxInput())) == keccak256(result),
             "wrong registry statement"
         );
-        require(other.count() == 0, "other address marked");
+        require(registry.count() == 0, "other address marked");
     }
 }

@@ -37,24 +37,27 @@ The statement passed to `IVerificationRegistry.markVerified` is
 `publicInput || auxInput` (64 bytes). The two words concatenate registers
 x10..x17 and x18..x25 as little-endian u32s;
 [verified_mark](src/seed.rs) computes the same tuple. The registry must accept
-only approved verifier addresses (`msg.sender`), each pinned to one setup embedded in its
-runtime code, and compare `auxInput` with the expected recursion chain hash.
+only approved verifier addresses (`msg.sender`), each bound to its setup by the data
+contract's runtime hash, and compare `auxInput` with the expected recursion chain hash.
 There are no public getter selectors: a successful call verifies a proof and reports
-the statement. Deployment checks the generated registry address and runtime bytes.
+the statement. The deployer predicts the default TestRegistry address and checks
+its runtime hash, or takes a nonzero external registry address with code. It
+predicts the setup address from the manifest initcode and passes both addresses,
+the checked setup runtime hash and the manifest final PC to the constructor.
 
-The setup frontier, cap image and GKR term table are embedded in the deployed
-verifier code, with their existing STOP/nodes/cap/table layout unchanged. Reads
-use `codecopy` at a tail-relative offset; the constructor takes no arguments. The
-registry address is a generation input; regenerate the verifier if it changes. The verifier targets Glamsterdam's EIP-7954 size limit. Tests use Foundry
-v1.9.0 with the Amsterdam hardfork; solc 0.8.38 compiles for Osaka while its
-Amsterdam target is experimental.
+The decoder copies the setup cap image from the setup data contract before
+initializing the GKR transcript. The image is eight little-endian u32 words
+per digest. Each level-9 setup frontier node uses the 25-byte prefix of the
+big-endian word serialization. WHIR reads it from the same contract at
+`1 + 25 * cap_index`, using the physical node index. The verifier checks the
+data contract runtime hash before either copy. See the [setup commitment audit procedure](ARCHITECTURE.md#setup-commitments).
 
 [encoding_roundtrip.rs](tests/encoding_roundtrip.rs) checks round
 factorization, including exceptional challenges. Run Rust checks with
 `cargo test -p verifier_evm --tests`; cryptographic acceptance and rejection
 controls require [run_merged.sh](generated_contracts/run_merged.sh).
-The ignored contract producer also replays PoW digests from the proof and writes
-negative renders differing in exactly one difficulty. Each must reject the honest
+Each negative render changes one line, shifting the frontier read or raising a
+PoW difficulty derived from the committed proof. Each must reject the honest
 proof. Real pad-bit cases assert their geometry from the calldata field map, and
 Merkle controls include the memory+witness path. Folding controls cover every
 round, including the final arm. OOD-PoW controls cover every intermediate oracle.
