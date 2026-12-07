@@ -265,6 +265,6 @@ mod tests {
         );
         // enough stores to never touched words even if the oracle's coin is far off
         assert!(ITERATIONS / 4 >= MIN_FRESH_STORES);
-        assert_eq!(MOP_TRI_ADD, 4);
+        assert_eq!(common_constants::MOP_TRI_ADD, 4);
     }
 }
