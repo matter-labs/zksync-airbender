@@ -52,7 +52,7 @@ impl BackendConfiguration for TestConfiguration {
             min_free_host_allocators_per_job: 1,
             soundness_mode,
             ram_config: JitRunnerRam::Medium,
-            assume_canonical_mop_inputs: false,
+            assume_canonical_mop_inputs: true,
             backend: Self,
         }
     }
