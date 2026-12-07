@@ -19,9 +19,10 @@ CSR rows of Airbender's ISA table, and the only ones: other CSRs, other forms (c
 transpiler is more lenient) and other shapes have no next state.
 Differences from standard RV32IM follow Airbender's ISA table (`spec/top-down/00 master.md` on `mb_gkr_compiler`,
 "Instructions and profiles") and its decoder (`riscv_transpiler/src/ir/simple_instruction_set.rs` on
-`av_gkr_compiler` @ 84e2c89d6): every instruction any of Airbender's machine configurations accepts; each difference
-is marked `-- Airbender:` below. An instruction into `x0` that Airbender decodes as a no-op (`mop.rr.N`, `mop.r.N`,
-`rev8`) only advances the PC here too. -/
+`av_gkr_compiler` @ 8c24e61e9, the implementation reference of `spec/top-down/10 protocol_appendix.md`): every
+instruction any of Airbender's machine configurations accepts; each difference is marked `-- Airbender:` below. An
+instruction into `x0` that Airbender decodes as a no-op (`mop.rr.N`, `mop.r.N`, `rev8`) only advances the PC here too.
+-/
 
 namespace RV
 

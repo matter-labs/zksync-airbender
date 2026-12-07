@@ -15,9 +15,8 @@ the listed lengths: `Accepted` at the end) performs the whole operation. Each ca
 written, one register); anything the precompile rejects has no next state.
 
 Following Airbender's ISA table (zksync-airbender `spec/top-down/00 master.md`) and decoder (`av_gkr_compiler` @
-84e2c89d6); the
-bit layouts of the control words, which the table does not give, are from the sources named at each definition (marked
-"from source").
+8c24e61e9, the implementation reference of `spec/top-down/10 protocol_appendix.md`); the bit layouts of the control
+words, which the table does not give, are from the sources named at each definition (marked "from source").
 
 Direction of trust: a model that rejects what a circuit accepts would make "no run reaches X" claims vacuous, so where
 a circuit is known to accept more than the VM (bigint, `G`, Keccak special5 controls, Blake2s round masks: see each
