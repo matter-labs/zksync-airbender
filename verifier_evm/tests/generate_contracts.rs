@@ -109,14 +109,18 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
         .lines()
         .find(|line| line.contains("extcodecopy(mload(SETUP_ADDRESS_PTR), 0,"))
         .unwrap();
-    assert_eq!(frontier_copy.matches("add(1, mul(").count(), 1);
-    let shifted_setup = source.replacen(
+    let frontier_code_offset = "__TEMPLATE_SETUP_FRONTIER_CODE_OFFSET";
+    assert_eq!(frontier_copy.matches(frontier_code_offset).count(), 1);
+    let shifted_frontier_read = source.replacen(
         frontier_copy,
-        &frontier_copy.replace("add(1, mul(", "add(2, mul("),
+        &frontier_copy.replace(
+            frontier_code_offset,
+            &format!("add({frontier_code_offset}, 1)"),
+        ),
         1,
     );
     let mut negative = vec![
-        ("shifted_setup".into(), shifted_setup),
+        ("shifted_frontier_read".into(), shifted_frontier_read),
         (
             "external_pow".into(),
             raised_difficulty(source, "__TEMPLATE_EXTERNAL_POW_BITS", external + 1),
@@ -271,7 +275,7 @@ fn raised_round_difficulty(source: &str, selector: &str, name: &str, old: u32, n
 }
 
 #[test]
-fn verifier_source_is_independent_of_program_values() {
+fn changing_setup_frontier_and_cap_preserves_verifier_source() {
     let mode = SoundnessMode::PessimisticConjecture;
     let (circuit, proof, _) = common::load(mode);
     let config = common::prover_config(mode);

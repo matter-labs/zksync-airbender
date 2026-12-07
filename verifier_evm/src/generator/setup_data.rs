@@ -6,6 +6,8 @@ use crate::encoding::digest_wire;
 
 const MAX_RUNTIME_BYTES: usize = 24_576;
 const MAX_INITCODE_BYTES: usize = 49_152;
+const STOP_PREFIX: [u8; 1] = [0];
+pub(super) const FRONTIER_CODE_OFFSET: usize = STOP_PREFIX.len();
 
 const SIZE_ERROR: &str = "setup data contract exceeds Osaka runtime size limit";
 
@@ -19,7 +21,7 @@ impl SetupDataLayout {
         assert!(total_nodes.is_power_of_two(), "invalid setup frontier size");
         let cap_offset = total_nodes
             .checked_mul(DIGEST_BYTES)
-            .and_then(|bytes| bytes.checked_add(1))
+            .and_then(|bytes| bytes.checked_add(FRONTIER_CODE_OFFSET))
             .expect(SIZE_ERROR);
         let table_offset = cap_offset.checked_add(cap_bytes).expect(SIZE_ERROR);
         let runtime_bytes = table_offset.checked_add(table_bytes).expect(SIZE_ERROR);
@@ -38,7 +40,7 @@ pub(super) fn build_setup_data(
 ) -> (SetupDataLayout, SetupDataContract) {
     let layout = SetupDataLayout::new(frontier.len(), cap_image.len(), table.len());
     let mut runtime = Vec::with_capacity(layout.table_offset + table.len());
-    runtime.push(0);
+    runtime.extend_from_slice(&STOP_PREFIX);
     runtime.extend(frontier.iter().flat_map(digest_wire));
     runtime.extend_from_slice(cap_image);
     runtime.extend_from_slice(table);

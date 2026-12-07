@@ -105,6 +105,7 @@ contract GkrWhirVerifier {
     uint256 constant __TEMPLATE_PREIMAGE_MEMORY_CAP_OFFSET     = "{unassigned}";
     uint256 constant __TEMPLATE_PREIMAGE_CAP_BYTES             = "{unassigned}";
     uint256 constant __TEMPLATE_GKR_INIT_PREIMAGE_BYTES    = "{unassigned}"; // registers ‖ final PC ‖ top bits ‖ setup cap ‖ memory cap
+    uint256 constant __TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET = "{unassigned}";
     uint256 constant __TEMPLATE_FACTORED_ROUND_SLOT_BYTES = "{unassigned}"; // image bytes of a factored-round run: its calldata bit offset
     // The inits/teardowns RAM-set base chunk indices (`top_bits`) follow from the circuit
     // geometry and the wrap guest's address space. The decoder writes them into the preimage

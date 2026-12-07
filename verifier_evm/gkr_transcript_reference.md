@@ -40,7 +40,10 @@ x10..x17 and x18..x25 as little-endian u32s;
 only approved verifier addresses (`msg.sender`), each bound to its setup by the data
 contract's runtime hash, and compare `auxInput` with the expected recursion chain hash.
 There are no public getter selectors: a successful call verifies a proof and reports
-the statement. Deployment checks the generated registry address and runtime bytes.
+the statement. The deployer predicts the default TestRegistry address and checks
+its runtime hash, or takes a nonzero external registry address with code. It
+predicts the setup address from the manifest initcode and passes both addresses,
+the checked setup runtime hash and the manifest final PC to the constructor.
 
 The decoder copies the setup cap image from the setup data contract before
 initializing the GKR transcript. The image is eight little-endian u32 words
@@ -53,8 +56,8 @@ data contract runtime hash before either copy. See the [setup commitment audit p
 factorization, including exceptional challenges. Run Rust checks with
 `cargo test -p verifier_evm --tests`; cryptographic acceptance and rejection
 controls require [run_merged.sh](generated_contracts/run_merged.sh).
-The ignored contract producer also replays PoW digests from the proof and writes
-negative renders differing in exactly one difficulty. Each must reject the honest
+Each negative render changes one line, shifting the frontier read or raising a
+PoW difficulty derived from the committed proof. Each must reject the honest
 proof. Real pad-bit cases assert their geometry from the calldata field map, and
 Merkle controls include the memory+witness path. Folding controls cover every
 round, including the final arm. OOD-PoW controls cover every intermediate oracle.

@@ -36,8 +36,8 @@ folding PoW `[10,10,9,10,10]`, and 14 bits of batching PoW. Each intermediate
 oracle uses one OOD sample with PoW `[18,20,26,30]`. The final polynomial has
 64 coefficients. The oracle domain logs are `[32,32,31,32,32]` and the cap
 size is 8. The Ethproofs wrap has a 2^22 trace and a cap size of 16. Its four
-internal rounds leave 64 final coefficients. Its ProverConfig supplies the
-soundcalc certificate.
+internal rounds leave 64 final coefficients. The soundcalc driver reads the
+generated ProverConfig and computes the certificate.
 
 ## Generate and test
 
@@ -86,9 +86,8 @@ bytecode. All four affect the predicted CREATE2 address. The script
 checks the address in each creation event and checks registry and setup runtime
 hashes. It reuses a verifier when code exists at the predicted address.
 
-The default TestRegistry deploys to
-`0x78D549f2A140923c517c23b008DFfE979B3c4E91`. Its independent source keeps
-the CREATE2 initcode stable. Set `REGISTRY_ADDR` to use an external registry
+Use the registry, setup and verifier addresses printed by `deploy.sh` for this
+deployment. Set `REGISTRY_ADDR` to use an external registry
 with the same generated verifier and manifest.
 The external registry must already have code and implement
 `IVerificationRegistry`. Before approval, compare the verifier's creation
@@ -109,11 +108,6 @@ continue to verify at the same addresses on Glamsterdam. Set
 Fresh Anvil 1.9.0 nodes on Osaka and Amsterdam used the mainnet CreateX runtime.
 Each proof made the first mark in its registry. Verifier initcode sizes include
 the 128 bytes of ABI-encoded constructor arguments.
-
-| Mode | Setup address | Verifier address |
-| --- | --- | --- |
-| `pessimistic_conjecture` | `0xe3aaeb1ad09aa8dea232a3fc5e64bfc158e5b700` | `0x4a436a77af40ead10cf36462c00f9a3f2bafbad6` |
-| `ethproofs_soundcalc` | `0x935e862d8aa57dbf43827366c9219423e155139c` | `0x07585cc27e3d661e05c5ccfc784cd56718dcf298` |
 
 | Mode | Verifier runtime / initcode (B) | Setup runtime / initcode (B) | Calldata (B) | First proof gas (Osaka) | First proof gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: | ---: |

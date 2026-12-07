@@ -109,6 +109,7 @@ contract GkrWhirVerifier {
     uint256 constant __TEMPLATE_PREIMAGE_MEMORY_CAP_OFFSET     = 32 * 12 + 12 + 4 * 2 + 8 * 8 * 4;
     uint256 constant __TEMPLATE_PREIMAGE_CAP_BYTES             = 8 * 8 * 4;
     uint256 constant __TEMPLATE_GKR_INIT_PREIMAGE_BYTES    = 32 * 12 + 12 + 4 * 2 + 8 * 8 * 4 + 8 * 8 * 4; // registers ‖ final PC ‖ top bits ‖ setup cap ‖ memory cap
+    uint256 constant __TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET = 284;
     uint256 constant __TEMPLATE_FACTORED_ROUND_SLOT_BYTES = 32; // image bytes of a factored-round run: its calldata bit offset
     // The inits/teardowns RAM-set base chunk indices (`top_bits`) follow from the circuit
     // geometry and the wrap guest's address space. The decoder writes them into the preimage
@@ -172,10 +173,12 @@ contract GkrWhirVerifier {
     // Merkle leaf/node hash: keccak256 truncated to the digest bytes (the high bytes kept).
     uint256 constant __TEMPLATE_DIGEST_MASK = 0xffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000;
     uint256 constant __TEMPLATE_DIGEST_BYTES = 25; // Merkle digest bytes in the compressed calldata
-    uint256 constant __TEMPLATE_DATA_CAP_BYTES = 256;
-    uint256 constant __TEMPLATE_DATA_QTABLE_BYTES = 3353;
-    uint256 constant __TEMPLATE_DATA_CAP_OFFSET = 12801;
-    uint256 constant __TEMPLATE_DATA_QTABLE_OFFSET = 13057;
+    // Offsets are bytes from the start of the setup data contract runtime. Byte 0 is
+    // STOP, followed by the frontier, cap image and packed term table.
+    uint256 constant __TEMPLATE_SETUP_FRONTIER_CODE_OFFSET = 1;
+    uint256 constant __TEMPLATE_SETUP_CAP_CODE_OFFSET = 12801;
+    uint256 constant __TEMPLATE_SETUP_QTABLE_CODE_OFFSET = 13057;
+    uint256 constant __TEMPLATE_SETUP_QTABLE_PACKED_BYTES = 3353;
     // Setup frontier: the setup tree's 2^LEVEL nodes at that level (DIGEST_BYTES each, physical
     // order) in the setup data contract. Setup paths stop SKIP = LEVEL − CAP_LOG2 levels early.
     uint256 constant __TEMPLATE_FRONTIER_LEVEL = 9;
@@ -360,11 +363,12 @@ contract GkrWhirVerifier {
                 mstore(add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_TIMESTAMP_LOW_OFFSET), limb19_le(lo))
                 mstore(add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_TIMESTAMP_HIGH_OFFSET), limb19_le(hi))
             }
-            // Timestamp pad mask 0x3 selects the final 2 unused low bits.
-            if and(byte(0, calldataload(284)), 0x3) { revert(0, 0) }
+            // The packed timestamps end before a byte boundary. The unused low bits of
+            // their last byte belong to no timestamp and must be zero for canonical calldata.
+            if and(byte(0, calldataload(__TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET)), 0x3) { revert(0, 0) }
             // pinned inits/teardowns top bits (the setup cap below overwrites the rest of the word)
             mstore(add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), 0x0000000001000000000000000000000000000000000000000000000000000000)
-            extcodecopy(mload(SETUP_ADDRESS_PTR), add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES)
+            extcodecopy(mload(SETUP_ADDRESS_PTR), add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_SETUP_CAP_CODE_OFFSET, __TEMPLATE_PREIMAGE_CAP_BYTES)
             // memory cap at calldata byte 285: 8 digests of 25 bytes, as preimage LE words and as the WHIR
             // half's BE base-oracle cap
             for { let i := 0 } lt(i, 8) { i := add(i, 1) } {
@@ -1258,7 +1262,7 @@ function sumcheck_circuit_layer0(ptr, alpha) -> next_ptr {
             mstore(add(GKR_GATEVAL_PTR(), mul(32, 29)), 0x380000000000000000000000000) // gate slot 29: relation constant via Proth120::to_u128
             mstore(add(GKR_GATEVAL_PTR(), mul(32, 30)), 0x37ffe4000000000000000000000) // gate slot 30: relation constant via Proth120::to_u128
             mstore(add(GKR_GATEVAL_PTR(), mul(32, 77)), 0x7800000100000000) // gate slot 77: relation constant via Proth120::to_u128
-            extcodecopy(mload(SETUP_ADDRESS_PTR), GKR_QTABLE_PTR(), __TEMPLATE_DATA_QTABLE_OFFSET, __TEMPLATE_DATA_QTABLE_BYTES)
+            extcodecopy(mload(SETUP_ADDRESS_PTR), GKR_QTABLE_PTR(), __TEMPLATE_SETUP_QTABLE_CODE_OFFSET, __TEMPLATE_SETUP_QTABLE_PACKED_BYTES)
             // accumulate every term into gateval[gate_slot], one loop per bucket
             {
             let modulus := P
@@ -2348,7 +2352,9 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             switch cap_ptr
             case 0 {
                 if iszero(lt(cap_index, shl(__TEMPLATE_FRONTIER_LEVEL, 1))) { revert(0, 0) }
-                extcodecopy(mload(SETUP_ADDRESS_PTR), 0, add(1, mul(__TEMPLATE_DIGEST_BYTES, cap_index)), __TEMPLATE_DIGEST_BYTES)
+                // Copy the frontier node into Solidity's scratch space (0x00–0x3f), the same
+                // two words used for path hashing above. The node is only compared with h.
+                extcodecopy(mload(SETUP_ADDRESS_PTR), 0, add(__TEMPLATE_SETUP_FRONTIER_CODE_OFFSET, mul(__TEMPLATE_DIGEST_BYTES, cap_index)), __TEMPLATE_DIGEST_BYTES)
                 sink2(h, and(mload(0), __TEMPLATE_DIGEST_MASK))
             }
             default { sink2(h, mload(add(cap_ptr, mul(cap_index, 32)))) }

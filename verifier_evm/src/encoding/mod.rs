@@ -6,8 +6,9 @@
 //! The calldata holds the GKR section, then the WHIR section. Registers are LE u32;
 //! PoW nonces are BE u64. Field runs pack canonical 123-bit values MSB-first and
 //! timestamp runs pack 19-bit limb pairs; digests use the 25-byte prefix of their
-//! big-endian words. The final PC, the inits/teardowns top bits and the setup cap
-//! are deployment constants.
+//! big-endian words. The constructor supplies the final PC. The decoder writes
+//! the compiled top bits and copies the cap image from the setup data contract.
+//! All three are omitted from proof calldata.
 //!
 //! GKR sumcheck rounds are factored: each round polynomial is `p = e_z·u`, with
 //! `e_z(X) = (1 − z) + (2z − 1)·X` and the quadratic `u = a + bX + cX²`. Only `(b, c)`

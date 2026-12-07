@@ -1,10 +1,11 @@
 #!/bin/sh
 # Build and deploy the L1 verifier and setup through CreateX with Foundry 1.9.0,
 # solc 0.8.38 and jq. Supply the soundness mode, RPC and signer, or use the local
-# defaults. The verifier takes the registry and setup addresses and the program
-# values from setup.json at deployment.
-# An external REGISTRY_ADDR must have code. The production registry must approve
-# verifier callers and check auxInput.
+# defaults. The deployer predicts the default TestRegistry address and checks its
+# runtime hash, or takes a nonzero REGISTRY_ADDR with code. It predicts the setup
+# address from the manifest initcode and passes both addresses, the checked setup
+# runtime hash and the manifest final PC to the verifier constructor.
+# A production registry must approve verifier callers and check auxInput.
 set -eu
 cd "$(dirname "$0")"
 

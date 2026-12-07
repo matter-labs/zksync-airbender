@@ -29,6 +29,8 @@ pub(crate) struct GkrDecoder {
     pub image_bytes: usize,
     /// Length of the calldata's GKR section (the WHIR stream starts here).
     pub calldata_bytes: usize,
+    /// Calldata byte offset of the last byte in the packed timestamp run.
+    pub timestamp_pad_byte_offset: usize,
 }
 
 /// `calldataload(x)` → `mload(x)`, `calldatacopy(d, x, n)` → `mcopy(d, x, n)`: the wrap
@@ -228,8 +230,7 @@ pub(crate) fn gkr_decoder(
     );
 
     let ts_off = 4 * NUM_REGISTERS;
-    let top_off = ts_off + ts_run_len(NUM_REGISTERS + 1);
-    let cap_off = top_off;
+    let cap_off = ts_off + ts_run_len(NUM_REGISTERS + 1);
     // the pinned top bits as preimage LE u32s, left-aligned in one word
     let mut top_word = [0u8; 32];
     for (slot, tb) in top_word.chunks_mut(4).zip(top_bits) {
@@ -340,11 +341,12 @@ pub(crate) fn gkr_decoder(
                 mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_TIMESTAMP_LOW_OFFSET), limb19_le(lo))
                 mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_TIMESTAMP_HIGH_OFFSET), limb19_le(hi))
             }}
-            // Timestamp pad mask {ts_pad_mask:#x} selects the final {ts_pad} unused low bits.
-            if and(byte(0, calldataload({ts_last})), {ts_pad_mask:#x}) {{ revert(0, 0) }}
+            // The packed timestamps end before a byte boundary. The unused low bits of
+            // their last byte belong to no timestamp and must be zero for canonical calldata.
+            if and(byte(0, calldataload(__TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET)), {ts_pad_mask:#x}) {{ revert(0, 0) }}
             // pinned inits/teardowns top bits (the setup cap below overwrites the rest of the word)
             mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), 0x{top_word})
-            extcodecopy(mload(SETUP_ADDRESS_PTR), add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES)
+            extcodecopy(mload(SETUP_ADDRESS_PTR), add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_SETUP_CAP_CODE_OFFSET, __TEMPLATE_PREIMAGE_CAP_BYTES)
             // memory cap at calldata byte {cap_off}: {cap} digests of {db} bytes, as preimage LE words and as the WHIR
             // half's BE base-oracle cap
             for {{ let i := 0 }} lt(i, {cap}) {{ i := add(i, 1) }} {{
@@ -354,7 +356,6 @@ pub(crate) fn gkr_decoder(
             }}
 {body}        }}
 ",
-        ts_last = top_off - 1,
         ts_pad_mask = (1u32 << ts_pad) - 1,
     );
     GkrDecoder {
@@ -362,5 +363,6 @@ pub(crate) fn gkr_decoder(
         preimage,
         image_bytes,
         calldata_bytes,
+        timestamp_pad_byte_offset: cap_off - 1,
     }
 }

@@ -332,9 +332,9 @@ contract MergedTest is MergedBase {
         require(_rejects(wrapVerifier, proof), "refused registry mark accepted");
     }
 
-    function test_rejects_shifted_setup() external {
+    function test_rejects_shifted_frontier_read() external {
         _accepts(wrapVerifier, proof);
-        address control = _deploy("../negative/shifted_setup/out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
+        address control = _deploy("../negative/shifted_frontier_read/out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
         require(_rejects(control, proof), "shifted frontier read accepted");
         require(registry.count() == 1, "shifted frontier read marked");
     }

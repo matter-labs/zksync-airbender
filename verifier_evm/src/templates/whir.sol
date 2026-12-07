@@ -58,10 +58,12 @@ contract WhirVerifier {
     // Merkle leaf/node hash: keccak256 truncated to the digest bytes (the high bytes kept).
     uint256 constant __TEMPLATE_DIGEST_MASK = "{unassigned}";
     uint256 constant __TEMPLATE_DIGEST_BYTES = "{unassigned}"; // Merkle digest bytes in the compressed calldata
-    uint256 constant __TEMPLATE_DATA_CAP_BYTES = "{unassigned}";
-    uint256 constant __TEMPLATE_DATA_QTABLE_BYTES = "{unassigned}";
-    uint256 constant __TEMPLATE_DATA_CAP_OFFSET = "{unassigned}";
-    uint256 constant __TEMPLATE_DATA_QTABLE_OFFSET = "{unassigned}";
+    // Offsets are bytes from the start of the setup data contract runtime. Byte 0 is
+    // STOP, followed by the frontier, cap image and packed term table.
+    uint256 constant __TEMPLATE_SETUP_FRONTIER_CODE_OFFSET = "{unassigned}";
+    uint256 constant __TEMPLATE_SETUP_CAP_CODE_OFFSET = "{unassigned}";
+    uint256 constant __TEMPLATE_SETUP_QTABLE_CODE_OFFSET = "{unassigned}";
+    uint256 constant __TEMPLATE_SETUP_QTABLE_PACKED_BYTES = "{unassigned}";
     // Setup frontier: the setup tree's 2^LEVEL nodes at that level (DIGEST_BYTES each, physical
     // order) in the setup data contract. Setup paths stop SKIP = LEVEL − CAP_LOG2 levels early.
     uint256 constant __TEMPLATE_FRONTIER_LEVEL = "{unassigned}";
@@ -346,7 +348,9 @@ contract WhirVerifier {
             switch cap_ptr
             case 0 {
                 if iszero(lt(cap_index, shl(__TEMPLATE_FRONTIER_LEVEL, 1))) { revert(0, 0) }
-                extcodecopy(mload(SETUP_ADDRESS_PTR), 0, add(1, mul(__TEMPLATE_DIGEST_BYTES, cap_index)), __TEMPLATE_DIGEST_BYTES)
+                // Copy the frontier node into Solidity's scratch space (0x00–0x3f), the same
+                // two words used for path hashing above. The node is only compared with h.
+                extcodecopy(mload(SETUP_ADDRESS_PTR), 0, add(__TEMPLATE_SETUP_FRONTIER_CODE_OFFSET, mul(__TEMPLATE_DIGEST_BYTES, cap_index)), __TEMPLATE_DIGEST_BYTES)
                 sink2(h, and(mload(0), __TEMPLATE_DIGEST_MASK))
             }
             default { sink2(h, mload(add(cap_ptr, mul(cap_index, 32)))) }
