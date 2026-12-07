@@ -264,7 +264,7 @@ mod tests {
             LOOP_INSTRUCTIONS_BELOW_BOUNDARY + 2
         );
         // enough stores to never touched words even if the oracle's coin is far off
-        assert!(ITERATIONS / 4 >= MIN_FRESH_STORES);
+        const { assert!(ITERATIONS / 4 >= MIN_FRESH_STORES) };
         assert_eq!(common_constants::MOP_TRI_ADD, 4);
     }
 }
