@@ -8,8 +8,8 @@ contract GpuL1WrapControls is MergedBase {
     address verifier;
 
     function setUp() public {
-        vm.etch(0x78D549f2A140923c517c23b008DFfE979B3c4E91, type(TestRegistry).runtimeCode);
-        verifier = _deploy("out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
+        vm.etch(_installSetup(), type(TestRegistry).runtimeCode);
+        verifier = _deploy(VERIFIER_ARTIFACT);
     }
 
     function test_gpu_wrap_accepts() external {

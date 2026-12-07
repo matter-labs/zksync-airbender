@@ -14,7 +14,6 @@ All ranges are byte offsets with exclusive ends; addresses and sizes are decimal
 | via_ir spill zone | 128 / `0x80` | 1920 / `0x780` | 2048 / `0x800` | Compiler stack spills |
 | `P_PTR` | 2048 / `0x800` | 32 / `0x20` | 2080 / `0x820` | Field modulus |
 | `CIRCUIT_PTR` | 2080 / `0x820` | 32 / `0x20` | 2112 / `0x840` | Circuit-layer image cursor |
-| `SETUP_CODE_OFFSET_PTR` | 2112 / `0x840` | 32 / `0x20` | 2144 / `0x860` | Appended setup code offset |
 
 The fallback rejects `mload(0x40) > MINIMUM_FREE_HEAP_PTR` (2048 / `0x800`) before decoding or proof verification. All fixed slots and heap regions begin at or above that limit.
 
@@ -22,42 +21,42 @@ The fallback rejects `mload(0x40) > MINIMUM_FREE_HEAP_PTR` (2048 / `0x800`) befo
 
 | Region | Accessor / constant | Start | Size | End | Purpose |
 | --- | --- | ---: | ---: | ---: | --- |
-| MEMORY_CHALLS | `MEMORY_CHALLS_PTR` | 2144 / `0x860` | 224 / `0xe0` | 2368 / `0x940` | Permutation linearization challenges |
-| LOGUP_CHALLS | `LOGUP_CHALLS_PTR` | 2368 / `0x940` | 64 / `0x40` | 2432 / `0x980` | Lookup batching challenges |
-| POINT | `POINT_PTR` | 2432 / `0x980` | 704 / `0x2c0` | 3136 / `0xc40` | GKR claim-point coordinates |
-| SEED | `SEED_PTR` | 3136 / `0xc40` | 1088 / `0x440` | 4224 / `0x1080` | Transcript seed, absorb scratch and disjoint circuit cache |
-| BATCHING | `GKR_BATCHING_PTR` | 4224 / `0x1080` | 32 / `0x20` | 4256 / `0x10a0` | Dimension-reduction batching challenge |
-| CLAIMS | `GKR_CLAIMS_PTR` | 4256 / `0x10a0` | 320 / `0x140` | 4576 / `0x11e0` | Dimension-reduction output claims |
-| EQ | `GKR_EQ_PTR` | 4576 / `0x11e0` | 320 / `0x140` | 4896 / `0x1320` | Output equality weights; boundary sorted indices |
-| ABS | `GKR_ABS_PTR` | 4896 / `0x1320` | 2048 / `0x800` | 6944 / `0x1b20` | Transcript absorbs and GKR to WHIR handoff scratch |
-| CIRCUIT_CLAIMS | `GKR_CIRCUIT_CLAIMS_PTR` | 6944 / `0x1b20` | 2368 / `0x940` | 9312 / `0x2460` | Circuit-layer at-point evaluations |
-| GATEVAL | `GKR_GATEVAL_PTR` | 9312 / `0x2460` | 3840 / `0xf00` | 13152 / `0x3360` | Layer-0 gate accumulators |
-| QTABLE | `GKR_QTABLE_PTR` | 13152 / `0x3360` | 3360 / `0xd20` | 16512 / `0x4080` | Packed layer-0 term table |
-| IMAGE | `IMAGE_PTR` | 16512 / `0x4080` | 14112 / `0x3720` | 30624 / `0x77a0` | Decoded GKR calldata image |
-| WHIR_SEED_PTR | `__TEMPLATE_WHIR_SEED_PTR` | 30624 / `0x77a0` | 1056 / `0x420` | 31680 / `0x7bc0` | WHIR transcript seed and absorb scratch |
-| WHIR_Z_PTR | `__TEMPLATE_WHIR_Z_PTR` | 31680 / `0x7bc0` | 800 / `0x320` | 32480 / `0x7ee0` | Opening-point coordinates |
-| WHIR_POW_PTR | `__TEMPLATE_WHIR_POW_PTR` | 32480 / `0x7ee0` | 8640 / `0x21c0` | 41120 / `0xa0a0` | Deferred OOD and query constraints |
-| WHIR_ACC_PREF_PTR | `__TEMPLATE_WHIR_ACC_PREF_PTR` | 41120 / `0xa0a0` | 32 / `0x20` | 41152 / `0xa0c0` | Accumulated prefix product |
-| WHIR_GAMMA_PTR | `__TEMPLATE_WHIR_GAMMA_PTR` | 41152 / `0xa0c0` | 448 / `0x1c0` | 41600 / `0xa280` | Base-column batching challenges |
-| WHIR_FOLD_CH_PTR | `__TEMPLATE_WHIR_FOLD_CH_PTR` | 41600 / `0xa280` | 128 / `0x80` | 41728 / `0xa300` | Round folding challenges |
-| WHIR_HPO_PTR | `__TEMPLATE_WHIR_HPO_PTR` | 41728 / `0xa300` | 32 / `0x20` | 41760 / `0xa320` | Round-0 high-power offsets |
-| WHIR_FBUF_PTR | `__TEMPLATE_WHIR_FBUF_PTR` | 41760 / `0xa320` | 512 / `0x200` | 42272 / `0xa520` | Folded leaf scratch |
-| WHIR_LEAF_PTR | `__TEMPLATE_WHIR_LEAF_PTR` | 42272 / `0xa520` | 384 / `0x180` | 42656 / `0xa6a0` | Merkle leaf hashing scratch |
-| WHIR_REG_CD | `__TEMPLATE_WHIR_REG_CD` | 42656 / `0xa6a0` | 32 / `0x20` | 42688 / `0xa6c0` | Calldata cursor |
-| WHIR_REG_CLAIM | `__TEMPLATE_WHIR_REG_CLAIM` | 42688 / `0xa6c0` | 32 / `0x20` | 42720 / `0xa6e0` | Current opening claim |
-| WHIR_REG_NUMPOW | `__TEMPLATE_WHIR_REG_NUMPOW` | 42720 / `0xa6e0` | 32 / `0x20` | 42752 / `0xa700` | Deferred constraint count |
-| WHIR_REG_ZIOFF | `__TEMPLATE_WHIR_REG_ZIOFF` | 42752 / `0xa700` | 32 / `0x20` | 42784 / `0xa720` | Opening coordinate cursor |
-| WHIR_REG_CC | `__TEMPLATE_WHIR_REG_CC` | 42784 / `0xa720` | 32 / `0x20` | 42816 / `0xa740` | Current claim correction |
-| WHIR_REG_CURDELIN | `__TEMPLATE_WHIR_REG_CURDELIN` | 42816 / `0xa740` | 32 / `0x20` | 42848 / `0xa760` | Current delinearization challenge |
-| WHIR_BCAP0_PTR | `__TEMPLATE_WHIR_BCAP0_PTR` | 42848 / `0xa760` | 1024 / `0x400` | 43872 / `0xab60` | Base oracle cap |
-| WHIR_QCAP_PTR | `__TEMPLATE_WHIR_QCAP_PTR` | 43872 / `0xab60` | 1024 / `0x400` | 44896 / `0xaf60` | Current oracle cap |
-| WHIR_NCAP_PTR | `__TEMPLATE_WHIR_NCAP_PTR` | 44896 / `0xaf60` | 1024 / `0x400` | 45920 / `0xb360` | Next oracle cap |
-| WHIR_QIDX_BUF_PTR | `__TEMPLATE_WHIR_QIDX_BUF_PTR` | 45920 / `0xb360` | 704 / `0x2c0` | 46624 / `0xb620` | Query indices |
-| WHIR_DRAW_BUF_PTR | `__TEMPLATE_WHIR_DRAW_BUF_PTR` | 46624 / `0xb620` | 768 / `0x300` | 47392 / `0xb920` | Transcript query-draw scratch |
-| WHIR_MONO_PTR | `__TEMPLATE_WHIR_MONO_PTR` | 47392 / `0xb920` | 4096 / `0x1000` | 51488 / `0xc920` | Final polynomial monomials |
-| WHIR_FEVAL_PTR | `__TEMPLATE_WHIR_FEVAL_PTR` | 51488 / `0xc920` | 4096 / `0x1000` | 55584 / `0xd920` | Final polynomial absorb and fold scratch |
+| MEMORY_CHALLS | `MEMORY_CHALLS_PTR` | 2112 / `0x840` | 224 / `0xe0` | 2336 / `0x920` | Permutation linearization challenges |
+| LOGUP_CHALLS | `LOGUP_CHALLS_PTR` | 2336 / `0x920` | 64 / `0x40` | 2400 / `0x960` | Lookup batching challenges |
+| POINT | `POINT_PTR` | 2400 / `0x960` | 704 / `0x2c0` | 3104 / `0xc20` | GKR claim-point coordinates |
+| SEED | `SEED_PTR` | 3104 / `0xc20` | 1088 / `0x440` | 4192 / `0x1060` | Transcript seed, absorb scratch and disjoint circuit cache |
+| BATCHING | `GKR_BATCHING_PTR` | 4192 / `0x1060` | 32 / `0x20` | 4224 / `0x1080` | Dimension-reduction batching challenge |
+| CLAIMS | `GKR_CLAIMS_PTR` | 4224 / `0x1080` | 320 / `0x140` | 4544 / `0x11c0` | Dimension-reduction output claims |
+| EQ | `GKR_EQ_PTR` | 4544 / `0x11c0` | 320 / `0x140` | 4864 / `0x1300` | Output equality weights; boundary sorted indices |
+| ABS | `GKR_ABS_PTR` | 4864 / `0x1300` | 2048 / `0x800` | 6912 / `0x1b00` | Transcript absorbs and GKR to WHIR handoff scratch |
+| CIRCUIT_CLAIMS | `GKR_CIRCUIT_CLAIMS_PTR` | 6912 / `0x1b00` | 2368 / `0x940` | 9280 / `0x2440` | Circuit-layer at-point evaluations |
+| GATEVAL | `GKR_GATEVAL_PTR` | 9280 / `0x2440` | 3840 / `0xf00` | 13120 / `0x3340` | Layer-0 gate accumulators |
+| QTABLE | `GKR_QTABLE_PTR` | 13120 / `0x3340` | 3360 / `0xd20` | 16480 / `0x4060` | Packed layer-0 term table |
+| IMAGE | `IMAGE_PTR` | 16480 / `0x4060` | 14112 / `0x3720` | 30592 / `0x7780` | Decoded GKR calldata image |
+| WHIR_SEED_PTR | `__TEMPLATE_WHIR_SEED_PTR` | 30592 / `0x7780` | 1056 / `0x420` | 31648 / `0x7ba0` | WHIR transcript seed and absorb scratch |
+| WHIR_Z_PTR | `__TEMPLATE_WHIR_Z_PTR` | 31648 / `0x7ba0` | 800 / `0x320` | 32448 / `0x7ec0` | Opening-point coordinates |
+| WHIR_POW_PTR | `__TEMPLATE_WHIR_POW_PTR` | 32448 / `0x7ec0` | 8640 / `0x21c0` | 41088 / `0xa080` | Deferred OOD and query constraints |
+| WHIR_ACC_PREF_PTR | `__TEMPLATE_WHIR_ACC_PREF_PTR` | 41088 / `0xa080` | 32 / `0x20` | 41120 / `0xa0a0` | Accumulated prefix product |
+| WHIR_GAMMA_PTR | `__TEMPLATE_WHIR_GAMMA_PTR` | 41120 / `0xa0a0` | 448 / `0x1c0` | 41568 / `0xa260` | Base-column batching challenges |
+| WHIR_FOLD_CH_PTR | `__TEMPLATE_WHIR_FOLD_CH_PTR` | 41568 / `0xa260` | 128 / `0x80` | 41696 / `0xa2e0` | Round folding challenges |
+| WHIR_HPO_PTR | `__TEMPLATE_WHIR_HPO_PTR` | 41696 / `0xa2e0` | 32 / `0x20` | 41728 / `0xa300` | Round-0 high-power offsets |
+| WHIR_FBUF_PTR | `__TEMPLATE_WHIR_FBUF_PTR` | 41728 / `0xa300` | 512 / `0x200` | 42240 / `0xa500` | Folded leaf scratch |
+| WHIR_LEAF_PTR | `__TEMPLATE_WHIR_LEAF_PTR` | 42240 / `0xa500` | 384 / `0x180` | 42624 / `0xa680` | Merkle leaf hashing scratch |
+| WHIR_REG_CD | `__TEMPLATE_WHIR_REG_CD` | 42624 / `0xa680` | 32 / `0x20` | 42656 / `0xa6a0` | Calldata cursor |
+| WHIR_REG_CLAIM | `__TEMPLATE_WHIR_REG_CLAIM` | 42656 / `0xa6a0` | 32 / `0x20` | 42688 / `0xa6c0` | Current opening claim |
+| WHIR_REG_NUMPOW | `__TEMPLATE_WHIR_REG_NUMPOW` | 42688 / `0xa6c0` | 32 / `0x20` | 42720 / `0xa6e0` | Deferred constraint count |
+| WHIR_REG_ZIOFF | `__TEMPLATE_WHIR_REG_ZIOFF` | 42720 / `0xa6e0` | 32 / `0x20` | 42752 / `0xa700` | Opening coordinate cursor |
+| WHIR_REG_CC | `__TEMPLATE_WHIR_REG_CC` | 42752 / `0xa700` | 32 / `0x20` | 42784 / `0xa720` | Current claim correction |
+| WHIR_REG_CURDELIN | `__TEMPLATE_WHIR_REG_CURDELIN` | 42784 / `0xa720` | 32 / `0x20` | 42816 / `0xa740` | Current delinearization challenge |
+| WHIR_BCAP0_PTR | `__TEMPLATE_WHIR_BCAP0_PTR` | 42816 / `0xa740` | 1024 / `0x400` | 43840 / `0xab40` | Base oracle cap |
+| WHIR_QCAP_PTR | `__TEMPLATE_WHIR_QCAP_PTR` | 43840 / `0xab40` | 1024 / `0x400` | 44864 / `0xaf40` | Current oracle cap |
+| WHIR_NCAP_PTR | `__TEMPLATE_WHIR_NCAP_PTR` | 44864 / `0xaf40` | 1024 / `0x400` | 45888 / `0xb340` | Next oracle cap |
+| WHIR_QIDX_BUF_PTR | `__TEMPLATE_WHIR_QIDX_BUF_PTR` | 45888 / `0xb340` | 704 / `0x2c0` | 46592 / `0xb600` | Query indices |
+| WHIR_DRAW_BUF_PTR | `__TEMPLATE_WHIR_DRAW_BUF_PTR` | 46592 / `0xb600` | 768 / `0x300` | 47360 / `0xb900` | Transcript query-draw scratch |
+| WHIR_MONO_PTR | `__TEMPLATE_WHIR_MONO_PTR` | 47360 / `0xb900` | 4096 / `0x1000` | 51456 / `0xc900` | Final polynomial monomials |
+| WHIR_FEVAL_PTR | `__TEMPLATE_WHIR_FEVAL_PTR` | 51456 / `0xc900` | 4096 / `0x1000` | 55552 / `0xd900` | Final polynomial absorb and fold scratch |
 
-Heap end: 55584 / `0xd920`.
+Heap end: 55552 / `0xd900`.
 
 ## SEED word layout
 
@@ -75,29 +74,9 @@ Draws hash 32 bytes, PoW absorbs 40 bytes, and `transcript_4to1_dual` absorbs 96
 
 POINT contains exactly 22 words (704 bytes), with zero slack. Initialization writes indices 0..1; the 20 dim-reducing layers use `fs = 2 + k` and shift up through index `fs`, whose maximum is 21. Circuit sumchecks rewrite indices 0..21. The generator checks the template write-loop bounds and asserts `POINT_BYTES == 32 * (largest_written_index + 1)`; the next word belongs to SEED.
 
-## Appended setup construction
-
-The no-argument constructor returns `type(GkrWhirVerifierCode).runtimeCode || setup data`. Glamsterdam's EIP-7954 code-size limit permits this single-contract layout; verification reads setup with `codecopy`, without an external data contract. The registry is a generated constant and requires regeneration when changed.
-
-The setup starts at `codesize() - SETUP_DATA_BYTES`: Solidity metadata is inside the runtime prefix, so its length cannot shift these tail-relative reads. A toolchain that appends bytes after the constructor's returned array breaks this assumption; `test_embedded_setup_matches_reference` checks exact deployed prefix and setup bytes, and `test_rejects_shifted_setup` rejects a displaced tail. Changing setup length without regenerating breaks offsets; the generator's pinned payload hash/length assertions, the deployed hash/length check, and the canonical proof test cover that mismatch. `test_rejects_altered_setup_data` separately covers frontier, cap and term-table corruption.
-
-## Setup internal offsets
-
-Offsets are relative to the setup start in runtime code.
-
-| Section | Start | Size | End |
-| --- | ---: | ---: | ---: |
-| STOP | 0 / `0x0` | 1 / `0x1` | 1 / `0x1` |
-| Setup frontier | 1 / `0x1` | 25600 / `0x6400` | 25601 / `0x6401` |
-| Setup cap image | 25601 / `0x6401` | 1024 / `0x400` | 26625 / `0x6801` |
-| GKR term table | 26625 / `0x6801` | 3353 / `0xd19` | 29978 / `0x751a` |
-
-Setup total: 29978 / `0x751a` bytes. Pinned Keccak256: `08533672f76282afef58266afb1c35b581bd89810804a18156b076c06d6dc551`.
-
-
 ## Transcript preimage in IMAGE
 
-`decode_calldata()` builds this prefix of IMAGE before `transcript_init(IMAGE_PTR())` hashes it. Registers, timestamps and the memory cap come from calldata; final PC and top bits are pinned, and the setup cap is copied from the appended setup with `codecopy`. The digest image is eight LE u32s per cap entry; calldata uses the compressed digest width. Offsets are relative to IMAGE.
+`decode_calldata()` builds this prefix of IMAGE before `transcript_init(IMAGE_PTR())` hashes it. Registers, timestamps and the memory cap come from calldata; final PC and top bits are pinned, and the setup cap is copied from the setup data contract with `extcodecopy`. The digest image is eight LE u32s per cap entry; calldata uses the compressed digest width. Offsets are relative to IMAGE.
 
 | Field | Offset (decimal / hex) | Size (decimal / hex) | End (decimal / hex) |
 | --- | ---: | ---: | ---: |
@@ -109,16 +88,17 @@ Setup total: 29978 / `0x751a` bytes. Pinned Keccak256: `08533672f76282afef58266a
 | Setup cap (from code) | 404 / `0x194` | 1024 / `0x400` | 1428 / `0x594` |
 | Memory cap (from calldata) | 1428 / `0x594` | 1024 / `0x400` | 2452 / `0x994` |
 
-Preimage length: 2452 / `0x994` bytes (`__TEMPLATE_GKR_INIT_PREIMAGE_BYTES`), checked against the decoder layout. Absolute range: 16512 / `0x4080` .. 18964 / `0x4a14`.
+Preimage length: 2452 / `0x994` bytes (`__TEMPLATE_GKR_INIT_PREIMAGE_BYTES`), checked against the decoder layout. Absolute range: 16480 / `0x4060` .. 18932 / `0x49f4`.
 
 
-## Runtime code layout
+## Setup data contract
 
-Let `C = codesize()` and `S = C - SETUP_DATA_BYTES`. The setup data occupies the last 29978 bytes (`0x751a`) of the deployed code. Its internal offsets above are relative to `S`. Endpoints are exclusive.
+The verifier checks the setup runtime with `EXTCODEHASH` before reading it. The compiler artifact `out/GkrWhirVerifier.sol/GkrWhirVerifier.json` supplies the complete verifier runtime, including metadata, in `.deployedBytecode.object`.
 
-| Section | Start | Size | End |
-| --- | --- | --- | --- |
-| Verifier code, including Solidity metadata | 0 | `S` | `S` |
-| Setup data | `S` | `SETUP_DATA_BYTES` | `C` |
+For physical `cap_index` after the Merkle loop, the byte offset is `1 + 25 * cap_index`. The frontier digest is the 25-byte prefix of its eight big-endian u32 words. The copy writes to memory offset 0, where a masked word load recovers the digest.
 
-There is no registry suffix. `test_create_requires_glamsterdam_size_limit` reports the actual deployed runtime size and checks the code-size limits. `test_embedded_setup_matches_reference` checks the byte-exact runtime prefix against `type(GkrWhirVerifierCode).runtimeCode`, the setup length and its pinned hash.
+The setup cap image encodes each digest as eight little-endian u32 words. The verifier copies the cap image at offset 12801 to `IMAGE_PTR() + __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET` and the GKR term table at offset 13825 to `GKR_QTABLE_PTR()`.
+
+| Address | Runtime hash | Initcode hash | Runtime bytes | Initcode bytes | Physical nodes | STOP | Frontier | Cap | Table |
+| --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |
+| `0xf62877ab1b33ea9efa6420c6c7bc6a701e79b2d8` | `0xf6a6a696e018f2c101f9e84b527eb217b10914dc355fe4431b79855bcadf0c0f` | `0x3c9d087fbd38046c56ee5adbbaefb8cd30951f2e6eae086a0f6e5301c0ccd792` | 17178 | 17190 | [0, 512) | [0, 1) | [1, 12801) | [12801, 13825) | [13825, 17178) |

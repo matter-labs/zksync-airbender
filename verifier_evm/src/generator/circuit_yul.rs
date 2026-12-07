@@ -424,8 +424,8 @@ fn emit_layer0_quad_table(
             ));
         }
     }
-    // 2. copy the packed records from the embedded setup data.
-    out.push_str("            codecopy(GKR_QTABLE_PTR(), add(mload(SETUP_CODE_OFFSET_PTR), __TEMPLATE_DATA_QTABLE_OFFSET), __TEMPLATE_DATA_QTABLE_BYTES)\n");
+    // 2. copy the packed records from the setup data contract.
+    out.push_str("            extcodecopy(SETUP_ADDRESS, GKR_QTABLE_PTR(), __TEMPLATE_DATA_QTABLE_OFFSET, __TEMPLATE_DATA_QTABLE_BYTES)\n");
     // 3. bucket loops — modulus loaded once from the P constant into a local (cheap DUP in the
     //    shallow loop, no per-op PUSH16), calldata + gateval bases hoisted.
     out.push_str(

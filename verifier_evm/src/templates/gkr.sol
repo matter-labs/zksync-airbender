@@ -1,21 +1,6 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity =0.8.38;
 
-// Code-tail data. The generator (assemble.rs) builds this data for one circuit and setup, and
-// GkrWhirVerifier's constructor returns GkrWhirVerifierCode.runtimeCode followed by it, so the
-// data is part of the deployed code. In order:
-//   - one STOP byte at the start of the data;
-//   - the setup frontier: the setup commitment's Merkle nodes at __TEMPLATE_FRONTIER_LEVEL, in
-//     physical order; setup query paths end at these nodes, and the generator checks that they
-//     hash up to the setup cap (__TEMPLATE_DATA_FRONTIER_OFFSET);
-//   - the setup cap in its transcript-preimage form, copied into the preimage before
-//     transcript_init (__TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES);
-//   - the layer-0 term table: packed quadratic and linear terms of max-quadratic gate relations
-//     (gate slot, columns, coefficient), read by the bucket loops in sumcheck_circuit_layer0
-//     (__TEMPLATE_DATA_QTABLE_OFFSET, __TEMPLATE_DATA_QTABLE_BYTES).
-// The fallback computes the data's start as codesize() - __TEMPLATE_SETUP_DATA_BYTES and keeps it
-// at SETUP_CODE_OFFSET_PTR. MEMORY_LAYOUT.md next to the generated verifier gives the byte ranges.
-
 /// The registry every successfully verified statement is reported to (one call per proof).
 interface IVerificationRegistry {
     /// `publicInput`     = final registers x10..x17 (a0..a7), each u32 LE, concatenated;
@@ -23,13 +8,14 @@ interface IVerificationRegistry {
     ///                     hash, which the verifier does not check — the registry must compare it
     ///                     with the expected chain of the program it accepts;
     /// The registry must accept only approved verifier addresses (`msg.sender`), each pinned
-    /// to one setup embedded in its runtime code.
+    /// to one setup through the data contract's runtime hash.
     function markVerified(bytes32 publicInput, bytes32 auxInput) external;
 }
 
-/// Runtime code used by GkrWhirVerifier's constructor, which appends the generated setup data.
-contract GkrWhirVerifierCode {
+contract GkrWhirVerifier {
     address constant __TEMPLATE_REGISTRY = "{unassigned}";
+    uint256 constant SETUP_ADDRESS = "{unassigned}";
+    uint256 constant SETUP_HASH = "{unassigned}";
 
     // Every `__TEMPLATE_*` constant below is assigned by the generator (assemble.rs); in the
     // template they hold the string literal "{unassigned}", which does not compile as a number —
@@ -55,24 +41,18 @@ contract GkrWhirVerifierCode {
     // [0x80, MINIMUM_FREE_HEAP_PTR) is the spill zone and [MINIMUM_FREE_HEAP_PTR, ∞) is
     // spill-safe. P_PTR / CIRCUIT_PTR MUST live in the safe region — a low fixed slot is
     // silently clobbered by via_ir spills, corrupting the committed state. They take
-    // the first two slots of the safe region; the setup code offset takes the third. The generated heap starts 96 bytes
+    // the first two slots of the safe region. The generated heap starts 64 bytes
     // higher. INVARIANT (Yul forbids constant arithmetic in assembly, so these are spelled as
     // literals): P_PTR == MINIMUM_FREE_HEAP_PTR, CIRCUIT_PTR == MINIMUM_FREE_HEAP_PTR + 32, and
-    // the generator starts the heap at MINIMUM_FREE_HEAP_PTR + 96 (it reads the constant).
+    // the generator starts the heap at MINIMUM_FREE_HEAP_PTR + 64 (it reads the constant).
     uint256 constant P_PTR  = 2048;      // == MINIMUM_FREE_HEAP_PTR  (spill-safe slot 0)
     // Fixed heap slot holding the circuit-layer image cursor, so gate/cache sub-functions
     // read it via mload instead of a `ptr` parameter (that param was the single deepest stack
     // slot pushing each of them 1 over the EVM limit). Spill-safe slot 1, just above P_PTR.
     uint256 constant CIRCUIT_PTR = 2080; // == MINIMUM_FREE_HEAP_PTR + 32
-    // Spill-safe slot [2112,2144): after P_PTR and CIRCUIT_PTR, before every generated
-    // GKR/WHIR heap region (which starts at 2144). The generator checks these boundaries.
-    // This is the address of the memory slot holding the setup data code offset, computed
-    // at runtime from codesize(). It is unrelated to cap size or preimage length. Solidity
-    // metadata precedes that data and cannot change this tail-relative offset.
-    uint256 constant SETUP_CODE_OFFSET_PTR = 2112;
 
     // ── Heap layout (GENERATED sizes: the regions are chained back to back from
-    //    MINIMUM_FREE_HEAP_PTR + 96 by the `*_PTR()` accessors below, each region's size — a
+    //    MINIMUM_FREE_HEAP_PTR + 64 by the `*_PTR()` accessors below, each region's size — a
     //    whole number of 32-byte words — derived from the circuit / prover config, see
     //    gkr_heap_regions in assemble.rs). NOTE: the accessors are deliberately a chain of
     //    `add(previous(), SIZE)` calls rather than absolute literals — with absolute literals the
@@ -173,8 +153,8 @@ contract GkrWhirVerifierCode {
         // check_permutation_identity is too deep for the stack). The hand-placed heap starts above
         // the spill zone (MEMORY LAYOUT above).
         assembly ("memory-safe") {
+        if iszero(eq(extcodehash(SETUP_ADDRESS), SETUP_HASH)) { revert(0, 0) }
         mstore(P_PTR, 0x7000000000000000000000000000001)
-        mstore(SETUP_CODE_OFFSET_PTR, sub(codesize(), __TEMPLATE_SETUP_DATA_BYTES))
         // decode_calldata (below) unpacks the compressed calldata into the decoded GKR image the
         // GKR half reads, in transcript order. The image holds field elements as BE 16-byte
         // lanes, two per word: x0 = shr(128, word), x1 = and(word, MASK). Challenges take the
@@ -182,8 +162,7 @@ contract GkrWhirVerifierCode {
 
         // Heap regions, chained by their GENERATED sizes (the generated circuit.yul calls these
         // by name). The chain order here is verified by the generator against its allocator.
-        // 96 skips three reserved 32-byte slots: P_PTR, CIRCUIT_PTR, SETUP_CODE_OFFSET_PTR.
-        function MEMORY_CHALLS_PTR() -> ptr { ptr := add(MINIMUM_FREE_HEAP_PTR, 96) }
+        function MEMORY_CHALLS_PTR() -> ptr { ptr := add(MINIMUM_FREE_HEAP_PTR, 64) }
         function LOGUP_CHALLS_PTR()  -> ptr { ptr := add(MEMORY_CHALLS_PTR(), __TEMPLATE_GKR_MEMORY_CHALLS_BYTES) }
         function POINT_PTR()         -> ptr { ptr := add(LOGUP_CHALLS_PTR(), __TEMPLATE_GKR_LOGUP_CHALLS_BYTES) }
         // The seed region also holds the transcript scratch the absorbs use at SEED+32/+64, the
@@ -205,7 +184,7 @@ contract GkrWhirVerifierCode {
         // Layer-0 table-driven quadratic-gate evaluation. emit_layer0_quad_table seeds GATEVAL
         // with Proth120::to_u128 constants and updates it with addmod, so each value is reduced.
         // Horner chunks read these values as mload(GATEVAL + 32*slot). QTABLE holds packed
-        // records (slot, a, b, coeff) copied from the embedded setup. GATEVAL is not written
+        // records (slot, a, b, coeff) copied from the setup data contract. GATEVAL is not written
         // before layer 0, so it needs no zeroing; only layer 0's point-check uses these regions.
         function GKR_GATEVAL_PTR() -> ptr { ptr := add(GKR_CIRCUIT_CLAIMS_PTR(), __TEMPLATE_GKR_CIRCUIT_CLAIMS_BYTES) }
         function GKR_QTABLE_PTR()  -> ptr { ptr := add(GKR_GATEVAL_PTR(), __TEMPLATE_GKR_GATEVAL_BYTES) }

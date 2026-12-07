@@ -6,6 +6,9 @@ import {IVerificationRegistry} from "../src/GkrWhirVerifier.sol";
 interface Vm {
     function readFile(string calldata path) external view returns (string memory);
     function parseBytes(string calldata value) external pure returns (bytes memory);
+    function readFileBinary(string calldata path) external view returns (bytes memory);
+    function parseJsonAddress(string calldata json, string calldata key) external pure returns (address);
+    function parseJsonBytes32(string calldata json, string calldata key) external pure returns (bytes32);
     function parseJsonBytes(string calldata json, string calldata key) external pure returns (bytes memory);
     function parseJsonUint(string calldata json, string calldata key) external pure returns (uint256);
     function parseJsonString(string calldata json, string calldata key) external pure returns (string memory);
@@ -20,30 +23,82 @@ contract RevertingRegistry is IVerificationRegistry {
     }
 }
 
-/// Shared helpers: committed data, and deployment of the renders built in sibling projects
-/// (`../negative/*`) from their creation
-/// code, without constructor arguments.
+contract Create2Factory {
+    event ContractCreation(address indexed newContract, bytes32 indexed salt);
+
+    function deployCreate2(bytes32 salt, bytes memory initcode) external returns (address deployed) {
+        require(uint256(salt) >> 88 == 0, "unsupported salt");
+        bytes32 guardedSalt = keccak256(abi.encode(salt));
+        assembly ("memory-safe") {
+            deployed := create2(0, add(initcode, 32), mload(initcode), guardedSalt)
+            if iszero(deployed) { revert(0, 0) }
+        }
+        emit ContractCreation(deployed, guardedSalt);
+    }
+}
+
 abstract contract MergedBase {
     Vm constant vm = Vm(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
     string constant DATA = "../../../debug_data/pessimistic_conjecture/";
+    string constant VERIFIER_ARTIFACT = "out/GkrWhirVerifier.sol/GkrWhirVerifier.json";
     uint256 constant EIP170 = 24_576;
-    uint256 constant GLAMSTERDAM_CODE_LIMIT = 65_536;
+    uint256 constant EIP3860 = 49_152;
+
+    address setupAddress;
+    uint256 setupInitcodeBytes;
+    uint256 setupCreationGas;
+
+    function _installSetup() internal returns (address registry) {
+        string memory manifest = vm.readFile("./setup.json");
+        registry = vm.parseJsonAddress(manifest, ".registry");
+        address factory = vm.parseJsonAddress(manifest, ".factory");
+        bytes32 salt = vm.parseJsonBytes32(manifest, ".salt");
+        vm.etch(factory, type(Create2Factory).runtimeCode);
+        bytes memory init = vm.parseJsonBytes(manifest, ".contract.initcode");
+        address expected = vm.parseJsonAddress(manifest, ".contract.address");
+        require(init.length > 12 && init.length <= EIP3860, "setup initcode size");
+        uint256 beforeCreate = gasleft();
+        address deployed = Create2Factory(factory).deployCreate2(salt, init);
+        setupCreationGas = beforeCreate - gasleft();
+        require(deployed == expected, "setup CREATE2 address");
+        bytes memory code = deployed.code;
+        require(code.length == init.length - 12 && code.length <= EIP170, "setup runtime size");
+        bytes32 expectedHash;
+        assembly ("memory-safe") {
+            expectedHash := keccak256(add(init, 44), sub(mload(init), 12))
+        }
+        require(keccak256(code) == expectedHash, "setup runtime bytes");
+        require(code.length == vm.parseJsonUint(manifest, ".contract.runtime_bytes"), "manifest size");
+        require(keccak256(code) == vm.parseJsonBytes32(manifest, ".contract.runtime_hash"), "manifest runtime hash");
+        setupAddress = deployed;
+        setupInitcodeBytes = init.length;
+    }
 
     function _hex(string memory path) internal view returns (bytes memory) {
         return vm.parseBytes(string.concat("0x", vm.readFile(path)));
     }
 
-    function _creation(string memory artifact) internal view returns (bytes memory code) {
-        code = vm.parseJsonBytes(vm.readFile(artifact), ".bytecode.object");
-        require(code.length != 0, "missing generated verifier bytecode (forge build its project)");
+    function _deploy(string memory artifact) internal returns (address verifier) {
+        (verifier,,) = _deployVerifier(artifact);
     }
 
-    function _deploy(string memory artifact) internal returns (address v) {
-        bytes memory init = _creation(artifact);
+    function _deployVerifier(string memory artifact)
+        internal
+        returns (address verifier, uint256 initcodeBytes, uint256 creationGas)
+    {
+        string memory json = vm.readFile(artifact);
+        bytes memory init = vm.parseJsonBytes(json, ".bytecode.object");
+        initcodeBytes = init.length;
+        require(initcodeBytes > 0 && initcodeBytes <= EIP3860, "verifier initcode size");
+        uint256 beforeCreate = gasleft();
         assembly ("memory-safe") {
-            v := create(0, add(init, 32), mload(init))
+            verifier := create(0, add(init, 32), mload(init))
         }
-        require(v != address(0), "verifier deployment failed");
+        creationGas = beforeCreate - gasleft();
+        require(verifier != address(0), "verifier deployment failed");
+        bytes memory code = verifier.code;
+        require(code.length > 0 && code.length <= EIP170, "verifier runtime size");
+        require(keccak256(code) == keccak256(vm.parseJsonBytes(json, ".deployedBytecode.object")), "verifier runtime bytes");
     }
 
     function _slice(bytes memory b, uint256 from, uint256 to) internal pure returns (bytes memory out) {

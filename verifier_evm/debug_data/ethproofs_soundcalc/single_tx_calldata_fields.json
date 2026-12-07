@@ -1,5 +1,5 @@
 {
-  "bytes": 117406,
+  "bytes": 117956,
   "digest_bytes": 25,
   "fields": {
     "gkr_batching_pow_nonce": {
@@ -259,344 +259,344 @@
       "offset": 23861
     },
     "whir_0_query_0_setup_path": {
-      "length": 525,
+      "length": 550,
       "offset": 23923
     },
     "whir_0_query_10_memory_leaf": {
       "length": 369,
-      "offset": 38902
+      "offset": 39152
     },
     "whir_0_query_10_memory_path": {
       "length": 650,
-      "offset": 39271
+      "offset": 39521
     },
     "whir_0_query_10_setup_leaf": {
       "length": 62,
-      "offset": 39921
+      "offset": 40171
     },
     "whir_0_query_10_setup_path": {
-      "length": 525,
-      "offset": 39983
+      "length": 550,
+      "offset": 40233
     },
     "whir_0_query_11_memory_leaf": {
       "length": 369,
-      "offset": 40508
+      "offset": 40783
     },
     "whir_0_query_11_memory_path": {
       "length": 650,
-      "offset": 40877
+      "offset": 41152
     },
     "whir_0_query_11_setup_leaf": {
       "length": 62,
-      "offset": 41527
+      "offset": 41802
     },
     "whir_0_query_11_setup_path": {
-      "length": 525,
-      "offset": 41589
+      "length": 550,
+      "offset": 41864
     },
     "whir_0_query_12_memory_leaf": {
       "length": 369,
-      "offset": 42114
+      "offset": 42414
     },
     "whir_0_query_12_memory_path": {
       "length": 650,
-      "offset": 42483
+      "offset": 42783
     },
     "whir_0_query_12_setup_leaf": {
       "length": 62,
-      "offset": 43133
+      "offset": 43433
     },
     "whir_0_query_12_setup_path": {
-      "length": 525,
-      "offset": 43195
+      "length": 550,
+      "offset": 43495
     },
     "whir_0_query_13_memory_leaf": {
       "length": 369,
-      "offset": 43720
+      "offset": 44045
     },
     "whir_0_query_13_memory_path": {
       "length": 650,
-      "offset": 44089
+      "offset": 44414
     },
     "whir_0_query_13_setup_leaf": {
       "length": 62,
-      "offset": 44739
+      "offset": 45064
     },
     "whir_0_query_13_setup_path": {
-      "length": 525,
-      "offset": 44801
+      "length": 550,
+      "offset": 45126
     },
     "whir_0_query_14_memory_leaf": {
       "length": 369,
-      "offset": 45326
+      "offset": 45676
     },
     "whir_0_query_14_memory_path": {
       "length": 650,
-      "offset": 45695
+      "offset": 46045
     },
     "whir_0_query_14_setup_leaf": {
       "length": 62,
-      "offset": 46345
+      "offset": 46695
     },
     "whir_0_query_14_setup_path": {
-      "length": 525,
-      "offset": 46407
+      "length": 550,
+      "offset": 46757
     },
     "whir_0_query_15_memory_leaf": {
       "length": 369,
-      "offset": 46932
+      "offset": 47307
     },
     "whir_0_query_15_memory_path": {
       "length": 650,
-      "offset": 47301
+      "offset": 47676
     },
     "whir_0_query_15_setup_leaf": {
       "length": 62,
-      "offset": 47951
+      "offset": 48326
     },
     "whir_0_query_15_setup_path": {
-      "length": 525,
-      "offset": 48013
+      "length": 550,
+      "offset": 48388
     },
     "whir_0_query_16_memory_leaf": {
       "length": 369,
-      "offset": 48538
+      "offset": 48938
     },
     "whir_0_query_16_memory_path": {
       "length": 650,
-      "offset": 48907
+      "offset": 49307
     },
     "whir_0_query_16_setup_leaf": {
       "length": 62,
-      "offset": 49557
+      "offset": 49957
     },
     "whir_0_query_16_setup_path": {
-      "length": 525,
-      "offset": 49619
+      "length": 550,
+      "offset": 50019
     },
     "whir_0_query_17_memory_leaf": {
       "length": 369,
-      "offset": 50144
+      "offset": 50569
     },
     "whir_0_query_17_memory_path": {
       "length": 650,
-      "offset": 50513
+      "offset": 50938
     },
     "whir_0_query_17_setup_leaf": {
       "length": 62,
-      "offset": 51163
+      "offset": 51588
     },
     "whir_0_query_17_setup_path": {
-      "length": 525,
-      "offset": 51225
+      "length": 550,
+      "offset": 51650
     },
     "whir_0_query_18_memory_leaf": {
       "length": 369,
-      "offset": 51750
+      "offset": 52200
     },
     "whir_0_query_18_memory_path": {
       "length": 650,
-      "offset": 52119
+      "offset": 52569
     },
     "whir_0_query_18_setup_leaf": {
       "length": 62,
-      "offset": 52769
+      "offset": 53219
     },
     "whir_0_query_18_setup_path": {
-      "length": 525,
-      "offset": 52831
+      "length": 550,
+      "offset": 53281
     },
     "whir_0_query_19_memory_leaf": {
       "length": 369,
-      "offset": 53356
+      "offset": 53831
     },
     "whir_0_query_19_memory_path": {
       "length": 650,
-      "offset": 53725
+      "offset": 54200
     },
     "whir_0_query_19_setup_leaf": {
       "length": 62,
-      "offset": 54375
+      "offset": 54850
     },
     "whir_0_query_19_setup_path": {
-      "length": 525,
-      "offset": 54437
+      "length": 550,
+      "offset": 54912
     },
     "whir_0_query_1_memory_leaf": {
       "length": 369,
-      "offset": 24448
+      "offset": 24473
     },
     "whir_0_query_1_memory_path": {
       "length": 650,
-      "offset": 24817
+      "offset": 24842
     },
     "whir_0_query_1_setup_leaf": {
       "length": 62,
-      "offset": 25467
+      "offset": 25492
     },
     "whir_0_query_1_setup_path": {
-      "length": 525,
-      "offset": 25529
+      "length": 550,
+      "offset": 25554
     },
     "whir_0_query_20_memory_leaf": {
       "length": 369,
-      "offset": 54962
+      "offset": 55462
     },
     "whir_0_query_20_memory_path": {
       "length": 650,
-      "offset": 55331
+      "offset": 55831
     },
     "whir_0_query_20_setup_leaf": {
       "length": 62,
-      "offset": 55981
+      "offset": 56481
     },
     "whir_0_query_20_setup_path": {
-      "length": 525,
-      "offset": 56043
+      "length": 550,
+      "offset": 56543
     },
     "whir_0_query_21_memory_leaf": {
       "length": 369,
-      "offset": 56568
+      "offset": 57093
     },
     "whir_0_query_21_memory_path": {
       "length": 650,
-      "offset": 56937
+      "offset": 57462
     },
     "whir_0_query_21_setup_leaf": {
       "length": 62,
-      "offset": 57587
+      "offset": 58112
     },
     "whir_0_query_21_setup_path": {
-      "length": 525,
-      "offset": 57649
+      "length": 550,
+      "offset": 58174
     },
     "whir_0_query_2_memory_leaf": {
       "length": 369,
-      "offset": 26054
+      "offset": 26104
     },
     "whir_0_query_2_memory_path": {
       "length": 650,
-      "offset": 26423
+      "offset": 26473
     },
     "whir_0_query_2_setup_leaf": {
       "length": 62,
-      "offset": 27073
+      "offset": 27123
     },
     "whir_0_query_2_setup_path": {
-      "length": 525,
-      "offset": 27135
+      "length": 550,
+      "offset": 27185
     },
     "whir_0_query_3_memory_leaf": {
       "length": 369,
-      "offset": 27660
+      "offset": 27735
     },
     "whir_0_query_3_memory_path": {
       "length": 650,
-      "offset": 28029
+      "offset": 28104
     },
     "whir_0_query_3_setup_leaf": {
       "length": 62,
-      "offset": 28679
+      "offset": 28754
     },
     "whir_0_query_3_setup_path": {
-      "length": 525,
-      "offset": 28741
+      "length": 550,
+      "offset": 28816
     },
     "whir_0_query_4_memory_leaf": {
       "length": 369,
-      "offset": 29266
+      "offset": 29366
     },
     "whir_0_query_4_memory_path": {
       "length": 650,
-      "offset": 29635
+      "offset": 29735
     },
     "whir_0_query_4_setup_leaf": {
       "length": 62,
-      "offset": 30285
+      "offset": 30385
     },
     "whir_0_query_4_setup_path": {
-      "length": 525,
-      "offset": 30347
+      "length": 550,
+      "offset": 30447
     },
     "whir_0_query_5_memory_leaf": {
       "length": 369,
-      "offset": 30872
+      "offset": 30997
     },
     "whir_0_query_5_memory_path": {
       "length": 650,
-      "offset": 31241
+      "offset": 31366
     },
     "whir_0_query_5_setup_leaf": {
       "length": 62,
-      "offset": 31891
+      "offset": 32016
     },
     "whir_0_query_5_setup_path": {
-      "length": 525,
-      "offset": 31953
+      "length": 550,
+      "offset": 32078
     },
     "whir_0_query_6_memory_leaf": {
       "length": 369,
-      "offset": 32478
+      "offset": 32628
     },
     "whir_0_query_6_memory_path": {
       "length": 650,
-      "offset": 32847
+      "offset": 32997
     },
     "whir_0_query_6_setup_leaf": {
       "length": 62,
-      "offset": 33497
+      "offset": 33647
     },
     "whir_0_query_6_setup_path": {
-      "length": 525,
-      "offset": 33559
+      "length": 550,
+      "offset": 33709
     },
     "whir_0_query_7_memory_leaf": {
       "length": 369,
-      "offset": 34084
+      "offset": 34259
     },
     "whir_0_query_7_memory_path": {
       "length": 650,
-      "offset": 34453
+      "offset": 34628
     },
     "whir_0_query_7_setup_leaf": {
       "length": 62,
-      "offset": 35103
+      "offset": 35278
     },
     "whir_0_query_7_setup_path": {
-      "length": 525,
-      "offset": 35165
+      "length": 550,
+      "offset": 35340
     },
     "whir_0_query_8_memory_leaf": {
       "length": 369,
-      "offset": 35690
+      "offset": 35890
     },
     "whir_0_query_8_memory_path": {
       "length": 650,
-      "offset": 36059
+      "offset": 36259
     },
     "whir_0_query_8_setup_leaf": {
       "length": 62,
-      "offset": 36709
+      "offset": 36909
     },
     "whir_0_query_8_setup_path": {
-      "length": 525,
-      "offset": 36771
+      "length": 550,
+      "offset": 36971
     },
     "whir_0_query_9_memory_leaf": {
       "length": 369,
-      "offset": 37296
+      "offset": 37521
     },
     "whir_0_query_9_memory_path": {
       "length": 650,
-      "offset": 37665
+      "offset": 37890
     },
     "whir_0_query_9_setup_leaf": {
       "length": 62,
-      "offset": 38315
+      "offset": 38540
     },
     "whir_0_query_9_setup_path": {
-      "length": 525,
-      "offset": 38377
+      "length": 550,
+      "offset": 38602
     },
     "whir_0_sumcheck": {
       "length": 31,
@@ -604,710 +604,710 @@
     },
     "whir_1_cap": {
       "length": 800,
-      "offset": 58213
+      "offset": 58763
     },
     "whir_1_folding_nonces": {
       "length": 8,
-      "offset": 58205
+      "offset": 58755
     },
     "whir_1_ood": {
       "length": 16,
-      "offset": 59021
+      "offset": 59571
     },
     "whir_1_ood_nonce": {
       "length": 8,
-      "offset": 59013
+      "offset": 59563
     },
     "whir_1_pow_nonce": {
       "length": 8,
-      "offset": 59037
+      "offset": 59587
     },
     "whir_1_query_0_leaf": {
       "length": 31,
-      "offset": 59045
+      "offset": 59595
     },
     "whir_1_query_0_path": {
       "length": 650,
-      "offset": 59076
+      "offset": 59626
     },
     "whir_1_query_10_leaf": {
       "length": 31,
-      "offset": 65855
+      "offset": 66405
     },
     "whir_1_query_10_path": {
       "length": 650,
-      "offset": 65886
+      "offset": 66436
     },
     "whir_1_query_11_leaf": {
       "length": 31,
-      "offset": 66536
+      "offset": 67086
     },
     "whir_1_query_11_path": {
       "length": 650,
-      "offset": 66567
+      "offset": 67117
     },
     "whir_1_query_12_leaf": {
       "length": 31,
-      "offset": 67217
+      "offset": 67767
     },
     "whir_1_query_12_path": {
       "length": 650,
-      "offset": 67248
+      "offset": 67798
     },
     "whir_1_query_13_leaf": {
       "length": 31,
-      "offset": 67898
+      "offset": 68448
     },
     "whir_1_query_13_path": {
       "length": 650,
-      "offset": 67929
+      "offset": 68479
     },
     "whir_1_query_14_leaf": {
       "length": 31,
-      "offset": 68579
+      "offset": 69129
     },
     "whir_1_query_14_path": {
       "length": 650,
-      "offset": 68610
+      "offset": 69160
     },
     "whir_1_query_15_leaf": {
       "length": 31,
-      "offset": 69260
+      "offset": 69810
     },
     "whir_1_query_15_path": {
       "length": 650,
-      "offset": 69291
+      "offset": 69841
     },
     "whir_1_query_16_leaf": {
       "length": 31,
-      "offset": 69941
+      "offset": 70491
     },
     "whir_1_query_16_path": {
       "length": 650,
-      "offset": 69972
+      "offset": 70522
     },
     "whir_1_query_17_leaf": {
       "length": 31,
-      "offset": 70622
+      "offset": 71172
     },
     "whir_1_query_17_path": {
       "length": 650,
-      "offset": 70653
+      "offset": 71203
     },
     "whir_1_query_18_leaf": {
       "length": 31,
-      "offset": 71303
+      "offset": 71853
     },
     "whir_1_query_18_path": {
       "length": 650,
-      "offset": 71334
+      "offset": 71884
     },
     "whir_1_query_1_leaf": {
       "length": 31,
-      "offset": 59726
+      "offset": 60276
     },
     "whir_1_query_1_path": {
       "length": 650,
-      "offset": 59757
+      "offset": 60307
     },
     "whir_1_query_2_leaf": {
       "length": 31,
-      "offset": 60407
+      "offset": 60957
     },
     "whir_1_query_2_path": {
       "length": 650,
-      "offset": 60438
+      "offset": 60988
     },
     "whir_1_query_3_leaf": {
       "length": 31,
-      "offset": 61088
+      "offset": 61638
     },
     "whir_1_query_3_path": {
       "length": 650,
-      "offset": 61119
+      "offset": 61669
     },
     "whir_1_query_4_leaf": {
       "length": 31,
-      "offset": 61769
+      "offset": 62319
     },
     "whir_1_query_4_path": {
       "length": 650,
-      "offset": 61800
+      "offset": 62350
     },
     "whir_1_query_5_leaf": {
       "length": 31,
-      "offset": 62450
+      "offset": 63000
     },
     "whir_1_query_5_path": {
       "length": 650,
-      "offset": 62481
+      "offset": 63031
     },
     "whir_1_query_6_leaf": {
       "length": 31,
-      "offset": 63131
+      "offset": 63681
     },
     "whir_1_query_6_path": {
       "length": 650,
-      "offset": 63162
+      "offset": 63712
     },
     "whir_1_query_7_leaf": {
       "length": 31,
-      "offset": 63812
+      "offset": 64362
     },
     "whir_1_query_7_path": {
       "length": 650,
-      "offset": 63843
+      "offset": 64393
     },
     "whir_1_query_8_leaf": {
       "length": 31,
-      "offset": 64493
+      "offset": 65043
     },
     "whir_1_query_8_path": {
       "length": 650,
-      "offset": 64524
+      "offset": 65074
     },
     "whir_1_query_9_leaf": {
       "length": 31,
-      "offset": 65174
+      "offset": 65724
     },
     "whir_1_query_9_path": {
       "length": 650,
-      "offset": 65205
+      "offset": 65755
     },
     "whir_1_sumcheck": {
       "length": 31,
-      "offset": 58174
+      "offset": 58724
     },
     "whir_2_cap": {
       "length": 800,
-      "offset": 72139
+      "offset": 72689
     },
     "whir_2_folding_nonces": {
       "length": 32,
-      "offset": 72107
+      "offset": 72657
     },
     "whir_2_ood": {
       "length": 16,
-      "offset": 72947
+      "offset": 73497
     },
     "whir_2_ood_nonce": {
       "length": 8,
-      "offset": 72939
+      "offset": 73489
     },
     "whir_2_pow_nonce": {
       "length": 8,
-      "offset": 72963
+      "offset": 73513
     },
     "whir_2_query_0_leaf": {
       "length": 246,
-      "offset": 72971
+      "offset": 73521
     },
     "whir_2_query_0_path": {
       "length": 575,
-      "offset": 73217
+      "offset": 73767
     },
     "whir_2_query_10_leaf": {
       "length": 246,
-      "offset": 81181
+      "offset": 81731
     },
     "whir_2_query_10_path": {
       "length": 575,
-      "offset": 81427
+      "offset": 81977
     },
     "whir_2_query_11_leaf": {
       "length": 246,
-      "offset": 82002
+      "offset": 82552
     },
     "whir_2_query_11_path": {
       "length": 575,
-      "offset": 82248
+      "offset": 82798
     },
     "whir_2_query_12_leaf": {
       "length": 246,
-      "offset": 82823
+      "offset": 83373
     },
     "whir_2_query_12_path": {
       "length": 575,
-      "offset": 83069
+      "offset": 83619
     },
     "whir_2_query_13_leaf": {
       "length": 246,
-      "offset": 83644
+      "offset": 84194
     },
     "whir_2_query_13_path": {
       "length": 575,
-      "offset": 83890
+      "offset": 84440
     },
     "whir_2_query_14_leaf": {
       "length": 246,
-      "offset": 84465
+      "offset": 85015
     },
     "whir_2_query_14_path": {
       "length": 575,
-      "offset": 84711
+      "offset": 85261
     },
     "whir_2_query_15_leaf": {
       "length": 246,
-      "offset": 85286
+      "offset": 85836
     },
     "whir_2_query_15_path": {
       "length": 575,
-      "offset": 85532
+      "offset": 86082
     },
     "whir_2_query_16_leaf": {
       "length": 246,
-      "offset": 86107
+      "offset": 86657
     },
     "whir_2_query_16_path": {
       "length": 575,
-      "offset": 86353
+      "offset": 86903
     },
     "whir_2_query_1_leaf": {
       "length": 246,
-      "offset": 73792
+      "offset": 74342
     },
     "whir_2_query_1_path": {
       "length": 575,
-      "offset": 74038
+      "offset": 74588
     },
     "whir_2_query_2_leaf": {
       "length": 246,
-      "offset": 74613
+      "offset": 75163
     },
     "whir_2_query_2_path": {
       "length": 575,
-      "offset": 74859
+      "offset": 75409
     },
     "whir_2_query_3_leaf": {
       "length": 246,
-      "offset": 75434
+      "offset": 75984
     },
     "whir_2_query_3_path": {
       "length": 575,
-      "offset": 75680
+      "offset": 76230
     },
     "whir_2_query_4_leaf": {
       "length": 246,
-      "offset": 76255
+      "offset": 76805
     },
     "whir_2_query_4_path": {
       "length": 575,
-      "offset": 76501
+      "offset": 77051
     },
     "whir_2_query_5_leaf": {
       "length": 246,
-      "offset": 77076
+      "offset": 77626
     },
     "whir_2_query_5_path": {
       "length": 575,
-      "offset": 77322
+      "offset": 77872
     },
     "whir_2_query_6_leaf": {
       "length": 246,
-      "offset": 77897
+      "offset": 78447
     },
     "whir_2_query_6_path": {
       "length": 575,
-      "offset": 78143
+      "offset": 78693
     },
     "whir_2_query_7_leaf": {
       "length": 246,
-      "offset": 78718
+      "offset": 79268
     },
     "whir_2_query_7_path": {
       "length": 575,
-      "offset": 78964
+      "offset": 79514
     },
     "whir_2_query_8_leaf": {
       "length": 246,
-      "offset": 79539
+      "offset": 80089
     },
     "whir_2_query_8_path": {
       "length": 575,
-      "offset": 79785
+      "offset": 80335
     },
     "whir_2_query_9_leaf": {
       "length": 246,
-      "offset": 80360
+      "offset": 80910
     },
     "whir_2_query_9_path": {
       "length": 575,
-      "offset": 80606
+      "offset": 81156
     },
     "whir_2_sumcheck": {
       "length": 123,
-      "offset": 71984
+      "offset": 72534
     },
     "whir_3_cap": {
       "length": 800,
-      "offset": 87083
+      "offset": 87633
     },
     "whir_3_folding_nonces": {
       "length": 32,
-      "offset": 87051
+      "offset": 87601
     },
     "whir_3_ood": {
       "length": 16,
-      "offset": 87891
+      "offset": 88441
     },
     "whir_3_ood_nonce": {
       "length": 8,
-      "offset": 87883
+      "offset": 88433
     },
     "whir_3_pow_nonce": {
       "length": 8,
-      "offset": 87907
+      "offset": 88457
     },
     "whir_3_query_0_leaf": {
       "length": 246,
-      "offset": 87915
+      "offset": 88465
     },
     "whir_3_query_0_path": {
       "length": 500,
-      "offset": 88161
+      "offset": 88711
     },
     "whir_3_query_10_leaf": {
       "length": 246,
-      "offset": 95375
+      "offset": 95925
     },
     "whir_3_query_10_path": {
       "length": 500,
-      "offset": 95621
+      "offset": 96171
     },
     "whir_3_query_11_leaf": {
       "length": 246,
-      "offset": 96121
+      "offset": 96671
     },
     "whir_3_query_11_path": {
       "length": 500,
-      "offset": 96367
+      "offset": 96917
     },
     "whir_3_query_12_leaf": {
       "length": 246,
-      "offset": 96867
+      "offset": 97417
     },
     "whir_3_query_12_path": {
       "length": 500,
-      "offset": 97113
+      "offset": 97663
     },
     "whir_3_query_13_leaf": {
       "length": 246,
-      "offset": 97613
+      "offset": 98163
     },
     "whir_3_query_13_path": {
       "length": 500,
-      "offset": 97859
+      "offset": 98409
     },
     "whir_3_query_14_leaf": {
       "length": 246,
-      "offset": 98359
+      "offset": 98909
     },
     "whir_3_query_14_path": {
       "length": 500,
-      "offset": 98605
+      "offset": 99155
     },
     "whir_3_query_1_leaf": {
       "length": 246,
-      "offset": 88661
+      "offset": 89211
     },
     "whir_3_query_1_path": {
       "length": 500,
-      "offset": 88907
+      "offset": 89457
     },
     "whir_3_query_2_leaf": {
       "length": 246,
-      "offset": 89407
+      "offset": 89957
     },
     "whir_3_query_2_path": {
       "length": 500,
-      "offset": 89653
+      "offset": 90203
     },
     "whir_3_query_3_leaf": {
       "length": 246,
-      "offset": 90153
+      "offset": 90703
     },
     "whir_3_query_3_path": {
       "length": 500,
-      "offset": 90399
+      "offset": 90949
     },
     "whir_3_query_4_leaf": {
       "length": 246,
-      "offset": 90899
+      "offset": 91449
     },
     "whir_3_query_4_path": {
       "length": 500,
-      "offset": 91145
+      "offset": 91695
     },
     "whir_3_query_5_leaf": {
       "length": 246,
-      "offset": 91645
+      "offset": 92195
     },
     "whir_3_query_5_path": {
       "length": 500,
-      "offset": 91891
+      "offset": 92441
     },
     "whir_3_query_6_leaf": {
       "length": 246,
-      "offset": 92391
+      "offset": 92941
     },
     "whir_3_query_6_path": {
       "length": 500,
-      "offset": 92637
+      "offset": 93187
     },
     "whir_3_query_7_leaf": {
       "length": 246,
-      "offset": 93137
+      "offset": 93687
     },
     "whir_3_query_7_path": {
       "length": 500,
-      "offset": 93383
+      "offset": 93933
     },
     "whir_3_query_8_leaf": {
       "length": 246,
-      "offset": 93883
+      "offset": 94433
     },
     "whir_3_query_8_path": {
       "length": 500,
-      "offset": 94129
+      "offset": 94679
     },
     "whir_3_query_9_leaf": {
       "length": 246,
-      "offset": 94629
+      "offset": 95179
     },
     "whir_3_query_9_path": {
       "length": 500,
-      "offset": 94875
+      "offset": 95425
     },
     "whir_3_sumcheck": {
       "length": 123,
-      "offset": 86928
+      "offset": 87478
     },
     "whir_4_cap": {
       "length": 800,
-      "offset": 99260
+      "offset": 99810
     },
     "whir_4_folding_nonces": {
       "length": 32,
-      "offset": 99228
+      "offset": 99778
     },
     "whir_4_ood": {
       "length": 16,
-      "offset": 100068
+      "offset": 100618
     },
     "whir_4_ood_nonce": {
       "length": 8,
-      "offset": 100060
+      "offset": 100610
     },
     "whir_4_pow_nonce": {
       "length": 8,
-      "offset": 100084
+      "offset": 100634
     },
     "whir_4_query_0_leaf": {
       "length": 246,
-      "offset": 100092
+      "offset": 100642
     },
     "whir_4_query_0_path": {
       "length": 450,
-      "offset": 100338
+      "offset": 100888
     },
     "whir_4_query_10_leaf": {
       "length": 246,
-      "offset": 107052
+      "offset": 107602
     },
     "whir_4_query_10_path": {
       "length": 450,
-      "offset": 107298
+      "offset": 107848
     },
     "whir_4_query_11_leaf": {
       "length": 246,
-      "offset": 107748
+      "offset": 108298
     },
     "whir_4_query_11_path": {
       "length": 450,
-      "offset": 107994
+      "offset": 108544
     },
     "whir_4_query_1_leaf": {
       "length": 246,
-      "offset": 100788
+      "offset": 101338
     },
     "whir_4_query_1_path": {
       "length": 450,
-      "offset": 101034
+      "offset": 101584
     },
     "whir_4_query_2_leaf": {
       "length": 246,
-      "offset": 101484
+      "offset": 102034
     },
     "whir_4_query_2_path": {
       "length": 450,
-      "offset": 101730
+      "offset": 102280
     },
     "whir_4_query_3_leaf": {
       "length": 246,
-      "offset": 102180
+      "offset": 102730
     },
     "whir_4_query_3_path": {
       "length": 450,
-      "offset": 102426
+      "offset": 102976
     },
     "whir_4_query_4_leaf": {
       "length": 246,
-      "offset": 102876
+      "offset": 103426
     },
     "whir_4_query_4_path": {
       "length": 450,
-      "offset": 103122
+      "offset": 103672
     },
     "whir_4_query_5_leaf": {
       "length": 246,
-      "offset": 103572
+      "offset": 104122
     },
     "whir_4_query_5_path": {
       "length": 450,
-      "offset": 103818
+      "offset": 104368
     },
     "whir_4_query_6_leaf": {
       "length": 246,
-      "offset": 104268
+      "offset": 104818
     },
     "whir_4_query_6_path": {
       "length": 450,
-      "offset": 104514
+      "offset": 105064
     },
     "whir_4_query_7_leaf": {
       "length": 246,
-      "offset": 104964
+      "offset": 105514
     },
     "whir_4_query_7_path": {
       "length": 450,
-      "offset": 105210
+      "offset": 105760
     },
     "whir_4_query_8_leaf": {
       "length": 246,
-      "offset": 105660
+      "offset": 106210
     },
     "whir_4_query_8_path": {
       "length": 450,
-      "offset": 105906
+      "offset": 106456
     },
     "whir_4_query_9_leaf": {
       "length": 246,
-      "offset": 106356
+      "offset": 106906
     },
     "whir_4_query_9_path": {
       "length": 450,
-      "offset": 106602
+      "offset": 107152
     },
     "whir_4_sumcheck": {
       "length": 123,
-      "offset": 99105
+      "offset": 99655
     },
     "whir_5_folding_nonces": {
       "length": 32,
-      "offset": 108567
+      "offset": 109117
     },
     "whir_5_monomials": {
       "length": 1968,
-      "offset": 108599
+      "offset": 109149
     },
     "whir_5_pow_nonce": {
       "length": 8,
-      "offset": 110567
+      "offset": 111117
     },
     "whir_5_query_0_leaf": {
       "length": 246,
-      "offset": 110575
+      "offset": 111125
     },
     "whir_5_query_0_path": {
       "length": 375,
-      "offset": 110821
+      "offset": 111371
     },
     "whir_5_query_10_leaf": {
       "length": 246,
-      "offset": 116785
+      "offset": 117335
     },
     "whir_5_query_10_path": {
       "length": 375,
-      "offset": 117031
+      "offset": 117581
     },
     "whir_5_query_1_leaf": {
       "length": 246,
-      "offset": 111196
+      "offset": 111746
     },
     "whir_5_query_1_path": {
       "length": 375,
-      "offset": 111442
+      "offset": 111992
     },
     "whir_5_query_2_leaf": {
       "length": 246,
-      "offset": 111817
+      "offset": 112367
     },
     "whir_5_query_2_path": {
       "length": 375,
-      "offset": 112063
+      "offset": 112613
     },
     "whir_5_query_3_leaf": {
       "length": 246,
-      "offset": 112438
+      "offset": 112988
     },
     "whir_5_query_3_path": {
       "length": 375,
-      "offset": 112684
+      "offset": 113234
     },
     "whir_5_query_4_leaf": {
       "length": 246,
-      "offset": 113059
+      "offset": 113609
     },
     "whir_5_query_4_path": {
       "length": 375,
-      "offset": 113305
+      "offset": 113855
     },
     "whir_5_query_5_leaf": {
       "length": 246,
-      "offset": 113680
+      "offset": 114230
     },
     "whir_5_query_5_path": {
       "length": 375,
-      "offset": 113926
+      "offset": 114476
     },
     "whir_5_query_6_leaf": {
       "length": 246,
-      "offset": 114301
+      "offset": 114851
     },
     "whir_5_query_6_path": {
       "length": 375,
-      "offset": 114547
+      "offset": 115097
     },
     "whir_5_query_7_leaf": {
       "length": 246,
-      "offset": 114922
+      "offset": 115472
     },
     "whir_5_query_7_path": {
       "length": 375,
-      "offset": 115168
+      "offset": 115718
     },
     "whir_5_query_8_leaf": {
       "length": 246,
-      "offset": 115543
+      "offset": 116093
     },
     "whir_5_query_8_path": {
       "length": 375,
-      "offset": 115789
+      "offset": 116339
     },
     "whir_5_query_9_leaf": {
       "length": 246,
-      "offset": 116164
+      "offset": 116714
     },
     "whir_5_query_9_path": {
       "length": 375,
-      "offset": 116410
+      "offset": 116960
     },
     "whir_5_sumcheck": {
       "length": 123,
-      "offset": 108444
+      "offset": 108994
     }
   },
   "gkr_bytes": 21971,
-  "setup_frontier_level": 10,
+  "setup_frontier_level": 9,
   "whir_rounds": 6
 }

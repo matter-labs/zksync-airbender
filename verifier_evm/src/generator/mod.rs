@@ -18,6 +18,7 @@
 mod calldata_decoder;
 mod circuit_yul;
 mod preimage;
+mod setup_data;
 mod whir;
 
 pub use circuit_yul::{emit_circuit_yul, emit_circuit_yul_with_stats, CircuitYulStats};
@@ -121,13 +122,27 @@ impl Lit {
     }
 }
 
-/// The single-transaction wrap verifier with its setup embedded in runtime code.
+/// The single-transaction wrap verifier and its setup data contract.
 #[derive(Clone, Debug)]
 pub struct WrapContracts {
     /// The merged `GkrWhirVerifier` source.
     pub verifier_sol: String,
-    /// Generated memory and tail-relative runtime layout, independent of compiled code size.
+    pub setup_contract: SetupDataContract,
+    /// Generated memory and setup data layout.
     pub memory_layout: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetupDataContract {
+    pub address: [u8; 20],
+    pub initcode: Vec<u8>,
+    pub runtime_hash: [u8; 32],
+}
+
+impl SetupDataContract {
+    pub fn runtime(&self) -> &[u8] {
+        &self.initcode[12..]
+    }
 }
 
 // `generate_wrap_verifier` is implemented in `assemble.rs`.

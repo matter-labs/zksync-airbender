@@ -65,7 +65,7 @@ impl PreimageLayout {
 
     pub fn markdown(&self, image_start: u128) -> String {
         use std::fmt::Write;
-        let mut out = String::from("\n## Transcript preimage in IMAGE\n\n`decode_calldata()` builds this prefix of IMAGE before `transcript_init(IMAGE_PTR())` hashes it. Registers, timestamps and the memory cap come from calldata; final PC and top bits are pinned, and the setup cap is copied from the appended setup with `codecopy`. The digest image is eight LE u32s per cap entry; calldata uses the compressed digest width. Offsets are relative to IMAGE.\n\n| Field | Offset (decimal / hex) | Size (decimal / hex) | End (decimal / hex) |\n| --- | ---: | ---: | ---: |\n");
+        let mut out = String::from("\n## Transcript preimage in IMAGE\n\n`decode_calldata()` builds this prefix of IMAGE before `transcript_init(IMAGE_PTR())` hashes it. Registers, timestamps and the memory cap come from calldata; final PC and top bits are pinned, and the setup cap is copied from the setup data contract with `extcodecopy`. The digest image is eight LE u32s per cap entry; calldata uses the compressed digest width. Offsets are relative to IMAGE.\n\n| Field | Offset (decimal / hex) | Size (decimal / hex) | End (decimal / hex) |\n| --- | ---: | ---: | ---: |\n");
         for (name, offset, size) in [
             (
                 "Registers (value, timestamp low, timestamp high)",

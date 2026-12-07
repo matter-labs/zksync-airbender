@@ -1,18 +1,52 @@
 #!/bin/sh
-# Build the L1 wrap verifier and ignored controls after regenerating contracts and calldata.
+# Build the generated verifiers and run their proof controls on Osaka and Amsterdam.
+# Run both Rust producers first. Requires Foundry 1.9.0, solc 0.8.38 and jq.
+# Tests install TestRegistry locally. Production registries must approve verifier
+# callers and check auxInput against the expected recursion chain.
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 if [ "$#" -ne 0 ]; then
   echo "usage: run_merged.sh" >&2
   exit 1
 fi
+
+check_config() {
+  FOUNDRY_HARDFORK=$1 forge config --json | jq -e --arg fork "$1" '
+    (.hardfork | ascii_downcase) == $fork and .evm_version == "osaka" and .via_ir and .optimizer
+    and .optimizer_runs == 1 and .solc == "0.8.38" and .code_size_limit == null
+  ' >/dev/null
+}
+
+artifact_hashes() {
+  objects=$(for p do
+    jq -cer '[.bytecode.object, .deployedBytecode.object]' "$p/out/GkrWhirVerifier.sol/GkrWhirVerifier.json" || exit 1
+  done) || return 1
+  printf '%s\n' "$objects" | sha256sum
+}
+
 for mode in pessimistic_conjecture ethproofs_soundcalc; do
   (
     cd "$SCRIPT_DIR/$mode"
-    for p in merged negative/wrong_final_pc negative/external_pow negative/batching_pow negative/query_pow_* negative/folding_pow_* negative/ood_pow_*; do
-      ( cd "$p" && forge build >/dev/null )
+    set -- merged negative/wrong_final_pc negative/shifted_setup negative/external_pow negative/batching_pow \
+      negative/query_pow_* negative/folding_pow_* negative/ood_pow_*
+    for p do
+      ( cd "$p" && check_config osaka && FOUNDRY_HARDFORK=osaka forge build --skip-lint )
     done
-    cd merged
-    forge test -vv
+    expected=$(artifact_hashes "$@")
+    for fork in osaka amsterdam; do
+      echo "== $mode ($fork) =="
+      (
+        cd merged
+        check_config "$fork"
+        if ! result=$(FOUNDRY_HARDFORK=$fork forge test -vv); then
+          printf '%s\n' "$result" >&2
+          exit 1
+        fi
+        printf '%s\n' "$result"
+        printf '%s\n' "$result" | grep -Eq '^Suite result: ok\. [1-9][0-9]* passed; 0 failed'
+      )
+      test "$(artifact_hashes "$@")" = "$expected"
+    done
+    printf '%s bytecode hashes (creation and runtime): %s\n' "$mode" "${expected%% *}"
   )
 done

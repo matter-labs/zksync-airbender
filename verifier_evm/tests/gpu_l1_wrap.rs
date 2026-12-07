@@ -18,11 +18,6 @@ use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProfile, FsvPro
 use verifier_evm::encoding::{encode_single_tx, FormatParams};
 use worker::Worker;
 
-const REGISTRY: [u8; 20] = [
-    0x78, 0xd5, 0x49, 0xf2, 0xa1, 0x40, 0x92, 0x3c, 0x51, 0x7c, 0x23, 0xb0, 0x08, 0xdf, 0xfe, 0x97,
-    0x9b, 0x3c, 0x4e, 0x91,
-];
-
 #[derive(Clone, Copy, Debug)]
 enum WrapCase {
     OracleDomainAboveBase,
@@ -226,7 +221,7 @@ fn alternate_case(case: WrapCase) {
         .map(|col| &col[..])
         .collect();
     let params = FormatParams {
-        setup_frontier_level: 10,
+        setup_frontier_level: common::SETUP_FRONTIER_LEVEL,
     };
     let (setup_oracle, frontier) =
         CosetByCosetBaseCommitment::<Proth120, Keccak256MerkleTreeWithCap>::commit_packed_with_level_nodes(
@@ -246,7 +241,9 @@ fn alternate_case(case: WrapCase) {
         &bundle.proof.inits_and_teardowns_top_bits,
         &cap,
         &frontier,
-        REGISTRY,
+        common::REGISTRY_ADDRESS,
+        common::CREATEX_FACTORY,
+        common::SETUP_SALT,
     );
     if matches!(case, WrapCase::ConstantDomainZeroPow) {
         let domain_log2 = config.whir_message_size_log2() + config.base_lde_factor_log2();
@@ -294,6 +291,11 @@ fn alternate_case(case: WrapCase) {
     )
     .unwrap();
     fs::write(
+        project.join("setup.json"),
+        common::setup_manifest(params.setup_frontier_level, &contracts.setup_contract),
+    )
+    .unwrap();
+    fs::write(
         project.join("src/GkrWhirVerifier.sol"),
         contracts.verifier_sol,
     )
@@ -303,9 +305,7 @@ fn alternate_case(case: WrapCase) {
         include_str!("forge/TestRegistry.sol"),
     )
     .unwrap();
-    let base = include_str!("forge/MergedBase.sol")
-        .replace("@DATA@", "../data")
-        .replace("interface Vm {", "interface Vm {\n    function readFileBinary(string calldata path) external view returns (bytes memory);");
+    let base = include_str!("forge/MergedBase.sol").replace("@DATA@", "../data");
     fs::write(project.join("test/MergedBase.sol"), base).unwrap();
     fs::write(
         project.join("test/GpuL1WrapControls.t.sol"),

@@ -58,16 +58,12 @@ contract WhirVerifier {
     // Merkle leaf/node hash: keccak256 truncated to the digest bytes (the high bytes kept).
     uint256 constant __TEMPLATE_DIGEST_MASK = "{unassigned}";
     uint256 constant __TEMPLATE_DIGEST_BYTES = "{unassigned}"; // Merkle digest bytes in the compressed calldata
-    // Appended setup data: STOP ‖ setup frontier ‖ pinned setup cap image ‖ GKR term table.
-    // It ends at codesize(); all setup offsets are relative to its leading STOP.
-    uint256 constant __TEMPLATE_SETUP_DATA_BYTES = "{unassigned}";
-    uint256 constant __TEMPLATE_DATA_FRONTIER_OFFSET = "{unassigned}";
     uint256 constant __TEMPLATE_DATA_CAP_BYTES = "{unassigned}";
     uint256 constant __TEMPLATE_DATA_QTABLE_BYTES = "{unassigned}";
     uint256 constant __TEMPLATE_DATA_CAP_OFFSET = "{unassigned}";
     uint256 constant __TEMPLATE_DATA_QTABLE_OFFSET = "{unassigned}";
     // Setup frontier: the setup tree's 2^LEVEL nodes at that level (DIGEST_BYTES each, physical
-    // order) after the STOP byte; setup paths stop SKIP = LEVEL − CAP_LOG2 levels early.
+    // order) in the setup data contract. Setup paths stop SKIP = LEVEL − CAP_LOG2 levels early.
     uint256 constant __TEMPLATE_FRONTIER_LEVEL = "{unassigned}";
     uint256 constant __TEMPLATE_FRONTIER_SKIP = "{unassigned}";
 
@@ -349,8 +345,8 @@ contract WhirVerifier {
             }
             switch cap_ptr
             case 0 {
-                // frontier[cap_index], after the embedded setup's leading STOP byte
-                codecopy(0, add(mload(SETUP_CODE_OFFSET_PTR), add(__TEMPLATE_DATA_FRONTIER_OFFSET, mul(__TEMPLATE_DIGEST_BYTES, cap_index))), __TEMPLATE_DIGEST_BYTES)
+                if iszero(lt(cap_index, shl(__TEMPLATE_FRONTIER_LEVEL, 1))) { revert(0, 0) }
+                extcodecopy(SETUP_ADDRESS, 0, add(1, mul(__TEMPLATE_DIGEST_BYTES, cap_index)), __TEMPLATE_DIGEST_BYTES)
                 sink2(h, and(mload(0), __TEMPLATE_DIGEST_MASK))
             }
             default { sink2(h, mload(add(cap_ptr, mul(cap_index, 32)))) }
@@ -418,7 +414,7 @@ contract WhirVerifier {
             switch r
             case 0 {
                 // Round 0 queries the base oracles: the merged memory+witness columns (BCAP0),
-                // then the setup columns, whose paths end at the embedded frontier nodes; all are
+                // then the setup columns, whose paths end at the setup frontier nodes; all are
                 // gamma-batched into the folding buffer.
                 for { let j := 0 } lt(j, vp) { j := add(j, 1) } { mstore(add(__TEMPLATE_WHIR_FBUF_PTR, mul(j, 32)), 0) }
                 cp := batch_oracle(cp, __TEMPLATE_WHIR_MERGED_MW, 0, vp, depth, __TEMPLATE_WHIR_BCAP0_PTR, qidx, cb)

@@ -16,6 +16,44 @@ use verifier_common::fsv_binaries::{FsvDescriptor, FsvProfile};
 pub type Circuit = GKRCircuitArtifact<Proth120>;
 pub type Proof = GKRProof<Proth120, Proth120, Keccak256MerkleTreeWithCap>;
 
+// CreateX deployCreate2 address for TestRegistry (factory/salt in deploy.sh).
+// TestRegistry intentionally does not import the generated verifier, keeping its initcode stable.
+pub const REGISTRY_ADDRESS: [u8; 20] = [
+    0x78, 0xd5, 0x49, 0xf2, 0xa1, 0x40, 0x92, 0x3c, 0x51, 0x7c, 0x23, 0xb0, 0x08, 0xdf, 0xfe, 0x97,
+    0x9b, 0x3c, 0x4e, 0x91,
+];
+
+pub const CREATEX_FACTORY: [u8; 20] = [
+    0xba, 0x5e, 0xd0, 0x99, 0x63, 0x3d, 0x3b, 0x31, 0x3e, 0x4d, 0x5f, 0x7b, 0xdc, 0x13, 0x05, 0xd3,
+    0xc2, 0x8b, 0xa5, 0xed,
+];
+pub const SETUP_SALT: [u8; 32] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x61, 0x69, 0x72,
+    0x62, 0x1b, 0, 3,
+];
+
+pub const SETUP_FRONTIER_LEVEL: usize = 9;
+
+pub fn setup_manifest(level: usize, contract: &verifier_evm::SetupDataContract) -> String {
+    use serde_json::json;
+    use sha3::{Digest, Keccak256};
+    let encode = |bytes: &[u8]| format!("0x{}", hex::encode(bytes));
+    let manifest = json!({
+        "factory": encode(&CREATEX_FACTORY),
+        "salt": encode(&SETUP_SALT),
+        "registry": encode(&REGISTRY_ADDRESS),
+        "level": level,
+        "contract": {
+            "address": encode(&contract.address),
+            "runtime_bytes": contract.runtime().len(),
+            "runtime_hash": encode(&contract.runtime_hash),
+            "initcode_hash": encode(&Keccak256::digest(&contract.initcode)),
+            "initcode": encode(&contract.initcode),
+        },
+    });
+    serde_json::to_string_pretty(&manifest).unwrap() + "\n"
+}
+
 pub const INITS_TEARDOWNS_TOP_BITS: &[u32] = &[0, 1];
 pub use prover::merkle_trees::keccak256_hash_leafs::KECCAK256_MERKLE_DIGEST_BYTES as DIGEST_BYTES;
 
@@ -88,7 +126,7 @@ pub fn setup_frontier(mode: SoundnessMode) -> (usize, Vec<[u32; 8]>) {
         "frontier cap size"
     );
     let level = json["level"].as_u64().expect("frontier level") as usize;
-    assert_eq!(level, 10, "frontier level");
+    assert_eq!(level, SETUP_FRONTIER_LEVEL, "frontier level");
     assert_eq!(
         source,
         format!("{}\n", serde_json::to_string_pretty(&json).unwrap()),

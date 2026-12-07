@@ -26,7 +26,7 @@ pub(crate) struct GkrDecoder {
     pub yul: String,
     pub preimage: PreimageLayout,
     /// The pinned setup cap as the decoded GKR image holds it (32 bytes per digest, LE u32
-    /// words); the decoder copies it from the appended setup data.
+    /// words); the decoder copies it from the setup data contract.
     pub setup_cap_image: Vec<u8>,
     /// Length of the decoded GKR image.
     pub image_bytes: usize,
@@ -338,7 +338,7 @@ pub(crate) fn gkr_decoder(
         function decode_calldata() {{
             // Build the transcript preimage hashed by transcript_init, field by field.
             // Registers (value, ts_low, ts_high) are 4-byte LE u32s at byte offsets 0/4/8.
-            // shl(224, pc) left-aligns its 32 bits (256-32=224); setup cap comes from code.
+            // shl(224, pc) left-aligns its 32 bits (256-32=224); setup cap comes from the setup data contract.
             for {{ let i := 0 }} lt(i, NUM_REGISTERS) {{ i := add(i, 1) }} {{
                 let dst := add({IMAGE_PTR}, mul(PREIMAGE_REGISTER_STRIDE, i))
                 calldatacopy(dst, mul(4, i), 4)
@@ -357,7 +357,7 @@ pub(crate) fn gkr_decoder(
             // pinned inits/teardowns top bits (the setup cap below overwrites the rest of the word)
             mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), 0x{top_word})
             // pinned setup cap
-            codecopy(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), add(mload(SETUP_CODE_OFFSET_PTR), __TEMPLATE_DATA_CAP_OFFSET), __TEMPLATE_DATA_CAP_BYTES)
+            extcodecopy(SETUP_ADDRESS, add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES)
             // memory cap at calldata byte {cap_off}: {cap} digests of {db} bytes, as preimage LE words and as the WHIR
             // half's BE base-oracle cap
             for {{ let i := 0 }} lt(i, {cap}) {{ i := add(i, 1) }} {{
