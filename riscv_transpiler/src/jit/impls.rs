@@ -518,25 +518,6 @@ fn load_abelian(ops: &mut x64::Assembler, x: u32, y: u32, destination: u8) -> u8
     }
 }
 
-fn load_abelian_into(ops: &mut x64::Assembler, x: u32, y: u32, destination: u8, temporary: u8) {
-    // destination is either RV to GPR mapped register, or RAX
-    let a = rv_to_gpr(x);
-    let b = rv_to_gpr(y);
-    if a == Some(destination) {
-        // x is already in GPR
-        assert!(destination != x64::Rq::RAX as u8);
-        load_into(ops, y, temporary);
-    } else if b == Some(destination) {
-        // y is already in GPR
-        assert!(destination != x64::Rq::RAX as u8);
-        load_into(ops, x, temporary);
-    } else {
-        // just overwrite the destination
-        load_into(ops, x, destination);
-        load_into(ops, y, temporary);
-    }
-}
-
 #[allow(unused_macros)]
 macro_rules! print_registers {
     ($ops:ident, $pc:expr, $instr:expr) => {
@@ -694,10 +675,7 @@ macro_rules! emit_early_exit {
             ; cmp r8, 4
             ; jl -> exit_with_error
 
-            ; xor rax, rax
-            ; mov eax, (($bound >> 32) as u32) as i32
-            ; shl rax, 32
-            ; add eax, ($bound as u32) as i32
+            ; mov rax, QWORD ($bound as i64)
             ; cmp r8, rax
 
             ; jl >skip
@@ -729,46 +707,22 @@ macro_rules! emit_early_exit {
 // BLINDLY ASSUMES no control-flow target lands strictly inside the run (the caller binds the
 // inner instruction labels to the run head defensively, so a stray jump cannot crash the JIT).
 //
-// `window` (max group size, one of 0/2/4/8; 0 disables) comes from RISCV_MERGE_WINDOW
-// (default 4 when unset).
-pub(crate) fn merge_window() -> usize {
-    use std::sync::OnceLock;
-    static W: OnceLock<usize> = OnceLock::new();
-    *W.get_or_init(|| match std::env::var("RISCV_MERGE_WINDOW") {
-        Ok(s) => {
-            let w: usize = s.parse().unwrap_or_else(|_| {
-                panic!("RISCV_MERGE_WINDOW must be 0, 2, 4 or 8 (got {:?})", s)
-            });
-            assert!(
-                matches!(w, 0 | 2 | 4 | 8),
-                "RISCV_MERGE_WINDOW must be 0, 2, 4 or 8 (got {})",
-                w
-            );
-            w // 0 disables merging (see `merged_word_run_g`)
-        }
-        Err(_) => 4, // default window when unset
-    })
-}
+/// Largest fusable group size (one, two or four) of the run of consecutive
+/// same-opcode, same-base word accesses with immediate stride exactly +4
+/// starting at `i`. Returns 1 when nothing fuses.
+fn merged_word_run_g(program: &[Instruction], is_static_target: &[bool], i: usize) -> usize {
+    const MAX_GROUP_SIZE: usize = 4;
 
-/// Largest fusable group size (a power of two in {1,2,4,8}, capped by `window`) of the run of
-/// consecutive same-opcode, same-base word accesses with immediate stride exactly +4 starting
-/// at `i`. Returns 1 when nothing fuses.
-fn merged_word_run_g(
-    program: &[Instruction],
-    is_static_target: &[bool],
-    i: usize,
-    window: usize,
-) -> usize {
     use InstructionName as Op;
     let a = &program[i];
-    if window < 2 || !matches!(a.name, Op::Lw | Op::Sw) {
+    if !matches!(a.name, Op::Lw | Op::Sw) {
         return 1;
     }
     let op = a.name;
     let base = a.rs1;
     let is_load = matches!(op, Op::Lw);
     let mut run = 1usize;
-    while run < window && i + run < program.len() {
+    while run < MAX_GROUP_SIZE && i + run < program.len() {
         let prev = &program[i + run - 1];
         let nxt = &program[i + run];
         // A load that overwrites the base register changes the address seen by every later
@@ -790,13 +744,13 @@ fn merged_word_run_g(
         run += 1;
     }
     let mut g = 1usize;
-    while g * 2 <= run && g * 2 <= window {
+    while g * 2 <= run {
         g *= 2;
     }
     g
 }
 
-/// Emit a fused run of `g` (a power of two in {2,4,8}) consecutive word loads or stores. Does
+/// Emit a fused run of `g` (2 or 4) consecutive word loads or stores. Does
 /// NOT touch r9; the caller advances r9 by g and does the chunk-full check. Advances r8 by 4*g.
 fn emit_merged_word_run(
     ops: &mut x64::Assembler,
@@ -909,7 +863,7 @@ fn emit_merged_word_run(
     }
 
     // (5) Loads only: distribute the read values to their destination registers (scalar reload
-    //     from RAM; the value column may span more than one xmm for g==8).
+    //     from RAM).
     if is_load {
         for j in 0..g {
             let rd = program[start + j].rd as u32;
@@ -945,28 +899,24 @@ fn emit_merged_word_run(
     dynasm!(ops ; .arch x64 ; add r8, (4 * g) as i32);
 }
 
-// === MOP (Zimop) prime-field arithmetic: M31 (default) or BabyBear ========================
+// === MOP (Zimop) prime-field arithmetic: BabyBear ========================
 // (BabyBear optionally with inputs assumed canonical, `MopField::BabyBearAssumeCanonical`)
 //
 // The MOP opcodes (ZimopAdd / ZimopSub / ZimopMul / ZimopFMA) compute a prime-field operation
 // on the register's RAW field representation, exactly mirroring the reference
 // `add_sub_family::mop::*` (generic over `F: PrimeField`): the inputs are reduced via
 // `from_raw_repr_with_reduction`, combined, and written back as `as_u32_raw_repr_reduced`.
-//   * Mersenne-31 (p = 2^31-1): the raw repr is canonical; add/sub/mul are the classic M31
-//     fold reductions (the long-standing JIT code, extracted verbatim).
 //   * BabyBear (p = 0x78000001): the raw repr is MONTGOMERY form; add/sub are modular, mul is a
 //     Montgomery multiply (`product += ((product_lo * MONT_K) * p); result = product >> 32`,
 //     one conditional subtract), per `field::baby_bear::ops::basic`.
 // FMA computes `rd = rs1*rs2 + rd_old` in the field (reading rd's OLD value, no timestamp touch).
 // The field is an explicit `preprocess_bytecode` parameter — the caller must pass the same
-// field its replayer/witness pipeline uses (`mop_field()` reads `RISCV_MOP_FIELD` for
-// env-driven callers such as the JIT differential tests). The emitter only
-// loads operands and leaves the reduced result in `out`; the caller owns the timestamp touches
-// (rs1@+0, rs2@+1, rd@+2), `store_result`, and the AddSubLui family counter.
+// field its replayer/witness pipeline uses. The emitter only loads operands and leaves the
+// reduced result in `out`; the caller owns the timestamp touches (rs1@+0, rs2@+1, rd@+2),
+// `store_result`, and the AddSubLui family counter.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MopField {
-    M31,
     BabyBear,
     /// BabyBear, but the inputs of the field operations are ASSUMED to be canonical
     /// (raw repr `< p`) and are not reduced (or even checked). The outputs are always
@@ -976,30 +926,6 @@ pub enum MopField {
     BabyBearAssumeCanonical,
 }
 
-/// Env-driven MOP field selection for callers without a fixed field (e.g. the JIT differential
-/// tests): reads `RISCV_MOP_FIELD` (default `M31`); an unrecognized value panics. Intentionally
-/// not cached, so a single process can build JITs for different fields by changing the variable
-/// between builds. Production pipelines should pass their field to `preprocess_bytecode`
-/// explicitly instead of relying on process env.
-pub fn mop_field() -> MopField {
-    match std::env::var("RISCV_MOP_FIELD") {
-        Ok(s) => match s.to_ascii_lowercase().as_str() {
-            "m31" | "mersenne31" | "mersenne" => MopField::M31,
-            "babybear" | "baby_bear" | "bb" => MopField::BabyBear,
-            "babybear_assume_canonical" | "baby_bear_assume_canonical" | "bb_assume_canonical" => {
-                MopField::BabyBearAssumeCanonical
-            }
-            other => panic!(
-                "RISCV_MOP_FIELD must be 'm31', 'babybear' or 'babybear_assume_canonical' (got {:?})",
-                other
-            ),
-        },
-        Err(_) => MopField::M31,
-    }
-}
-
-const M31_P: i32 = 0x7fff_ffffu32 as i32; // 2^31 - 1
-const M31_2P: i32 = 0xffff_fffeu32 as i32; // 2*(2^31 - 1)
 const BB_ORDER: i32 = 0x7800_0001u32 as i32; // BabyBear p = 2^31 - 2^27 + 1
 const BB_MONT_K: i32 = 0x77ff_ffffu32 as i32; // BabyBear Montgomery factor
 
@@ -1076,150 +1002,6 @@ fn emit_mop<E: MopFieldEmitter>(
         Op::ZimopMul => E::emit_mul(ops, cold, rs1, rs2, out),
         Op::ZimopFMA => E::emit_fma(ops, cold, rs1, rs2, rd, out),
         _ => unreachable!("emit_mop called on a non-MOP opcode"),
-    }
-}
-
-// ---- Mersenne-31 (canonical raw repr; classic fold reductions) ----
-struct M31Emitter;
-impl MopFieldEmitter for M31Emitter {
-    fn emit_add(ops: &mut x64::Assembler, _cold: &mut ColdStubs, rs1: u32, rs2: u32, out: u8) {
-        if rs2 == 0 {
-            // ADDI-mod fast path (rs2 == x0), heavily used in the verifier: a single input,
-            // fully reduced by subtracting p then 2p.
-            load_into(ops, rs1, out);
-            dynasm!(ops
-            ; .arch x64
-                ; mov Rd(SCRATCH_REGISTER), Rd(out)
-                ; mov edx, Rd(out)
-                ; sub edx, M31_P
-                ; cmovnc Rd(out), edx
-                ; sub Rd(SCRATCH_REGISTER), M31_2P
-                ; cmovnc Rd(out), Rd(SCRATCH_REGISTER)
-            );
-        } else {
-            load_abelian_into(ops, rs1, rs2, out, x64::Rq::RDX as u8);
-            dynasm!(ops
-            ; .arch x64
-                // reduce first input
-                ; mov Rd(SCRATCH_REGISTER), Rd(out)
-                ; and Rd(out), M31_P
-                ; shr Rd(SCRATCH_REGISTER), 31i8
-                ; add Rd(out), Rd(SCRATCH_REGISTER)
-                // reduce second input
-                ; mov Rd(SCRATCH_REGISTER), edx
-                ; and edx, M31_P
-                ; shr Rd(SCRATCH_REGISTER), 31i8
-                ; add edx, Rd(SCRATCH_REGISTER)
-                // add and almost reduce
-                ; add Rd(out), edx
-                ; mov Rd(SCRATCH_REGISTER), Rd(out)
-                ; and Rd(out), M31_P
-                ; shr Rd(SCRATCH_REGISTER), 31i8
-                ; add Rd(out), Rd(SCRATCH_REGISTER)
-                // reduce completely
-                ; mov Rd(SCRATCH_REGISTER), Rd(out)
-                ; sub Rd(SCRATCH_REGISTER), M31_P
-                ; cmovnc Rd(out), Rd(SCRATCH_REGISTER)
-            );
-        }
-    }
-
-    fn emit_sub(ops: &mut x64::Assembler, _cold: &mut ColdStubs, rs1: u32, rs2: u32, out: u8) {
-        load_into(ops, rs2, x64::Rq::RDX as u8);
-        load_into(ops, rs1, out);
-        dynasm!(ops
-            ; .arch x64
-            ; mov Rd(SCRATCH_REGISTER), Rd(out)
-            ; and Rd(out), M31_P
-            ; shr Rd(SCRATCH_REGISTER), 31i8
-            ; add Rd(out), Rd(SCRATCH_REGISTER)
-            ; mov Rd(SCRATCH_REGISTER), edx
-            ; and edx, M31_P
-            ; shr Rd(SCRATCH_REGISTER), 31i8
-            ; add edx, Rd(SCRATCH_REGISTER)
-            ; sub Rd(out), edx
-            ; mov Rd(SCRATCH_REGISTER), Rd(out)
-            ; and Rd(out), M31_P
-            ; shr Rd(SCRATCH_REGISTER), 31i8
-            ; sub Rd(out), Rd(SCRATCH_REGISTER)
-            ; mov Rd(SCRATCH_REGISTER), Rd(out)
-            ; sub Rd(SCRATCH_REGISTER), M31_P
-            ; cmovnc Rd(out), Rd(SCRATCH_REGISTER)
-        );
-    }
-
-    fn emit_mul(ops: &mut x64::Assembler, _cold: &mut ColdStubs, rs1: u32, rs2: u32, out: u8) {
-        load_abelian_into(ops, rs1, rs2, out, x64::Rq::RDX as u8);
-        dynasm!(ops
-            ; .arch x64
-            ; mov Rd(SCRATCH_REGISTER), Rd(out)
-            ; and Rd(out), M31_P
-            ; shr Rd(SCRATCH_REGISTER), 31i8
-            ; add Rd(out), Rd(SCRATCH_REGISTER)
-            ; mov Rd(SCRATCH_REGISTER), edx
-            ; and edx, M31_P
-            ; shr Rd(SCRATCH_REGISTER), 31i8
-            ; add edx, Rd(SCRATCH_REGISTER)
-            ; imul Rq(out), rdx
-            ; mov rdx, Rq(out)
-            ; shr rdx, 31i8
-            ; and Rd(out), M31_P
-            ; add Rd(out), edx
-            ; mov Rd(SCRATCH_REGISTER), Rd(out)
-            ; and Rd(out), M31_P
-            ; shr Rd(SCRATCH_REGISTER), 31i8
-            ; add Rd(out), Rd(SCRATCH_REGISTER)
-            ; mov Rd(SCRATCH_REGISTER), Rd(out)
-            ; sub Rd(SCRATCH_REGISTER), M31_P
-            ; cmovnc Rd(out), Rd(SCRATCH_REGISTER)
-        );
-    }
-
-    fn emit_fma(
-        ops: &mut x64::Assembler,
-        _cold: &mut ColdStubs,
-        rs1: u32,
-        rs2: u32,
-        rd: u32,
-        out: u8,
-    ) {
-        // rd = (rs1*rs2 + rd_old) mod p. Reduce rd_old (single fold) and stash it; then run the
-        // mul, fold rd_old into the 64-bit product before the final folds (matching the host
-        // `ops::fma_mod`: product = a*b + c, then fold low/high).
-        load_into(ops, rd, x64::Rq::RAX as u8); // EAX = rd_old (value-only read)
-        dynasm!(ops
-            ; .arch x64
-            ; mov Rd(SCRATCH_REGISTER), eax
-            ; and eax, M31_P
-            ; shr Rd(SCRATCH_REGISTER), 31i8
-            ; add eax, Rd(SCRATCH_REGISTER)
-            ; mov [rsp - 8], rax // stash reduced rd_old (zero-extended)
-        );
-        load_abelian_into(ops, rs1, rs2, out, x64::Rq::RDX as u8);
-        dynasm!(ops
-            ; .arch x64
-            ; mov Rd(SCRATCH_REGISTER), Rd(out)
-            ; and Rd(out), M31_P
-            ; shr Rd(SCRATCH_REGISTER), 31i8
-            ; add Rd(out), Rd(SCRATCH_REGISTER)
-            ; mov Rd(SCRATCH_REGISTER), edx
-            ; and edx, M31_P
-            ; shr Rd(SCRATCH_REGISTER), 31i8
-            ; add edx, Rd(SCRATCH_REGISTER)
-            ; imul Rq(out), rdx
-            ; add Rq(out), [rsp - 8] // + rd_old (64-bit), before folding
-            ; mov rdx, Rq(out)
-            ; shr rdx, 31i8
-            ; and Rd(out), M31_P
-            ; add Rd(out), edx
-            ; mov Rd(SCRATCH_REGISTER), Rd(out)
-            ; and Rd(out), M31_P
-            ; shr Rd(SCRATCH_REGISTER), 31i8
-            ; add Rd(out), Rd(SCRATCH_REGISTER)
-            ; mov Rd(SCRATCH_REGISTER), Rd(out)
-            ; sub Rd(SCRATCH_REGISTER), M31_P
-            ; cmovnc Rd(out), Rd(SCRATCH_REGISTER)
-        );
     }
 }
 
@@ -1526,13 +1308,13 @@ impl<I: ContextImpl> JittedCode<I> {
             // print_registers!(ops, pc, instr);
 
             // Fuse a run of consecutive same-base word loads/stores (immediate stride +4) into
-            // wide vector memory/trace stores (packed path; RISCV_MERGE_WINDOW). The emitter
+            // wide vector memory/trace stores (packed path). The emitter
             // does all packed/timestamp/trace/counter bookkeeping for the whole run, so it
             // bypasses the per-instruction prologue and dispatch below.
             if !large_timestamps_offset
                 && matches!(instr.name, InstructionName::Lw | InstructionName::Sw)
             {
-                let g = merged_word_run_g(program, &is_static_target, i, merge_window());
+                let g = merged_word_run_g(program, &is_static_target, i);
                 if g >= 2 {
                     // Defensively bind the inner instruction labels / jump offsets to the
                     // run head (the no-inner-target assumption means they're never used; this
@@ -2086,23 +1868,14 @@ impl<I: ContextImpl> JittedCode<I> {
                 }
 
                 // MOP (Zimop) prime-field instructions: addmod / submod / mulmod / fmamod. The
-                // value computation is delegated to the env-selected field emitter (M31 default,
-                // BabyBear via RISCV_MOP_FIELD); timestamps (rs1@+0, rs2@+1, rd@+2), store_result
+                // value computation is delegated to the BabyBear field emitter. Timestamps
+                // (rs1@+0, rs2@+1, rd@+2), store_result
                 // and the family counter are handled here and are field-independent. FMA also
                 // reads rd's OLD value inside the emitter (value-only, no timestamp touch).
                 Op::ZimopAdd | Op::ZimopSub | Op::ZimopMul | Op::ZimopFMA => {
                     assert!(rd != 0);
                     let out = destination_gpr(rd); // either a value GPR or EAX
                     match mop_field {
-                        MopField::M31 => emit_mop::<M31Emitter>(
-                            &mut ops,
-                            &mut cold_stubs,
-                            instr.name,
-                            rs1,
-                            rs2,
-                            rd,
-                            out,
-                        ),
                         MopField::BabyBear => emit_mop::<BabyBearEmitter<false>>(
                             &mut ops,
                             &mut cold_stubs,
@@ -2631,23 +2404,7 @@ impl<I: ContextImpl> JittedCode<I> {
                             ;; check_to_save_trace!(ops, pc_for_trace)
                         );
                     } else {
-                        let (spill_knob, call_knob) = match instr.imm {
-                            BIGINT_OPS_WITH_CONTROL_CSR_REGISTER => (
-                                "RISCV_ABLATE_DELEG_SPILL_DUP",
-                                "RISCV_ABLATE_DELEG_CALL_DUP",
-                            ),
-                            _ => (
-                                "RISCV_ABLATE_KECCAK_SPILL_DUP",
-                                "RISCV_ABLATE_KECCAK_CALL_DUP",
-                            ),
-                        };
-                        let spill_dup = ablation_knob(spill_knob);
-                        let call_dup = ablation_knob(call_knob);
                         dynasm!(ops ; .arch x64 ; mov rdx, rsp);
-                        for _ in 0..spill_dup {
-                            save_machine_state!(ops);
-                            update_machine_state_post_call!(ops);
-                        }
                         dynasm!(ops
                             ; .arch x64
                             ;; before_call!(ops) // will save rsi and rdi
@@ -2656,17 +2413,6 @@ impl<I: ContextImpl> JittedCode<I> {
                             ; mov [rdi + (TraceChunk::LEN_OFFSET as i32)], r9
                             ; sub rsp, 8
                         );
-                        for _ in 0..call_dup {
-                            dynasm!(ops
-                                ; .arch x64
-                                ; mov rax, QWORD (ablation_empty_handler as *const ()).addr() as isize as i64
-                                ; call rax
-                                // the arguments of the real call, from where they were pushed
-                                ; mov rdx, [rsp + 8]
-                                ; mov rdi, [rsp + 16]
-                                ; mov rsi, [rsp + 24]
-                            );
-                        }
                         dynasm!(ops
                             ; .arch x64
                             ; mov rax, QWORD (function as *const ()).addr() as usize as isize as i64
@@ -2794,7 +2540,7 @@ impl<I: ContextImpl> JittedCode<I> {
         // (`emit_merged_word_run`): word w of a run gets memory timestamp T0 + (4*w + delta),
         // delta = 1 for loads, 2 for stores. These hold the (4*w + delta) addends as u64 so a
         // 128-bit load of two adjacent entries plus a broadcast `paddq` of T0 builds two
-        // consecutive new timestamps. Sized for the largest window (8 words).
+        // consecutive new timestamps. Keep eight entries for the generated code layout.
         dynasm!(ops
             ; .arch x64
             ; .align 16
@@ -2896,6 +2642,7 @@ impl<'a> JittedCode<FlattenedContextImpl<'a>> {
         non_determinism_responses: &'a [u32],
         initial_memory: &[u32],
         cycles_bound: Option<u32>,
+        mop_field: MopField,
         ram_config: JitRunnerRam,
     ) -> (MachineState, Box<MemoryHolder>) {
         assert_ne!(ram_config, JitRunnerRam::UninitPlaceholder);
@@ -2928,8 +2675,7 @@ impl<'a> JittedCode<FlattenedContextImpl<'a>> {
             crate::ir::FullUnsignedMachineDecoderConfig,
             false,
         >(program);
-        let runner =
-            Self::preprocess_bytecode(&instructions, cycles_bound, mop_field(), ram_config);
+        let runner = Self::preprocess_bytecode(&instructions, cycles_bound, mop_field, ram_config);
 
         // Profiling baseline: when RISCV_PROFILE_SKIP_RUN is set we do all of the
         // setup (decode + JIT compile + the large allocations) but skip execution,
@@ -2964,13 +2710,10 @@ impl<N: NonDeterminismCSRSource> JittedCode<DefaultContextImpl<'_, N>> {
         non_determinism_source: &mut N,
         initial_memory: &[u32],
         cycles_bound: Option<u32>,
+        mop_field: MopField,
         ram_config: JitRunnerRam,
     ) -> (MachineState, Box<MemoryHolder>) {
         assert_ne!(ram_config, JitRunnerRam::UninitPlaceholder);
-        // Per-run setup timings, printed when `AIRBENDER_HOST_TIMING` is set
-        let timing = std::env::var_os("AIRBENDER_HOST_TIMING").is_some();
-        let t = std::time::Instant::now();
-
         // println!("Preparing default context implementation");
         let implementation = DefaultContextImpl {
             non_determinism_source,
@@ -3003,46 +2746,21 @@ impl<N: NonDeterminismCSRSource> JittedCode<DefaultContextImpl<'_, N>> {
         //     (&*trace as *const TraceChunk).addr()
         // );
 
-        let alloc_time = t.elapsed();
-        let t = std::time::Instant::now();
         let instructions = crate::ir::simple_instruction_set::preprocess_bytecode::<
             crate::ir::FullUnsignedMachineDecoderConfig,
             false,
         >(program);
-        let decode_time = t.elapsed();
 
         // println!("Preprocessing the bytecode");
-        let t = std::time::Instant::now();
-        let runner =
-            Self::preprocess_bytecode(&instructions, cycles_bound, mop_field(), ram_config);
-        let compile_time = t.elapsed();
+        let runner = Self::preprocess_bytecode(&instructions, cycles_bound, mop_field, ram_config);
 
         // println!("Running the simulator");
-        let t = std::time::Instant::now();
         runner.run(
             &mut context,
             memory.as_mut(),
             unsafe { NonNull::new_unchecked(trace.as_mut() as *mut _) },
             initial_memory,
         );
-        if timing {
-            eprintln!(
-                "jit run_alternative_simulator: memory + trace alloc {alloc_time:?}, decode {decode_time:?} ({} instructions), jit compile {compile_time:?}, execution {:?}",
-                instructions.len(),
-                t.elapsed()
-            );
-            if let Some(state) = context.final_state_ref() {
-                eprintln!("jit final counters: {:?}", state.counters);
-            }
-            eprintln!(
-                "jit bigint delegations: {}",
-                if delegations::bigint_asm::bigint_asm_enabled() {
-                    "assembly routine"
-                } else {
-                    "Rust handler"
-                }
-            );
-        }
 
         // println!("Obtaining the final machine state");
         let final_state = context
@@ -3061,6 +2779,7 @@ impl<N: NonDeterminismCSRSource> JittedCode<DefaultContextImpl<'_, N>> {
         non_determinism_source: &mut N,
         initial_memory: &[u32],
         cycles_bound: Option<u32>,
+        mop_field: MopField,
         ram_config: JitRunnerRam,
     ) -> (MachineState, Box<MemoryHolder>) {
         assert_ne!(ram_config, JitRunnerRam::UninitPlaceholder);
@@ -3077,7 +2796,7 @@ impl<N: NonDeterminismCSRSource> JittedCode<DefaultContextImpl<'_, N>> {
             MemoryHolder::allocate_zeroed(ram_config, Default::default());
         let mut trace: Box<TraceChunk> = unsafe { Box::new_zeroed().assume_init() };
 
-        let runner = Self::preprocess_bytecode(instructions, cycles_bound, mop_field(), ram_config);
+        let runner = Self::preprocess_bytecode(instructions, cycles_bound, mop_field, ram_config);
         runner.run(
             &mut context,
             memory.as_mut(),
@@ -3098,6 +2817,7 @@ impl<N: NonDeterminismCSRSource> JittedCode<DefaultContextImpl<'_, N>> {
         non_determinism_source: &mut N,
         initial_memory: &[u32],
         cycles_bound: Option<u32>,
+        mop_field: MopField,
         ram_config: JitRunnerRam,
     ) -> (MachineState, Box<MemoryHolder>, Box<TraceChunk>) {
         assert_ne!(ram_config, JitRunnerRam::UninitPlaceholder);
@@ -3130,8 +2850,7 @@ impl<N: NonDeterminismCSRSource> JittedCode<DefaultContextImpl<'_, N>> {
             crate::ir::FullUnsignedMachineDecoderConfig,
             false,
         >(program);
-        let runner =
-            Self::preprocess_bytecode(&instructions, cycles_bound, mop_field(), ram_config);
+        let runner = Self::preprocess_bytecode(&instructions, cycles_bound, mop_field, ram_config);
 
         runner.run(
             &mut context,
@@ -3147,24 +2866,6 @@ impl<N: NonDeterminismCSRSource> JittedCode<DefaultContextImpl<'_, N>> {
 
         (final_state, memory, trace)
     }
-}
-
-/// A profiling knob: the count in the environment variable `name`, 0 when unset
-pub(crate) fn ablation_knob(name: &str) -> usize {
-    std::env::var(name)
-        .ok()
-        .map(|value| value.parse().expect("an ablation knob is a count"))
-        .unwrap_or(0)
-}
-
-/// The handler of the extra calls of `RISCV_ABLATE_DELEG_CALL_DUP`
-#[inline(never)]
-extern "sysv64" fn ablation_empty_handler(
-    trace_piece: &mut TraceChunk,
-    _memory_holder: NonNull<u64>,
-    _machine_state: &mut MachineState,
-) -> u64 {
-    core::hint::black_box(trace_piece.len)
 }
 
 extern "sysv64" fn process_csr<const CSR_NUMBER: u32>(

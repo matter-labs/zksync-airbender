@@ -8,9 +8,8 @@
 mod upstream {
     pub use full_statement_verifier::host_utils::cost_model::estimate_verifier_cycles_for;
     pub use full_statement_verifier::host_utils::{
-        bridge_blake_mode, build_unified_stream, build_unrolled_stream, compute_end_params,
-        final_blake_mode, load_fsv_exact, unified_switch_cycles, unrolled_blake_mode,
-        FsvRecursionChain,
+        build_unified_stream, build_unrolled_stream, compute_end_params, load_fsv_exact,
+        unified_switch_cycles, FsvRecursionChain,
     };
     #[cfg(feature = "verifiers")]
     pub use full_statement_verifier::host_utils::{
@@ -194,8 +193,12 @@ fn prove_on_gpu(
     text_section: Vec<u32>,
     reads: Vec<u32>,
 ) -> (crate::upstream::ProgramProof, crate::upstream::Setups) {
-    let handle =
-        prover.add_binary_variants(binary_image, text_section, &[(kind, machine)], None)[0];
+    let handle = prover.add_binary_variants(
+        binary_image,
+        text_section,
+        &[(kind, machine, &[execution_prover::ProofProfile::Standard])],
+        None,
+    )[0];
     prover.finalize_setup();
     prove_registered_on_gpu(prover, &handle, reads)
 }
@@ -206,9 +209,13 @@ fn prove_registered_on_gpu(
     handle: &gpu_execution_prover::BinaryHandle,
     reads: Vec<u32>,
 ) -> (crate::upstream::ProgramProof, crate::upstream::Setups) {
-    let result =
-        prover.commit_memory_and_prove(0, handle, FlatResponsesSource::new_with_reads(reads));
-    let artifacts = prover.program_artifacts(handle);
+    let result = prover.commit_memory_and_prove(
+        0,
+        handle,
+        FlatResponsesSource::new_with_reads(reads),
+        execution_prover::ProofProfile::Standard,
+    );
+    let artifacts = prover.program_artifacts(handle, execution_prover::ProofProfile::Standard);
     assemble_program_proof(&artifacts, result)
 }
 
@@ -256,18 +263,9 @@ fn test_program_prover_base_layer_verify() {
 /// `num_it_circuits`), build the unified ND stream, and run the real
 /// base-layer unified verifier natively.
 ///
-/// This test used to fail the global memory-permutation closure
-/// (`read_set_product_accumulator == write_set_product_accumulator`, in
-/// `full_statement_verifier`'s unified circuit statement). The root
-/// cause was NOT the canonical inits-and-teardowns top bits (for this
-/// workload the touched 2^24-word RAM chunks are exactly {0, 1}, so the
-/// canonical `[0, 1]` equals the real top bits): the JIT simulator was
-/// building MOP (Zimop) opcodes over M31 (the `RISCV_MOP_FIELD` default)
-/// while the replay worker replays over BabyBear, so the simulation's final
-/// registers / RAM state silently diverged from the traced witness —
-/// per-circuit proofs stayed self-consistent and only the closure caught it.
-/// Fixed by making the MOP field an explicit `JittedCode::preprocess_bytecode`
-/// parameter (the simulation runner passes `MopField::BabyBear`).
+/// The simulator's MOP field must match the replay worker's field. A mismatch
+/// keeps every per-circuit proof self-consistent and fails only the global
+/// memory-permutation closure that this verifier checks.
 #[test]
 #[cfg(all(not(no_cuda), feature = "verifiers"))]
 #[ignore]
@@ -535,8 +533,7 @@ fn test_program_prover_cpu_gpu_proof_diff() {
     init_test_logger();
     let (binary_image, text_section) = load_workload("hashed_fibonacci");
 
-    // CPU reference (params mirror prover_examples::recursion's base layer,
-    // including the ROM-word padding its `load_program` applies).
+    // CPU reference with the ROM-word padding applied by ProgramSource::load.
     let (padded_binary_image, padded_text_section) = ProgramSource::legacy_binaries(
         artifact_root().join("examples/hashed_fibonacci/app_blake2_with_compression.bin"),
         artifact_root().join("examples/hashed_fibonacci/app_blake2_with_compression.text"),
@@ -751,8 +748,8 @@ fn test_program_prover_cpu_gpu_proof_diff() {
 /// special opcodes) through the JIT simulator + GPU prover; a decode gap in the
 /// JIT would surface here.
 ///
-/// Mirrors one iteration of `prover_examples::recursion`'s unrolled-recursion
-/// loop: chain fields come from `begin_chain(compute_end_params(base))`, and
+/// One unrolled-recursion iteration: chain fields come from
+/// `begin_chain(compute_end_params(base))`, and
 /// the recursion-layer verify runs with `is_base = false` (reads the chain
 /// preimage from the stream).
 #[test]
@@ -772,18 +769,26 @@ fn test_program_prover_recursion_layer_verify() {
     let base = prover.add_binary_variants(
         binary_image,
         text_section,
-        &[(ExecutionKind::Unrolled, MachineType::FullUnsigned)],
+        &[(
+            ExecutionKind::Unrolled,
+            MachineType::FullUnsigned,
+            &[execution_prover::ProofProfile::Standard],
+        )],
         None,
     )[0];
     let (fsv_binary, fsv_text) = ProgramSource::elf(
         artifact_root()
-            .join("tools/gkr_verifier/full_statement_verifiers/fsv_unrolled_base_layer_sec_100_blake2_with_compression.elf"),
+            .join("tools/gkr_verifier/full_statement_verifiers/pessimistic_conjecture/fsv_unrolled_base_layer_sec_100_blake2_with_compression.elf"),
     )
     .load_unpadded();
     let verifier = prover.add_binary_variants(
         fsv_binary,
         fsv_text,
-        &[(ExecutionKind::Unrolled, MachineType::Reduced)],
+        &[(
+            ExecutionKind::Unrolled,
+            MachineType::Reduced,
+            &[execution_prover::ProofProfile::Standard],
+        )],
         None,
     )[0];
     prover.finalize_setup();
@@ -829,9 +834,8 @@ fn test_program_prover_recursion_layer_verify() {
     log::info!("recursion layer verified natively; output registers: {output:?}");
 }
 
-/// Full GPU recursive pipeline, mirroring `prover_examples::recursion`'s
-/// `test_recursive_proving_pipeline_zksync_os` but with our test workload
-/// (hashed_fibonacci) and every proof produced by the GPU `ExecutionProver`:
+/// Full GPU recursive pipeline for the hashed_fibonacci test workload,
+/// with every proof produced by the GPU `ExecutionProver`:
 ///
 ///   base (unrolled, full-unsigned ISA)
 ///   → unrolled recursion loop (reduced ISA, fsv verifier binaries)
@@ -963,7 +967,11 @@ fn test_generate_sec100_cost_model_fixtures() {
     let guest = prover.add_binary_variants(
         base_binary,
         base_text,
-        &[(ExecutionKind::Unrolled, MachineType::FullUnsigned)],
+        &[(
+            ExecutionKind::Unrolled,
+            MachineType::FullUnsigned,
+            &[execution_prover::ProofProfile::Standard],
+        )],
         None,
     )[0];
     let mut add_verifier = |program| {
@@ -974,7 +982,11 @@ fn test_generate_sec100_cost_model_fixtures() {
         prover.add_binary_variants(
             guest.bin().to_vec(),
             guest.text().to_vec(),
-            &[(ExecutionKind::Unrolled, MachineType::Reduced)],
+            &[(
+                ExecutionKind::Unrolled,
+                MachineType::Reduced,
+                &[execution_prover::ProofProfile::Standard],
+            )],
             None,
         )[0]
     };
@@ -1202,10 +1214,9 @@ fn run_gpu_recursive_pipeline(
     force_first_layer: bool,
 ) {
     use crate::upstream::{
-        bridge_blake_mode, build_unified_stream, compute_end_params, estimate_verifier_cycles_for,
-        final_blake_mode, load_fsv_exact, native_verify_unified_in_mode,
-        native_verify_unrolled_in_mode, unified_switch_cycles, unrolled_blake_mode, FsvDescriptor,
-        FsvProgram, FsvRecursionChain, SecurityLevel, SoundnessMode,
+        build_unified_stream, compute_end_params, estimate_verifier_cycles_for, load_fsv_exact,
+        native_verify_unified_in_mode, native_verify_unrolled_in_mode, unified_switch_cycles,
+        BlakeMode, FsvDescriptor, FsvProgram, FsvRecursionChain, SecurityLevel, SoundnessMode,
     };
 
     let switch_cycles = unified_switch_cycles();
@@ -1216,13 +1227,17 @@ fn run_gpu_recursive_pipeline(
     let base_handle = prover.add_binary_variants(
         base_binary_image,
         base_text_section,
-        &[(ExecutionKind::Unrolled, MachineType::FullUnsigned)],
+        &[(
+            ExecutionKind::Unrolled,
+            MachineType::FullUnsigned,
+            &[execution_prover::ProofProfile::Standard],
+        )],
         None,
     )[0];
     let fsv_dir = artifact_root().join("tools/gkr_verifier/full_statement_verifiers");
-    let unrolled_blake = unrolled_blake_mode();
-    let bridge_blake = bridge_blake_mode();
-    let final_blake = final_blake_mode();
+    let unrolled_blake = BlakeMode::Compression;
+    let bridge_blake = BlakeMode::Compression;
+    let final_blake = BlakeMode::Compression;
     log::info!(
         "blake modes: unrolled={}, bridge={}, final={}",
         unrolled_blake.tag(),
@@ -1237,7 +1252,11 @@ fn run_gpu_recursive_pipeline(
         prover.add_binary_variants(
             guest.bin().to_vec(),
             guest.text().to_vec(),
-            &[(kind, MachineType::Reduced)],
+            &[(
+                kind,
+                MachineType::Reduced,
+                &[execution_prover::ProofProfile::Standard],
+            )],
             None,
         )[0]
     };
@@ -1384,38 +1403,6 @@ fn run_gpu_recursive_pipeline(
         "stage 5: final unified recursion proof verified ({} cycles); output registers: {output:?}",
         final_proof.executed_cycles()
     );
-
-    // Convergence experiment (opt-in): keep applying the final-blake unified
-    // recursion layer to its own proof and watch the cycle count settle at
-    // the self-verification fixpoint. RECURSION_EXTRA_FINAL_ROUNDS=N runs N
-    // more rounds; re-chaining the same program is a no-op by the chain rule.
-    let extra_rounds: u32 = std::env::var("RECURSION_EXTRA_FINAL_ROUNDS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0);
-    let (mut proof, mut setups) = (final_proof, final_setups);
-    for round in 0..extra_rounds {
-        let end_params = compute_end_params(&setups, proof.final_pc);
-        chain.extend(&end_params);
-        let (mut new_proof, new_setups) = prove_registered_on_gpu(
-            &mut prover,
-            &final_handle,
-            build_unified_stream(&setups, &proof, final_blake),
-        );
-        new_proof.set_recursion_chain(&chain);
-        native_verify_unified_in_mode(
-            build_unified_stream(&new_setups, &new_proof, verifier_common::BLAKE_MODE),
-            false,
-            SoundnessMode::PessimisticConjecture,
-        )
-        .expect("unified proof must verify");
-        log::info!(
-            "extra final round {round}: verified ({} cycles)",
-            new_proof.executed_cycles()
-        );
-        proof = new_proof;
-        setups = new_setups;
-    }
 }
 
 gpu_core::force_serial_libtest!();

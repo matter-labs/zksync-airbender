@@ -63,6 +63,31 @@ struct BackendSettings {
     /// Replay threads; the backend's default when absent.
     #[arg(long)]
     replay_threads: Option<usize>,
+    /// GPU device arena size; auto selects according to available device memory.
+    #[cfg(feature = "gpu")]
+    #[arg(long, value_enum, default_value = "auto")]
+    gpu_memory_preset: GpuMemoryPreset,
+}
+
+#[cfg(feature = "gpu")]
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum GpuMemoryPreset {
+    Auto,
+    #[value(name = "30gib")]
+    GiB30,
+    #[value(name = "21gib")]
+    GiB21,
+}
+
+#[cfg(feature = "gpu")]
+impl From<GpuMemoryPreset> for prover_pipeline::MemoryPreset {
+    fn from(preset: GpuMemoryPreset) -> Self {
+        match preset {
+            GpuMemoryPreset::Auto => Self::Auto,
+            GpuMemoryPreset::GiB30 => Self::GiB30,
+            GpuMemoryPreset::GiB21 => Self::GiB21,
+        }
+    }
 }
 
 /// `--soundness-mode` values: the [`SoundnessMode::cli_name`] spellings.
@@ -205,6 +230,11 @@ enum Commands {
         elf: Option<String>,
         #[clap(flatten)]
         soundness: SoundnessArgs,
+        /// Last stage whose trusted records are needed (the L1 wrap has no record).
+        #[arg(long, value_enum, default_value = "recursion-unified")]
+        target: ProofTarget,
+        #[arg(long, value_enum)]
+        backend: Option<ProverBackend>,
         #[arg(short, long)]
         output: String,
     },
@@ -301,6 +331,7 @@ fn parse_input_data(
     }
 }
 
+/// Construct the prover configuration from CLI backend settings.
 fn make_prover_config(
     soundness_mode: SoundnessMode,
     target: ProofTarget,
@@ -315,6 +346,8 @@ fn make_prover_config(
         ram_size: settings.ram_size,
         worker_threads: settings.worker_threads,
         replay_threads: settings.replay_threads,
+        #[cfg(feature = "gpu")]
+        gpu_memory_preset: settings.gpu_memory_preset.into(),
     }
 }
 
@@ -464,9 +497,9 @@ fn run_cli() {
             soundness: SoundnessArgs { soundness_mode },
             settings,
         } => {
+            let prover_config = make_prover_config(soundness_mode, target, backend, settings);
             let input_artifact = read_artifact(&proof);
             let source = program_source(bin, text, elf);
-            let prover_config = make_prover_config(soundness_mode, target, backend, settings);
 
             let mut prover = ProgramProver::new(source, prover_config)
                 .unwrap_or_else(|e| panic!("Failed to create prover: {}", e));
@@ -496,18 +529,32 @@ fn run_cli() {
                 trusted.as_ref(),
             )
             .unwrap_or_else(|e| panic!("Verification failed: {}", e));
-            println!("PROOF IS VALID. output={:?}", output);
+            if artifact.target == ProofTarget::L1 {
+                println!(
+                    "COMPRESSION SIDECAR AND CHAIN ARE VALID. Proth proof was not verified. output={:?}",
+                    output
+                );
+            } else {
+                println!("PROOF IS VALID. output={:?}", output);
+            }
         }
         Commands::TrustedParams {
             bin,
             text,
             elf,
             soundness: SoundnessArgs { soundness_mode },
+            target,
+            backend,
             output,
         } => {
             let source = program_source(bin, text, elf);
-            let params = prover_pipeline::compute_trusted_params(&source, soundness_mode)
-                .unwrap_or_else(|error| panic!("Trusted parameter construction failed: {error}"));
+            let params = prover_pipeline::compute_trusted_params(
+                &source,
+                soundness_mode,
+                target,
+                backend.unwrap_or_else(default_backend_for_build),
+            )
+            .unwrap_or_else(|error| panic!("Trusted parameter construction failed: {error}"));
             prover_pipeline::serialize_to_file(&params, &output);
         }
         Commands::Run {

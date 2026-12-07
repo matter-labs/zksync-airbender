@@ -3,8 +3,8 @@ use crate::upstream::{
     Blake2sGFunctionDelegationCircuit, Blake2sWithCompressionDelegationCircuit,
     JumpBranchSltCircuit, KeccakChi5DelegationCircuit, KeccakColumnParityDelegationCircuit,
     KeccakSpecial5DelegationCircuit, KeccakThetaRhoDelegationCircuit, LoadStoreSubwordOnlyCircuit,
-    LoadStoreWordOnlyCircuit, ShiftBinaryCircuit, UnifiedReducedMachineCircuit,
-    UnsignedMulDivCircuit,
+    LoadStoreWordOnlyCircuit, ProofProfile, ShiftBinaryCircuit, UnifiedReducedMachineCircuit,
+    UnifiedReducedMachineCircuit2_22, UnsignedMulDivCircuit,
 };
 use crate::MachineType;
 use circuit_common::GKRCircuitArtifact;
@@ -25,6 +25,7 @@ use common_constants::delegation_types::{
     blake2s_with_control::BLAKE2S_DELEGATION_CSR_REGISTER,
     keccak_special5::KECCAK_SPECIAL5_CSR_REGISTER,
 };
+use common_constants::rom::{RomGeometry, L1_WRAP_ROM, REGULAR_ROM};
 
 // log2 trace lengths of the circuits, usable in `const` contexts. The source of
 // truth is each circuit's `prover_config` (`trace_len_log2`); the
@@ -41,17 +42,24 @@ const JUMP_BRANCH_DOMAIN_SIZE_LOG2: u32 = 24;
 const SHIFT_BINARY_DOMAIN_SIZE_LOG2: u32 = 24;
 const LOAD_STORE_WORD_DOMAIN_SIZE_LOG2: u32 = 24;
 const LOAD_STORE_SUBWORD_DOMAIN_SIZE_LOG2: u32 = 24;
+const UNIFIED_REDUCED_MACHINE_2_22_DOMAIN_SIZE_LOG2: u32 = 22;
 const INITS_AND_TEARDOWNS_DOMAIN_SIZE_LOG2: u32 = inits_and_teardowns::TRACE_LEN_LOG2;
 const INITS_AND_TEARDOWNS_NUM_SETS: usize = inits_and_teardowns::NUM_INIT_AND_TEARDOWN_SETS;
 // One inline i&t "pair" allocates two sets (`allocate_inline_inits_and_teardowns_sets`).
 const UNIFIED_REDUCED_MACHINE_NUM_INIT_AND_TEARDOWN_SETS: usize =
     2 * <UnifiedReducedMachineCircuit as RiscVCycleCircuit<BabyBearField, true>>::NUM_INIT_AND_TEARDOWN_PAIRS;
 const MUL_DIV_UNSIGNED_DOMAIN_SIZE_LOG2: u32 = 23;
+const UNIFIED_REDUCED_MACHINE_2_22_NUM_INIT_AND_TEARDOWN_SETS: usize =
+    2 * <UnifiedReducedMachineCircuit2_22 as RiscVCycleCircuit<BabyBearField, true>>::NUM_INIT_AND_TEARDOWN_PAIRS;
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub enum CircuitType {
     Delegation(DelegationCircuitType),
     Unrolled(UnrolledCircuitType),
+    /// The 2^21-row Proth120 L1 wrap used by Pessimistic Conjecture.
+    L1Wrap21,
+    /// The 2^22-row Proth120 L1 wrap used by Ethproofs Soundness Calc.
+    L1Wrap22,
 }
 
 impl CircuitType {
@@ -61,13 +69,27 @@ impl CircuitType {
         compiled: &GKRCircuitArtifact<BabyBearField>,
         soundness_mode: SoundnessMode,
     ) -> ProverConfig {
+        if self.is_l1_wrap() {
+            return ProofProfile::L1Wrap
+                .prover_config(self.get_domain_size_log2() as usize, soundness_mode);
+        }
         self.geometry()
             .prover_config(compiled, SecurityLevel::Sec100, soundness_mode)
     }
 
-    /// This circuit's default-mode config at `level`, from its geometry alone.
+    /// The config pinned by the wrap identity, or the default-mode config at `level`.
     pub fn prover_config(&self, level: SecurityLevel) -> ProverConfig {
-        self.geometry().default_mode_prover_config(level)
+        match self {
+            Self::L1Wrap21 => ProofProfile::L1Wrap.prover_config(
+                self.get_domain_size_log2() as usize,
+                SoundnessMode::PessimisticConjecture,
+            ),
+            Self::L1Wrap22 => ProofProfile::L1Wrap.prover_config(
+                self.get_domain_size_log2() as usize,
+                SoundnessMode::EthproofsSoundnessCalc,
+            ),
+            _ => self.geometry().default_mode_prover_config(level),
+        }
     }
 
     /// Geometry declared by the circuit definition.
@@ -75,6 +97,9 @@ impl CircuitType {
         match self {
             Self::Delegation(delegation_type) => delegation_type.geometry(),
             Self::Unrolled(unrolled_type) => unrolled_type.geometry(),
+            Self::L1Wrap21 | Self::L1Wrap22 => {
+                panic!("Proth120 wrap configs come from ProofProfile::L1Wrap")
+            }
         }
     }
 
@@ -88,6 +113,8 @@ impl CircuitType {
         match self {
             Self::Delegation(delegation_type) => delegation_type.get_domain_size_log2(),
             Self::Unrolled(unrolled_type) => unrolled_type.get_domain_size_log2(),
+            Self::L1Wrap21 => 21,
+            Self::L1Wrap22 => 22,
         }
     }
 
@@ -96,6 +123,27 @@ impl CircuitType {
         match self {
             Self::Delegation(_) => panic!("delegation circuits do not have a circuit family idx"),
             Self::Unrolled(unrolled_type) => unrolled_type.get_family_idx(),
+            Self::L1Wrap21 | Self::L1Wrap22 => REDUCED_MACHINE_CIRCUIT_FAMILY_IDX,
+        }
+    }
+
+    pub const fn get_num_inits_and_teardowns_sets(&self) -> usize {
+        match self {
+            Self::Unrolled(circuit) => circuit.get_num_inits_and_teardowns_sets(),
+            Self::L1Wrap21 | Self::L1Wrap22 => 2,
+            Self::Delegation(_) => panic!("delegation circuits do not carry inits and teardowns"),
+        }
+    }
+
+    pub const fn is_l1_wrap(&self) -> bool {
+        matches!(self, Self::L1Wrap21 | Self::L1Wrap22)
+    }
+
+    /// The ROM geometry the circuit's load/store and decoder tables assume.
+    pub const fn rom(&self) -> RomGeometry {
+        match self {
+            Self::L1Wrap21 | Self::L1Wrap22 => L1_WRAP_ROM,
+            Self::Delegation(_) | Self::Unrolled(_) => REGULAR_ROM,
         }
     }
 }
@@ -235,10 +283,16 @@ pub enum UnrolledCircuitType {
     InitsAndTeardowns,
     Memory(UnrolledMemoryCircuitType),
     NonMemory(UnrolledNonMemoryCircuitType),
+    /// The 2^23 unified reduced-machine circuit of regular recursion.
     Unified,
+    /// The 2^22 unified reduced-machine circuit of the compression layers:
+    /// same family and definition as [`Self::Unified`], distinct geometry
+    /// (and so distinct setups, precomputations and proof shape).
+    Unified22,
 }
 
 impl UnrolledCircuitType {
+    /// See [`CircuitType::prover_config`].
     /// Geometry declared by the circuit definition.
     pub fn geometry(&self) -> CircuitGeometry {
         match self {
@@ -248,6 +302,10 @@ impl UnrolledCircuitType {
             Self::Unified => {
                 <UnifiedReducedMachineCircuit as RiscVCycleCircuit<BabyBearField, true>>::geometry()
             }
+            Self::Unified22 => <UnifiedReducedMachineCircuit2_22 as RiscVCycleCircuit<
+                BabyBearField,
+                true,
+            >>::geometry(),
         }
     }
 
@@ -263,6 +321,7 @@ impl UnrolledCircuitType {
             Self::Memory(circuit_type) => circuit_type.get_domain_size_log2(),
             Self::NonMemory(circuit_type) => circuit_type.get_domain_size_log2(),
             Self::Unified => UNIFIED_REDUCED_MACHINE_DOMAIN_SIZE_LOG2,
+            Self::Unified22 => UNIFIED_REDUCED_MACHINE_2_22_DOMAIN_SIZE_LOG2,
         }
     }
 
@@ -272,7 +331,7 @@ impl UnrolledCircuitType {
             Self::InitsAndTeardowns => INITS_AND_TEARDOWNS_FORMAL_CIRCUIT_FAMILY_IDX,
             Self::Memory(circuit_type) => circuit_type.get_family_idx(),
             Self::NonMemory(circuit_type) => circuit_type.get_family_idx(),
-            Self::Unified => REDUCED_MACHINE_CIRCUIT_FAMILY_IDX,
+            Self::Unified | Self::Unified22 => REDUCED_MACHINE_CIRCUIT_FAMILY_IDX,
         }
     }
 
@@ -284,6 +343,7 @@ impl UnrolledCircuitType {
             Self::InitsAndTeardowns => INITS_AND_TEARDOWNS_NUM_SETS,
             Self::Memory(_) | Self::NonMemory(_) => 0,
             Self::Unified => UNIFIED_REDUCED_MACHINE_NUM_INIT_AND_TEARDOWN_SETS,
+            Self::Unified22 => UNIFIED_REDUCED_MACHINE_2_22_NUM_INIT_AND_TEARDOWN_SETS,
         }
     }
 }
@@ -454,6 +514,7 @@ mod prover_config_tests {
             [
                 UnrolledCircuitType::InitsAndTeardowns,
                 UnrolledCircuitType::Unified,
+                UnrolledCircuitType::Unified22,
                 UnrolledCircuitType::Memory(UnrolledMemoryCircuitType::LoadStoreSubwordOnly),
                 UnrolledCircuitType::Memory(UnrolledMemoryCircuitType::LoadStoreWordOnly),
                 UnrolledCircuitType::NonMemory(UnrolledNonMemoryCircuitType::AddSubLuiAuipcMop),
@@ -464,6 +525,7 @@ mod prover_config_tests {
             .into_iter()
             .map(CircuitType::Unrolled),
         )
+        .chain([CircuitType::L1Wrap21, CircuitType::L1Wrap22])
         .collect();
         for circuit_type in all {
             for &level in SecurityLevel::ALL {

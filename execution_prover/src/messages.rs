@@ -1,9 +1,13 @@
 use crate::upstream::{BF, E4};
+use crate::OperationMode;
+use crate::ProofProfile;
 use common_constants::TimestampScalar;
 use crossbeam_channel::{Receiver, Sender};
 use execution_prover_model::circuit_type::CircuitType;
+use execution_prover_model::trace::UnrolledUnifiedTraceHost;
 use execution_prover_model::trace::{InitsAndTeardownsTraceHost, TracingDataHost};
 use fft::GoodAllocator;
+use std::alloc::Global;
 
 use crate::upstream::{
     DefaultTreeConstructor, FinalRegisterValue, GKRExternalChallenges, GKRProof,
@@ -42,6 +46,7 @@ pub enum WorkerResult<A: GoodAllocator> {
     TracingData(TracingData<A>),
     SimulationResult(SimulationResult),
     SnapshotReplayed(usize),
+    PartialTreeAllocator { sequence_id: usize, allocator: A },
     BackendWorkResult(WorkResult<A>),
 }
 
@@ -52,6 +57,26 @@ pub struct MemoryCommitmentRequest<A: GoodAllocator, P> {
     pub precomputations: P,
     pub inits_and_teardowns: Option<InitsAndTeardownsTraceHost<A>>,
     pub tracing_data: Option<TracingDataHost<A>>,
+
+    pub profile: ProofProfile,
+    pub partial_tree_allocator: Option<A>,
+}
+
+/// A commitment's partial Merkle trees, kept on the host so the proof of the
+/// same instance opens them instead of rebuilding them. The backend produces
+/// and interprets the nodes; the orchestrator moves them from the commitment
+/// to that instance's proof request.
+pub struct MemoryPartialTrees<A: GoodAllocator = Global> {
+    pub layout_version: u32,
+    pub circuit_type: CircuitType,
+    pub profile: ProofProfile,
+    pub log_domain_size: u32,
+    pub log_lde_factor: u32,
+    pub log_rows_per_leaf: u32,
+    pub log_tree_cap_size: u32,
+    pub reduction_layers: u32,
+    pub columns_count: usize,
+    pub nodes: Vec<[u32; 8], A>,
 }
 
 pub struct MemoryCommitmentResult<A: GoodAllocator> {
@@ -61,6 +86,7 @@ pub struct MemoryCommitmentResult<A: GoodAllocator> {
     pub inits_and_teardowns: Option<InitsAndTeardownsTraceHost<A>>,
     pub tracing_data: Option<TracingDataHost<A>>,
     pub merkle_tree_caps: Vec<MerkleTreeCapVarLength>,
+    pub memory_partial_trees: Option<MemoryPartialTrees<A>>,
 }
 
 pub struct SetupInitializationRequest<P> {
@@ -88,6 +114,10 @@ pub struct ProofRequest<A: GoodAllocator, P> {
     /// per coset, in natural order). The GPU backend builds a
     /// `GpuGKRMemoryCapTransfer` from these caps.
     pub memory_caps: Vec<MerkleTreeCapVarLength>,
+    /// The partial trees this circuit's commitment persisted, if any.
+    pub memory_partial_trees: Option<MemoryPartialTrees<A>>,
+
+    pub profile: ProofProfile,
 }
 
 pub struct ProofResult<A: GoodAllocator> {
@@ -97,9 +127,31 @@ pub struct ProofResult<A: GoodAllocator> {
     pub inits_and_teardowns: Option<InitsAndTeardownsTraceHost<A>>,
     pub tracing_data: Option<TracingDataHost<A>>,
     pub proof: GKRProof<BF, E4, DefaultTreeConstructor>,
+    pub memory_partial_trees: Option<Vec<[u32; 8], A>>,
 }
 
+pub struct L1WrapProofRequest<A: GoodAllocator, P> {
+    pub batch_id: u64,
+    pub circuit_type: CircuitType,
+    pub precomputations: P,
+    pub inits_and_teardowns: InitsAndTeardownsTraceHost<A>,
+    pub tracing_data: UnrolledUnifiedTraceHost<A>,
+    pub operation_mode: OperationMode,
+}
+
+pub struct L1WrapProofResult<A: GoodAllocator> {
+    pub batch_id: u64,
+    pub circuit_type: CircuitType,
+    pub inits_and_teardowns: InitsAndTeardownsTraceHost<A>,
+    pub tracing_data: UnrolledUnifiedTraceHost<A>,
+    pub result: crate::L1WrapResult,
+}
+
+// Same rationale as `WorkerResult` above: one request is sent and consumed per
+// backend job, so boxing `ProofRequest` would add a heap alloc per request.
+#[allow(clippy::large_enum_variant)]
 pub enum WorkRequest<A: GoodAllocator, P> {
+    L1WrapProof(L1WrapProofRequest<A, P>),
     MemoryCommitment(MemoryCommitmentRequest<A, P>),
     Proof(ProofRequest<A, P>),
     SetupInitialization(SetupInitializationRequest<P>),
@@ -108,6 +160,7 @@ pub enum WorkRequest<A: GoodAllocator, P> {
 impl<A: GoodAllocator, P> WorkRequest<A, P> {
     pub fn batch_id(&self) -> u64 {
         match self {
+            WorkRequest::L1WrapProof(request) => request.batch_id,
             WorkRequest::MemoryCommitment(request) => request.batch_id,
             WorkRequest::Proof(request) => request.batch_id,
             WorkRequest::SetupInitialization(request) => request.batch_id,
@@ -116,6 +169,7 @@ impl<A: GoodAllocator, P> WorkRequest<A, P> {
 
     pub fn circuit_type(&self) -> CircuitType {
         match self {
+            WorkRequest::L1WrapProof(request) => request.circuit_type,
             WorkRequest::MemoryCommitment(request) => request.circuit_type,
             WorkRequest::Proof(request) => request.circuit_type,
             WorkRequest::SetupInitialization(request) => request.circuit_type,
@@ -124,6 +178,7 @@ impl<A: GoodAllocator, P> WorkRequest<A, P> {
 
     pub fn sequence_id(&self) -> usize {
         match self {
+            WorkRequest::L1WrapProof(_) => 0,
             WorkRequest::MemoryCommitment(request) => request.sequence_id,
             WorkRequest::Proof(request) => request.sequence_id,
             WorkRequest::SetupInitialization(request) => request.sequence_id,
@@ -136,6 +191,7 @@ impl<A: GoodAllocator, P> WorkRequest<A, P> {
 // enum would add a heap alloc per work result for no steady-state benefit.
 #[allow(clippy::large_enum_variant)]
 pub enum WorkResult<A: GoodAllocator> {
+    L1WrapProof(L1WrapProofResult<A>),
     MemoryCommitment(MemoryCommitmentResult<A>),
     Proof(ProofResult<A>),
     SetupInitialization(SetupInitializationResult),
@@ -144,6 +200,7 @@ pub enum WorkResult<A: GoodAllocator> {
 impl<A: GoodAllocator> WorkResult<A> {
     pub fn circuit_type(&self) -> CircuitType {
         match self {
+            WorkResult::L1WrapProof(result) => result.circuit_type,
             WorkResult::MemoryCommitment(result) => result.circuit_type,
             WorkResult::Proof(result) => result.circuit_type,
             WorkResult::SetupInitialization(result) => result.circuit_type,
@@ -152,6 +209,7 @@ impl<A: GoodAllocator> WorkResult<A> {
 
     pub fn sequence_id(&self) -> usize {
         match self {
+            WorkResult::L1WrapProof(_) => 0,
             WorkResult::MemoryCommitment(result) => result.sequence_id,
             WorkResult::Proof(result) => result.sequence_id,
             WorkResult::SetupInitialization(result) => result.sequence_id,

@@ -7,11 +7,26 @@ on:
       - dev
       - av_gkr_compiler
   pull_request:
+  workflow_dispatch:
+    inputs:
+      lean_mode:
+        description: "Lean FV mode"
+        type: choice
+        options: [incremental, cold, kernel_replay]
+        default: incremental
 
 permissions: read-all
 
 jobs:
+  lean:
+    name: Lean FV
+    uses: ./.github/workflows/lean-formal-verification.yml
+    with:
+      cold: ${{ inputs.lean_mode == 'cold' }}
+      kernel_replay: ${{ inputs.lean_mode == 'kernel_replay' }}
+
   tests:
+    if: github.event_name != 'workflow_dispatch'
     name: tests
     runs-on: [matterlabs-ci-runner-high-performance]
     timeout-minutes: 90
@@ -27,9 +42,10 @@ jobs:
           rustup component add llvm-tools
       - name: Install cargo-binutils
         run: cargo install cargo-binutils --locked
-      - name: Fixture inventory and canonical encoding
+      - name: Fixture inventory, prover configs and canonical encoding
         run: |
           cargo test -p proof_fixtures --profile cli
+          cargo test -p setups --profile cli --lib prover_config_fixtures_are_current
           cargo test -p prover --features test --profile cli --test canonical_fixture_inputs canonical_fixture_encoding
       - name: GKR compiler feature tests
         env:
@@ -39,6 +55,13 @@ jobs:
         env:
           RUST_MIN_STACK: 1073741824
         run: cargo test -p full_statement_verifier --profile cli --features host_utils,verifiers --lib --test cost_model_trace --test unified
+      - name: Shared unified witness drift guard
+        env:
+          CI: "true"
+          RUST_MIN_STACK: 1073741824
+        run: |
+          cargo test -p unified_reduced_machine_2_22 --profile cli --lib test::witness_eval_fn_matches_sibling -- --exact
+          cargo test -p unified_reduced_machine_proth120_2_22 --profile cli --lib test::witness_eval_fn_matches_sibling -- --exact
       - name: Native verifier tests
         env:
           RUST_MIN_STACK: 1073741824
@@ -49,6 +72,7 @@ jobs:
         run: cargo test -p riscv_common
 
   formatting:
+    if: github.event_name != 'workflow_dispatch'
     name: cargo fmt
     runs-on: ubuntu-latest
     steps:
@@ -72,6 +96,7 @@ jobs:
           fi
 
   warnings:
+    if: github.event_name != 'workflow_dispatch'
     name: warnings (${{ matrix.name }})
     runs-on: ubuntu-latest
     strategy:
@@ -88,6 +113,10 @@ jobs:
             rustflags: "-D warnings -C target-cpu=x86-64-v4"
             # An explicit target keeps RUSTFLAGS off build scripts, which run on the runner's CPU.
             args: "--target x86_64-unknown-linux-gnu"
+          - name: host-features
+            rustflags: "-D warnings"
+            # gpu_core and gpu_ntt have no features of their own.
+            features: "--features $(python3 .github/scripts/clippy_features.py)"
     env:
       RUSTFLAGS: ${{ matrix.rustflags }}
       # no_cuda mode: the GPU crates skip their CMake/nvcc builds.
@@ -97,15 +126,17 @@ jobs:
       - uses: actions/checkout@v3
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
+          components: clippy
           rustflags: ""
           cache-key: ${{ matrix.name }}
       # The bench-only dev-dependency era_criterion_cuda of gpu_core and gpu_ntt needs a CUDA toolkit.
-      - name: Check
+      - name: Clippy
         run: |
-          cargo check --workspace --all-targets --exclude gpu_core --exclude gpu_ntt ${{ matrix.args }}
-          cargo check -p gpu_core -p gpu_ntt --lib ${{ matrix.args }}
+          cargo clippy --workspace --all-targets --exclude gpu_core --exclude gpu_ntt ${{ matrix.args }} ${{ matrix.features }}
+          cargo clippy -p gpu_core -p gpu_ntt --lib ${{ matrix.args }}
 
   check_verifiers:
+    if: github.event_name != 'workflow_dispatch'
     name: check_verifiers
     runs-on: [matterlabs-ci-runner-ultra-performance]
     steps:
@@ -134,6 +165,7 @@ jobs:
           fi
 
   check_circuit_verifiers:
+    if: github.event_name != 'workflow_dispatch'
     name: check_circuit_verifiers
     runs-on: [matterlabs-ci-runner-ultra-performance]
     steps:
@@ -160,7 +192,26 @@ jobs:
             exit 1
           fi
 
+  guest_clippy:
+    name: guest clippy
+    runs-on: [matterlabs-ci-runner-high-performance]
+    steps:
+      - uses: actions/checkout@93ea575cb5d8a053eaa0ac8fa3b40d7e05a33cc8 # v3
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          # rust-src: the root-workspace guest dependencies are linted with -Z build-std.
+          components: clippy, rust-src
+          target: riscv32i-unknown-none-elf
+          rustflags: ""
+      - name: Setup
+        # The verifier guests' toolchain is installed on demand from
+        # tools/gkr_verifier/rust-toolchain.toml; the default profile brings clippy.
+        run: rustup set profile default
+      - name: Clippy on every guest workspace
+        run: .github/scripts/guest_clippy.sh
+
   evm_verifier:
+    if: github.event_name != 'workflow_dispatch'
     name: evm_verifier
     runs-on: [matterlabs-ci-runner-c3d]
     timeout-minutes: 30
@@ -176,15 +227,24 @@ jobs:
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
-          version: v1.8.5
+          version: v1.9.0
+      - name: EVM verifier Rust tests and regeneration
+        run: |
+          cargo test -p verifier_evm --release
+          cargo test -p verifier_evm --release --test generate_contracts -- --ignored
+          cargo test -p verifier_evm --release --test flatten_calldata -- --ignored
       - name: EVM verifier Foundry tests
-        # Forge installs the solc version pinned in merged/foundry.toml.
-        # Preserve forge failures through the script's output filters.
-        run: bash -o pipefail verifier_evm/generated_contracts/run_merged.sh --no-gas
+        # The producer writes ignored negative projects with the same pinned compiler settings.
+        run: bash -o pipefail verifier_evm/generated_contracts/run_merged.sh
       - name: Fail if the generated contract or calldata changed
-        run: git diff --exit-code -- verifier_evm/
+        run: |
+          if [ -n "$(git status --porcelain -- verifier_evm/)" ]; then
+            git status --porcelain -- verifier_evm/
+            exit 1
+          fi
 
   cli_smoke_verify:
+    if: github.event_name != 'workflow_dispatch'
     name: cli_smoke_verify
     needs: fixture_build
     runs-on: [matterlabs-ci-runner-high-performance]
@@ -322,7 +382,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [pessimistic_conjecture, ethproofs_soundcalc]
-        stage: [circuits, base_unified, unrolled]
+        stage: [circuits, base_unified, unrolled, compression]
     defaults:
       run:
         shell: bash
@@ -350,8 +410,9 @@ jobs:
   pr-checks:
     name: pr-checks
     runs-on: ubuntu-latest
-    if: always()
+    if: always() && github.event_name != 'workflow_dispatch'
     needs:
+      - lean
       - tests
       - formatting
       - warnings

@@ -1735,43 +1735,8 @@ mod test {
     use test_utils::skip_if_ci;
 
     use super::*;
-    use crate::gkr_compiler::compile_delegation_circuit_into_gkr;
     use crate::gkr_compiler::compile_delegation_circuit_into_gkr_without_caches;
-    use crate::gkr_compiler::dump_ssa_witness_eval_form;
     use crate::utils::serialize_to_file;
-
-    #[test]
-    fn compile_keccak_special5_into_gkr() {
-        skip_if_ci!();
-        use ::field::baby_bear::base::BabyBearField;
-
-        let gkr_compiled = compile_delegation_circuit_into_gkr::<BabyBearField>(
-            &|cs| keccak_special5_delegation_circuit_table_addition_fn(cs),
-            &|cs| {
-                define_keccak_special5_delegation_circuit::<_, _, false>(cs);
-            },
-            22,
-        );
-
-        serialize_to_file(
-            &gkr_compiled,
-            "compiled_circuits/keccak_special5_layout_gkr.json",
-        );
-    }
-
-    #[test]
-    fn compile_keccak_special5_witness_graph() {
-        skip_if_ci!();
-        use ::field::baby_bear::base::BabyBearField;
-
-        let ssa_forms = dump_ssa_witness_eval_form::<BabyBearField>(
-            &|cs| keccak_special5_delegation_circuit_table_addition_fn(cs),
-            &|cs| {
-                define_keccak_special5_delegation_circuit::<_, _, false>(cs);
-            },
-        );
-        serialize_to_file(&ssa_forms, "compiled_circuits/keccak_special5_ssa_gkr.json");
-    }
 
     #[test]
     fn compile_keccak_special5_into_no_caches_gkr() {
@@ -1791,50 +1756,4 @@ mod test {
             "compiled_circuits/keccak_special5_layout_no_caches_gkr.json",
         );
     }
-
-    // #[test]
-    // fn stress_test_compile_keccak_special5() {
-    //     skip_if_ci!();
-    //     use crate::witness_placer::cs_debug_evaluator::CSDebugWitnessEvaluator;
-    //     fn to_u16_chunks(x: u64) -> [u16; 4] {
-    //         [
-    //             x as u16,
-    //             (x >> 16) as u16,
-    //             (x >> 32) as u16,
-    //             (x >> 48) as u16,
-    //         ]
-    //     }
-    //     for i in 0..DEBUG_INFO.len() {
-    //         println!("trying out debug info {i}/{}..", DEBUG_INFO.len());
-    //         unsafe {
-    //             update_select(i);
-    //             println!(
-    //                 "\tgiven_inputs: {:?}",
-    //                 DEBUG_INDEXES.map(|i| DEBUG_INPUT_STATE[i])
-    //             );
-    //             println!(
-    //                 "\t.           : {:?}",
-    //                 DEBUG_INDEXES.map(|i| to_u16_chunks(DEBUG_INPUT_STATE[i]))
-    //             );
-    //             println!(
-    //                 "\texpected_outputs: {:?}",
-    //                 DEBUG_INDEXES.map(|i| DEBUG_OUTPUT_STATE[i])
-    //             );
-    //             println!(
-    //                 "\t.               : {:?}",
-    //                 DEBUG_INDEXES.map(|i| to_u16_chunks(DEBUG_OUTPUT_STATE[i]))
-    //             );
-    //             println!(
-    //                 "\texpected control update (bitform): {:011b} -> {:011b}",
-    //                 DEBUG_CONTROL as u16, DEBUG_CONTROL_NEXT as u16
-    //             );
-    //         }
-    //         let mut cs = BasicAssembly::<Mersenne31Field>::new();
-    //         cs.witness_placer = Some(CSDebugWitnessEvaluator::new()); // necessary to debug witnessgen
-    //         define_keccak_special5_delegation_circuit::<_, _, true>(&mut cs);
-    //         let (circuit_output, _) = cs.finalize();
-    //         let _compiled =
-    //             OneRowCompiler::default().compile_to_evaluate_delegations(circuit_output, 20);
-    //     }
-    // }
 }

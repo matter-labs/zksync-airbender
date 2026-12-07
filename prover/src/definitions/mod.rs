@@ -55,14 +55,15 @@ impl SecurityLevel {
 pub enum SoundnessMode {
     /// The in-house capacity-conjecture accounting
     /// ([`PessimisticConjectureMode`](crate::gkr::whir::proximity_testing_modes::PessimisticConjectureMode):
-    /// one query at rate `ρ` is worth `log2(1/ρ)` bits, plus 20 % extra
-    /// queries; no folding-challenge or OOD proof of work): the production
+    /// one query at rate `ρ` is worth `log2(1/ρ)` bits, with a 20 % query-count
+    /// margin): the production
     /// ladders of `example_configs::pessimistic_conjecture`.
     PessimisticConjecture,
     /// Schedules certified at the security level by `ethereum/soundcalc`
-    /// (commit `2af5e7d`, 2026-09-21): a unique-decoding base round, Johnson
-    /// bound later rounds with an explicit multiplicity, a proof of work on
-    /// every folding challenge and on the single OOD sample of every oracle.
+    /// (commit `2af5e7d`, 2026-09-21): a unique-decoding or Johnson-bound base
+    /// round, Johnson-bound later rounds with an explicit multiplicity, and a
+    /// proof of work on every folding challenge and on the single OOD sample
+    /// of every oracle.
     /// See `example_configs::ethproofs_soundcalc`.
     EthproofsSoundnessCalc,
 }
@@ -73,8 +74,7 @@ impl SoundnessMode {
         SoundnessMode::EthproofsSoundnessCalc,
     ];
 
-    /// The mode of the configs proved and verified by default (every tracked
-    /// proof / verifier fixture).
+    /// The default mode when the caller does not specify one.
     pub const DEFAULT: SoundnessMode = SoundnessMode::PessimisticConjecture;
 
     /// Stable spelling accepted by command-line callers.
@@ -106,8 +106,7 @@ impl SoundnessMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProverConfigProfile {
     Standard,
-    L1Feeder,
-    EvmProductionPacked,
+    Compression,
 }
 
 /// The blake2s implementation a verifier program is built with: what a
@@ -121,9 +120,6 @@ pub enum BlakeMode {
     /// (`blake2_with_compression`): a Merkle level costs the main machine
     /// little more than reading its sibling.
     Compression,
-    /// The mixing function is delegated (`blake2_g_function`): one call per
-    /// G function, the rest of the compression on the main machine.
-    GFunction,
     /// The compression runs on the main machine with the special blake
     /// opcodes (`special_opcodes_extension`): hundreds of cycles each.
     BlakeSpecialOpcodes,
@@ -135,7 +131,6 @@ pub enum BlakeMode {
 impl BlakeMode {
     pub const ALL: &'static [BlakeMode] = &[
         BlakeMode::Compression,
-        BlakeMode::GFunction,
         BlakeMode::BlakeSpecialOpcodes,
         BlakeMode::Software,
     ];
@@ -144,7 +139,6 @@ impl BlakeMode {
     pub const fn tag(self) -> &'static str {
         match self {
             Self::Compression => "blake2_with_compression",
-            Self::GFunction => "blake2_g_function",
             Self::BlakeSpecialOpcodes => "special_opcodes_extension",
             Self::Software => "software",
         }
@@ -154,7 +148,6 @@ impl BlakeMode {
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "blake2_with_compression" | "compression" | "round" => Some(Self::Compression),
-            "blake2_g_function" | "g_function" => Some(Self::GFunction),
             "special_opcodes_extension" | "special_opcodes" | "spec" => {
                 Some(Self::BlakeSpecialOpcodes)
             }
@@ -171,7 +164,7 @@ impl BlakeMode {
     pub const fn merkle_compressions_are_expensive(self) -> bool {
         match self {
             Self::Compression => false,
-            Self::GFunction | Self::BlakeSpecialOpcodes | Self::Software => true,
+            Self::BlakeSpecialOpcodes | Self::Software => true,
         }
     }
 

@@ -20,7 +20,23 @@ pub const CIRCUITS: [&str; 14] = [
     "keccak_theta_rho",
     "keccak_chi5",
 ];
-pub const CHAINS: [&str; 4] = ["base", "unified", "unrolled", "unrolled_unified"];
+pub const CHAINS: [&str; 6] = [
+    "base",
+    "unified",
+    "unrolled",
+    "unrolled_unified",
+    "compression",
+    "l1",
+];
+
+pub fn circuits(mode_dir: &str) -> impl Iterator<Item = &'static str> {
+    let special: &'static [&'static str] = match mode_dir {
+        "pessimistic_conjecture" => &["compression", "compression_final"],
+        "ethproofs_soundcalc" => &["compression"],
+        _ => panic!("unknown soundness mode: {mode_dir}"),
+    };
+    CIRCUITS.into_iter().chain(special.iter().copied())
+}
 
 /// Repository root containing fixture data and its producer inputs.
 pub fn root() -> PathBuf {
@@ -46,10 +62,9 @@ pub fn circuit_proof(mode_dir: &str, circuit: &str) -> PathBuf {
 
 pub fn circuit_proof_in(repository_root: &Path, mode_dir: &str, circuit: &str) -> PathBuf {
     assert!(
-        MODES.contains(&mode_dir),
-        "unknown soundness mode: {mode_dir}"
+        circuits(mode_dir).any(|stem| stem == circuit),
+        "unknown circuit/mode: {circuit}/{mode_dir}"
     );
-    assert!(CIRCUITS.contains(&circuit), "unknown circuit: {circuit}");
     repository_root
         .join("fixtures/circuits")
         .join(mode_dir)
@@ -61,7 +76,10 @@ pub fn chain_artifact(mode_dir: &str, chain: &str) -> PathBuf {
         MODES.contains(&mode_dir),
         "unknown soundness mode: {mode_dir}"
     );
-    assert!(CHAINS.contains(&chain), "unknown chain: {chain}");
+    assert!(
+        CHAINS.contains(&chain),
+        "unknown chain for {mode_dir}: {chain}"
+    );
     root()
         .join("fixtures/chains")
         .join(mode_dir)
@@ -104,7 +122,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    fn assert_inventory(directory: &Path, stems: &[&str]) {
+    fn assert_inventory(directory: &Path, stems: impl Fn(&str) -> Vec<&'static str>) {
         let modes: BTreeSet<_> = std::fs::read_dir(directory)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -115,8 +133,8 @@ mod tests {
                 .unwrap()
                 .map(|entry| entry.unwrap().path())
                 .collect();
-            let expected: BTreeSet<_> = stems
-                .iter()
+            let expected: BTreeSet<_> = stems(mode)
+                .into_iter()
                 .map(|stem| directory.join(mode).join(format!("{stem}.json.zlib")))
                 .collect();
             assert_eq!(actual, expected);
@@ -125,7 +143,9 @@ mod tests {
 
     #[test]
     fn committed_fixture_inventory() {
-        assert_inventory(&root().join("fixtures/circuits"), &CIRCUITS);
-        assert_inventory(&root().join("fixtures/chains"), &CHAINS);
+        assert_inventory(&root().join("fixtures/circuits"), |mode| {
+            circuits(mode).collect()
+        });
+        assert_inventory(&root().join("fixtures/chains"), |_| CHAINS.to_vec());
     }
 }

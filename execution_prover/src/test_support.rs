@@ -3,15 +3,16 @@
 use crate::backend::{CircuitPrecomputation, ExecutionBackend};
 use crate::config::{BackendConfiguration, ExecutionProverConfiguration, SoundnessMode};
 use crate::messages::{
-    MemoryCommitmentResult, SetupInitializationResult, WorkBatch, WorkRequest, WorkResult,
-    WorkerResult,
+    MemoryCommitmentResult, MemoryPartialTrees, ProofResult, SetupInitializationResult, WorkBatch,
+    WorkRequest, WorkResult, WorkerResult,
 };
 use crate::setup::CanonicalCircuitSetup;
 use crate::upstream::{GKRCircuitArtifact, MerkleTreeCapVarLength, BF};
+use crate::ProofProfile;
 use execution_prover_model::allocator::CpuTraceAllocator;
 use execution_prover_model::circuit_type::CircuitType;
 use riscv_transpiler::jit::{JitRunnerRam, MemoryHolder, TraceChunk};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use worker::Worker;
@@ -21,14 +22,16 @@ const POOL_BLOCKS: usize = 64;
 static REQUESTS: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Clone)]
-pub(crate) struct TestPrecomputations(Arc<GKRCircuitArtifact<BF>>);
+pub(crate) struct TestPrecomputations(pub(crate) Option<Arc<GKRCircuitArtifact<BF>>>);
 
 impl CircuitPrecomputation for TestPrecomputations {
     fn compiled_circuit(&self) -> &Arc<GKRCircuitArtifact<BF>> {
-        &self.0
+        self.0
+            .as_ref()
+            .expect("L1Wrap has no BabyBear compiled circuit")
     }
 
-    fn setup_cap(&self) -> Option<MerkleTreeCapVarLength> {
+    fn setup_cap(&self, _profile: ProofProfile) -> Option<MerkleTreeCapVarLength> {
         None
     }
 }
@@ -57,6 +60,14 @@ impl BackendConfiguration for TestConfiguration {
 
 pub(crate) struct TestBackend {
     batches: Mutex<Vec<JoinHandle<()>>>,
+    active_batches: Arc<Mutex<std::collections::HashSet<u64>>>,
+    allocated_partial_trees: Arc<AtomicBool>,
+}
+
+impl TestBackend {
+    pub(crate) fn allocated_partial_trees(&self) -> bool {
+        self.allocated_partial_trees.load(Ordering::Relaxed)
+    }
 }
 
 impl Drop for TestBackend {
@@ -82,11 +93,17 @@ impl ExecutionBackend for TestBackend {
     ) -> Self {
         Self {
             batches: Mutex::new(Vec::new()),
+            active_batches: Default::default(),
+            allocated_partial_trees: Default::default(),
         }
     }
 
     fn allocate_trace_block(&self, bytes: usize) -> CpuTraceAllocator {
         CpuTraceAllocator::new(bytes)
+    }
+
+    fn persists_memory_partial_trees(&self, _profile: ProofProfile) -> bool {
+        true
     }
 
     fn allocate_memory(&self, ram: JitRunnerRam) -> Self::Memory {
@@ -101,17 +118,25 @@ impl ExecutionBackend for TestBackend {
         &self,
         circuit: CircuitType,
         setup: CanonicalCircuitSetup,
-        _soundness_mode: SoundnessMode,
+        _selection: SoundnessMode,
+        _profiles: &[ProofProfile],
     ) -> TestPrecomputations {
         let compiled_circuit = match setup {
+            CanonicalCircuitSetup::L1Wrap(_) => return TestPrecomputations(None),
             CanonicalCircuitSetup::Riscv(setup) => setup.compiled_circuit,
             CanonicalCircuitSetup::Delegation(setup) => setup.compiled_circuit,
         };
         assert_eq!(compiled_circuit.trace_len, circuit.get_domain_size());
-        TestPrecomputations(Arc::new(compiled_circuit))
+        TestPrecomputations(Some(Arc::new(compiled_circuit)))
     }
 
     fn submit(&self, batch: WorkBatch<CpuTraceAllocator, TestPrecomputations>) {
+        assert!(
+            self.active_batches.lock().unwrap().insert(batch.batch_id),
+            "test batch is already active"
+        );
+        let active_batches = self.active_batches.clone();
+        let allocated_partial_trees = Arc::clone(&self.allocated_partial_trees);
         self.batches
             .lock()
             .unwrap()
@@ -122,6 +147,18 @@ impl ExecutionBackend for TestBackend {
                         REQUESTS.fetch_add(1, Ordering::SeqCst);
                     }
                     let result = match request {
+                        WorkRequest::L1WrapProof(request) => {
+                            WorkResult::L1WrapProof(crate::messages::L1WrapProofResult {
+                                batch_id: request.batch_id,
+                                circuit_type: request.circuit_type,
+                                inits_and_teardowns: request.inits_and_teardowns,
+                                tracing_data: request.tracing_data,
+                                result: crate::L1WrapResult {
+                                    proof: empty_l1_proof(),
+                                    operation_mode: request.operation_mode,
+                                },
+                            })
+                        }
                         WorkRequest::SetupInitialization(request) => {
                             WorkResult::SetupInitialization(SetupInitializationResult {
                                 batch_id: request.batch_id,
@@ -130,9 +167,33 @@ impl ExecutionBackend for TestBackend {
                             })
                         }
                         WorkRequest::MemoryCommitment(request) => {
-                            let config = request
-                                .circuit_type
-                                .prover_config(prover::definitions::SecurityLevel::Sec100);
+                            let config = match request.profile {
+                                ProofProfile::Standard => request
+                                    .circuit_type
+                                    .prover_config(prover::definitions::SecurityLevel::Sec100),
+                                l1 => l1.prover_config(
+                                    request.circuit_type.get_domain_size_log2() as usize,
+                                    prover::definitions::SoundnessMode::PessimisticConjecture,
+                                ),
+                            };
+                            let memory_partial_trees =
+                                request.partial_tree_allocator.map(|allocator| {
+                                    let mut nodes = Vec::with_capacity_in(1, allocator);
+                                    nodes.push([0; 8]);
+                                    allocated_partial_trees.store(true, Ordering::Relaxed);
+                                    MemoryPartialTrees {
+                                        layout_version: 0,
+                                        circuit_type: request.circuit_type,
+                                        profile: request.profile,
+                                        log_domain_size: 0,
+                                        log_lde_factor: 0,
+                                        log_rows_per_leaf: 0,
+                                        log_tree_cap_size: 0,
+                                        reduction_layers: 0,
+                                        columns_count: 0,
+                                        nodes,
+                                    }
+                                });
                             WorkResult::MemoryCommitment(MemoryCommitmentResult {
                                 batch_id: request.batch_id,
                                 circuit_type: request.circuit_type,
@@ -145,16 +206,79 @@ impl ExecutionBackend for TestBackend {
                                     };
                                     config.lde_factor()
                                 ],
+                                memory_partial_trees,
                             })
                         }
-                        WorkRequest::Proof(_) => panic!("test backend only commits"),
+                        WorkRequest::Proof(request) => WorkResult::Proof(ProofResult {
+                            batch_id: request.batch_id,
+                            circuit_type: request.circuit_type,
+                            sequence_id: request.sequence_id,
+                            inits_and_teardowns: request.inits_and_teardowns,
+                            tracing_data: request.tracing_data,
+                            memory_partial_trees: request
+                                .memory_partial_trees
+                                .map(|trees| trees.nodes),
+                            proof: crate::upstream::GKRProof {
+                                external_challenges: request.external_challenges,
+                                final_explicit_evaluations: Default::default(),
+                                sumcheck_intermediate_values: Default::default(),
+                                whir_proof: empty_whir_proof(),
+                                grand_product_accumulator_computed: Default::default(),
+                                inits_and_teardowns_top_bits: Vec::new(),
+                                lookup_challenges_pow_nonce: 0,
+                            },
+                        }),
                     };
                     batch
                         .sender
                         .send(WorkerResult::BackendWorkResult(result))
                         .unwrap();
                 }
+                assert!(active_batches.lock().unwrap().remove(&batch.batch_id));
             }));
+    }
+}
+
+fn empty_whir_proof<
+    F: ::prover::field::PrimeField,
+    E: ::prover::field::FieldExtension<F> + ::prover::field::Field,
+    T: ::prover::merkle_trees::ColumnMajorMerkleTreeConstructor<F>,
+>() -> ::prover::gkr::whir::WhirPolyCommitProof<F, E, T> {
+    let empty_commitment = || ::prover::gkr::whir::WhirBaseLayerCommitmentAndQueries {
+        commitment: Default::default(),
+        num_columns: 0,
+        evals: vec![],
+        queries: vec![],
+    };
+    ::prover::gkr::whir::WhirPolyCommitProof {
+        setup_commitment: empty_commitment(),
+        memory_commitment: empty_commitment(),
+        witness_commitment: empty_commitment(),
+        batching_challenge_pow_nonce: 0,
+        base_sumcheck_polys: vec![],
+        base_folding_pow_nonces: vec![],
+        base_queries_pow_nonce: 0,
+        intermediate_whir_oracles: vec![],
+        final_monomials: vec![],
+        whir_schedule: Default::default(),
+    }
+}
+
+pub(crate) fn empty_l1_proof() -> crate::L1Proof {
+    use ::prover::field::{Field, Proth120};
+    crate::upstream::GKRProof {
+        external_challenges: crate::upstream::GKRExternalChallenges {
+            permutation_argument_linearization_challenges: [Proth120::ZERO;
+                ::prover::cs::definitions::NUM_PERMUTATION_ARGUMENT_KEY_PARTS - 1],
+            permutation_argument_additive_part: Proth120::ZERO,
+            _marker: Default::default(),
+        },
+        final_explicit_evaluations: Default::default(),
+        sumcheck_intermediate_values: Default::default(),
+        whir_proof: empty_whir_proof(),
+        grand_product_accumulator_computed: Default::default(),
+        inits_and_teardowns_top_bits: Vec::new(),
+        lookup_challenges_pow_nonce: 0,
     }
 }
 

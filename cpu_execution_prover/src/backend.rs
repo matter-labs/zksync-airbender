@@ -6,6 +6,7 @@ use execution_prover::config::ExecutionProverConfiguration;
 use execution_prover::config::SoundnessMode;
 use execution_prover::messages::WorkBatch;
 use execution_prover::setup::CanonicalCircuitSetup;
+use execution_prover::ProofProfile;
 use execution_prover_model::allocator::CpuTraceAllocator;
 use execution_prover_model::circuit_type::CircuitType;
 use riscv_transpiler::jit::{JitRunnerRam, MemoryHolder, TraceChunk};
@@ -37,6 +38,10 @@ impl ExecutionBackend for CpuBackend {
         CpuTraceAllocator::new(bytes)
     }
 
+    fn persists_memory_partial_trees(&self, _profile: ProofProfile) -> bool {
+        false
+    }
+
     fn allocate_memory(&self, ram: JitRunnerRam) -> Self::Memory {
         MemoryHolder::allocate_zeroed(ram, Global)
     }
@@ -51,9 +56,10 @@ impl ExecutionBackend for CpuBackend {
         &self,
         circuit: CircuitType,
         setup: CanonicalCircuitSetup,
-        soundness_mode: SoundnessMode,
+        selection: SoundnessMode,
+        profiles: &[ProofProfile],
     ) -> Self::Precomputations {
-        CpuCircuitPrecomputations::from_canonical(circuit, setup, soundness_mode)
+        CpuCircuitPrecomputations::from_canonical(circuit, setup, selection, profiles)
     }
 
     fn submit(&self, batch: WorkBatch<Self::Allocator, Self::Precomputations>) {

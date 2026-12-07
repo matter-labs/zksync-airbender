@@ -52,6 +52,29 @@ pub fn verify(
             }
         };
     }
+    #[cfg(feature = "miri_compression")]
+    let output = if name == "compression" {
+        match mode {
+            0 => flatten_output(
+                verifier::compression::pessimistic_conjecture::verify::<_, DebugErrorCreator>(
+                    &challenges,
+                    payload,
+                )
+                .expect("compression circuit verification failed"),
+            ),
+            1 => flatten_output(
+                verifier::compression::ethproofs_soundcalc::verify::<_, DebugErrorCreator>(
+                    &challenges,
+                    payload,
+                )
+                .expect("compression circuit verification failed"),
+            ),
+            _ => panic!("unknown compression mode: {mode}"),
+        }
+    } else {
+        verifier_common::gkr_fixture_circuits!(dispatch)
+    };
+    #[cfg(not(feature = "miri_compression"))]
     let output = verifier_common::gkr_fixture_circuits!(dispatch);
     assert!(
         payload.next().is_none(),
