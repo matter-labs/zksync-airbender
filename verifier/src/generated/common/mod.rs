@@ -1,17 +1,3 @@
-#![allow(
-    dead_code,
-    unused_imports,
-    unused_unsafe,
-    unused_assignments,
-    clippy::needless_range_loop,
-    clippy::too_many_arguments,
-    clippy::manual_div_ceil,
-    clippy::borrow_deref_ref,
-    clippy::identity_op,
-    clippy::missing_safety_doc,
-    clippy::duplicate_mod,
-    clippy::large_const_arrays
-)]
 use verifier_common::blake2s_u32::{DelegatedBlake2sState, BLAKE2S_DIGEST_SIZE_U32_WORDS};
 use verifier_common::errors::ErrorCreator;
 use verifier_common::field::baby_bear::base::BabyBearField;
@@ -31,10 +17,12 @@ pub fn read_reduced_field_el<I: NonDeterminismSource<BabyBearField>>(
     nd_source.read_field_element()
 }
 #[inline(always)]
+#[allow(dead_code)]
 pub fn read_field_el<I: NonDeterminismSource<BabyBearField>>(nd_source: &mut I) -> BabyBearExt4 {
     ext_from_nds::<BabyBearField, BabyBearExt4, I>(nd_source)
 }
 #[inline(always)]
+#[allow(dead_code)]
 pub fn read_field_els<I: NonDeterminismSource<BabyBearField>>(
     dst: &mut [BabyBearExt4],
     nd_source: &mut I,
@@ -46,17 +34,29 @@ pub fn read_field_els<I: NonDeterminismSource<BabyBearField>>(
     }
 }
 #[inline(always)]
+#[allow(dead_code)]
 pub fn draw_field_els_into<const BUF_CAP: usize>(
     ts: &mut TranscriptState,
     dst: &mut [BabyBearExt4],
+) {
+    let dst =
+        unsafe { &mut *(core::ptr::from_mut(dst) as *mut [core::mem::MaybeUninit<BabyBearExt4>]) };
+    draw_field_els_into_uninit::<BUF_CAP>(ts, dst);
+}
+#[doc = r" Variant of [`draw_field_els_into`] for a destination that is not initialized yet:"]
+#[doc = r" every element of `dst` is written."]
+#[inline(always)]
+pub fn draw_field_els_into_uninit<const BUF_CAP: usize>(
+    ts: &mut TranscriptState,
+    dst: &mut [core::mem::MaybeUninit<BabyBearExt4>],
 ) {
     let n = dst.len();
     let padded = (n * EXT_DEGREE).next_multiple_of(BLAKE2S_DIGEST_SIZE_U32_WORDS);
     assert!(padded <= BUF_CAP, "draw buffer too small");
     let mut words = LazyVec::<u32, BUF_CAP>::new();
+    ts.draw_raw_into_uninit(&mut words.spare_capacity_mut()[..padded]);
     unsafe {
         words.set_len(padded);
-        ts.draw_raw(words.as_mut_slice());
     }
     let mut i = 0;
     while i < n {
@@ -65,8 +65,11 @@ pub fn draw_field_els_into<const BUF_CAP: usize>(
             (words.as_slice().as_ptr().add(base) as *const [u32; EXT_DEGREE]).as_ref_unchecked()
         };
         unsafe {
-            *dst.get_unchecked_mut(i) =
-                ext_from_raw_words::<BabyBearField, BabyBearExt4, EXT_DEGREE>(raw);
+            dst.get_unchecked_mut(i).write(ext_from_raw_words::<
+                BabyBearField,
+                BabyBearExt4,
+                EXT_DEGREE,
+            >(raw));
         }
         i += 1;
     }
@@ -74,12 +77,32 @@ pub fn draw_field_els_into<const BUF_CAP: usize>(
 #[inline(always)]
 pub fn draw_single_field_el(ts: &mut TranscriptState) -> BabyBearExt4 {
     let mut words = LazyVec::<u32, BLAKE2S_DIGEST_SIZE_U32_WORDS>::new();
+    ts.draw_raw_into_uninit(words.spare_capacity_mut());
     unsafe {
         words.set_len(BLAKE2S_DIGEST_SIZE_U32_WORDS);
-        ts.draw_raw(words.as_mut_slice());
     }
     let raw = unsafe { words.as_array::<EXT_DEGREE>() };
     ext_from_raw_words::<BabyBearField, BabyBearExt4, EXT_DEGREE>(raw)
+}
+#[doc = r" Variant of [`draw_single_field_el`] that first moves past the digest the preceding"]
+#[doc = r" raw draw emitted. Matches the prover's `draw_fresh_random_field_els`."]
+#[inline(always)]
+pub fn draw_fresh_single_field_el(ts: &mut TranscriptState) -> BabyBearExt4 {
+    ts.advance();
+    draw_single_field_el(ts)
+}
+#[doc = r" Variant of [`draw_field_els_into`] that first moves past the digest the preceding"]
+#[doc = r" draw emitted (`seed = H(seed)`), so a draw that directly follows another draw never"]
+#[doc = r" re-emits its words. Matches the prover's `draw_fresh_random_field_els` — used for"]
+#[doc = r" the packing coordinates drawn right after the GKR phase, which ends with a draw."]
+#[inline(always)]
+#[allow(dead_code)]
+pub fn draw_fresh_field_els_into<const BUF_CAP: usize>(
+    ts: &mut TranscriptState,
+    dst: &mut [BabyBearExt4],
+) {
+    ts.advance();
+    draw_field_els_into::<BUF_CAP>(ts, dst);
 }
 #[doc = r" Variant of [`draw_field_els_into`] used immediately after a `read_and_verify_pow`:"]
 #[doc = r" the first drawn word was consumed by the PoW, so we draw one extra word and skip it."]
@@ -89,13 +112,24 @@ pub fn draw_field_els_into_after_pow<const BUF_CAP: usize>(
     ts: &mut TranscriptState,
     dst: &mut [BabyBearExt4],
 ) {
+    let dst =
+        unsafe { &mut *(core::ptr::from_mut(dst) as *mut [core::mem::MaybeUninit<BabyBearExt4>]) };
+    draw_field_els_into_uninit_after_pow::<BUF_CAP>(ts, dst);
+}
+#[doc = r" Variant of [`draw_field_els_into_after_pow`] for a destination that is not"]
+#[doc = r" initialized yet: every element of `dst` is written."]
+#[inline(always)]
+pub fn draw_field_els_into_uninit_after_pow<const BUF_CAP: usize>(
+    ts: &mut TranscriptState,
+    dst: &mut [core::mem::MaybeUninit<BabyBearExt4>],
+) {
     let n = dst.len();
     let padded = (n * EXT_DEGREE + 1).next_multiple_of(BLAKE2S_DIGEST_SIZE_U32_WORDS);
     assert!(padded <= BUF_CAP, "draw buffer too small");
     let mut words = LazyVec::<u32, BUF_CAP>::new();
+    ts.draw_raw_into_uninit(&mut words.spare_capacity_mut()[..padded]);
     unsafe {
         words.set_len(padded);
-        ts.draw_raw(words.as_mut_slice());
     }
     let mut i = 0;
     while i < n {
@@ -104,8 +138,11 @@ pub fn draw_field_els_into_after_pow<const BUF_CAP: usize>(
             (words.as_slice().as_ptr().add(base) as *const [u32; EXT_DEGREE]).as_ref_unchecked()
         };
         unsafe {
-            *dst.get_unchecked_mut(i) =
-                ext_from_raw_words::<BabyBearField, BabyBearExt4, EXT_DEGREE>(raw);
+            dst.get_unchecked_mut(i).write(ext_from_raw_words::<
+                BabyBearField,
+                BabyBearExt4,
+                EXT_DEGREE,
+            >(raw));
         }
         i += 1;
     }
@@ -116,9 +153,9 @@ pub fn draw_field_els_into_after_pow<const BUF_CAP: usize>(
 #[inline(always)]
 pub fn draw_single_field_el_after_pow(ts: &mut TranscriptState) -> BabyBearExt4 {
     let mut words = LazyVec::<u32, BLAKE2S_DIGEST_SIZE_U32_WORDS>::new();
+    ts.draw_raw_into_uninit(words.spare_capacity_mut());
     unsafe {
         words.set_len(BLAKE2S_DIGEST_SIZE_U32_WORDS);
-        ts.draw_raw(words.as_mut_slice());
     }
     let raw = unsafe {
         (words.as_slice().as_ptr().add(1) as *const [u32; EXT_DEGREE]).as_ref_unchecked()
@@ -130,7 +167,7 @@ pub fn dot_eq<const N: usize>(values: &[BabyBearExt4; N], eq: &[BabyBearExt4; N]
     let mut result = BabyBearExt4::ZERO;
     for i in 0..N {
         let mut t = unsafe { *values.get_unchecked(i) };
-        field_ops::mul_assign(&mut t, &*unsafe { eq.get_unchecked(i) });
+        field_ops::mul_assign(&mut t, unsafe { eq.get_unchecked(i) });
         field_ops::add_assign(&mut result, &t);
     }
     result
@@ -184,10 +221,6 @@ pub fn verify_sumcheck_rounds<
     let mut eq_prefactor = BabyBearExt4::ONE;
     let coeff_data_words = SUMCHECK_POLY_COEFFS * EXT_DEGREE;
     let mut commit_buf = CommitBuf::<COMMIT_BUF>::new();
-    let mut draw_buf = LazyVec::<u32, BLAKE2S_DIGEST_SIZE_U32_WORDS>::new();
-    unsafe {
-        draw_buf.set_len(BLAKE2S_DIGEST_SIZE_U32_WORDS);
-    }
     for round in 0..NUM_ROUNDS {
         {
             let mut i = 0;
@@ -196,48 +229,45 @@ pub fn verify_sumcheck_rounds<
                 i += 1;
             }
         }
-        let coeffs: [BabyBearExt4; 4] =
-            unsafe { *commit_buf.data_as::<[BabyBearExt4; 4]>(1).as_ptr() };
-        let p0 = coeffs[0];
-        let mut p1 = coeffs[0];
-        field_ops::add_assign(&mut p1, &coeffs[1]);
-        field_ops::add_assign(&mut p1, &coeffs[2]);
-        field_ops::add_assign(&mut p1, &coeffs[3]);
-        let mut sum = p0;
-        field_ops::add_assign(&mut sum, &p1);
-        field_ops::mul_assign(&mut sum, &eq_prefactor);
-        if sum != claim {
-            return Err(E::gkr_sumcheck_round_failed(layer_idx, round));
+        {
+            let coeffs: [BabyBearExt4; 4] = unsafe { commit_buf.read_one::<[BabyBearExt4; 4]>() };
+            let p0 = coeffs[0];
+            let mut p1 = coeffs[0];
+            field_ops::add_assign(&mut p1, &coeffs[1]);
+            field_ops::add_assign(&mut p1, &coeffs[2]);
+            field_ops::add_assign(&mut p1, &coeffs[3]);
+            let mut sum = p0;
+            field_ops::add_assign(&mut sum, &p1);
+            field_ops::mul_assign(&mut sum, &eq_prefactor);
+            if sum != claim {
+                return Err(E::gkr_sumcheck_round_failed(layer_idx, round));
+            }
         }
         ts.commit(&mut commit_buf, coeff_data_words);
-        ts.draw_raw(draw_buf.as_mut_slice());
+        let coeffs: [BabyBearExt4; 4] = unsafe { commit_buf.read_one::<[BabyBearExt4; 4]>() };
         let r_k = {
             let raw = unsafe {
-                (draw_buf.as_slice().as_ptr() as *const [u32; EXT_DEGREE]).as_ref_unchecked()
+                (ts.draw_digest().as_ptr() as *const [u32; EXT_DEGREE]).as_ref_unchecked()
             };
             ext_from_raw_words::<BabyBearField, BabyBearExt4, EXT_DEGREE>(raw)
         };
         {
-            let mut result = coeffs[3];
-            field_ops::mul_assign(&mut result, &r_k);
-            field_ops::add_assign(&mut result, &coeffs[2]);
-            field_ops::mul_assign(&mut result, &r_k);
-            field_ops::add_assign(&mut result, &coeffs[1]);
-            field_ops::mul_assign(&mut result, &r_k);
-            field_ops::add_assign(&mut result, &coeffs[0]);
-            claim = result;
+            let mut h2 = coeffs[2];
+            field_ops::add_assign_product(&mut h2, &coeffs[3], &r_k);
+            let mut h1 = coeffs[1];
+            field_ops::add_assign_product(&mut h1, &h2, &r_k);
+            let mut h0 = coeffs[0];
+            field_ops::add_assign_product(&mut h0, &h1, &r_k);
+            claim = h0;
         }
         {
             let p = unsafe { *challenges.get_unchecked(round) };
-            let mut one_minus_r = BabyBearExt4::ONE;
-            field_ops::sub_assign(&mut one_minus_r, &r_k);
-            let mut one_minus_p = BabyBearExt4::ONE;
-            field_ops::sub_assign(&mut one_minus_p, &p);
-            let mut t = one_minus_r;
-            field_ops::mul_assign(&mut t, &one_minus_p);
-            let mut rp = r_k;
-            field_ops::mul_assign(&mut rp, &p);
-            field_ops::add_assign(&mut t, &rp);
+            let mut t = r_k;
+            field_ops::mul_assign(&mut t, &p);
+            field_ops::double(&mut t);
+            field_ops::sub_assign(&mut t, &r_k);
+            field_ops::sub_assign(&mut t, &p);
+            field_ops::add_assign_base(&mut t, &BabyBearField::ONE);
             eq_prefactor = t;
         }
         unsafe { *challenges.get_unchecked_mut(round) = r_k };
@@ -271,7 +301,8 @@ pub fn fold_standard_claims<const NUM_ADDRS: usize, const ADDRS: usize, const BU
     }
 }
 #[inline(always)]
-#[allow(unused_variables)]
+#[allow(clippy::missing_safety_doc)]
+#[allow(dead_code)]
 pub unsafe fn eval_linear_relation(
     evals: &[[BabyBearExt4; 1]],
     terms: &[(usize, usize)],
@@ -290,7 +321,8 @@ pub unsafe fn eval_linear_relation(
     result
 }
 #[inline(always)]
-#[allow(unused_variables)]
+#[allow(clippy::missing_safety_doc)]
+#[allow(dead_code)]
 pub unsafe fn eval_vector_lookup(
     evals: &[[BabyBearExt4; 1]],
     alpha: BabyBearExt4,
@@ -324,7 +356,8 @@ pub unsafe fn eval_vector_lookup(
     result
 }
 #[inline(always)]
-#[allow(unused_variables)]
+#[allow(clippy::missing_safety_doc)]
+#[allow(dead_code)]
 pub unsafe fn eval_max_quadratic(
     evals: &[[BabyBearExt4; 1]],
     quad_outer: &[(usize, usize)],
@@ -366,16 +399,25 @@ pub unsafe fn eval_max_quadratic(
     }
     val
 }
+#[allow(dead_code)]
 pub const ME_OP_ADD_BASE_CONST: usize = 0;
+#[allow(dead_code)]
 pub const ME_OP_ADD_EVAL: usize = 1;
+#[allow(dead_code)]
 pub const ME_OP_ADD_ONE_MINUS_EVAL: usize = 2;
+#[allow(dead_code)]
 pub const ME_OP_CH_MUL_EVAL: usize = 3;
+#[allow(dead_code)]
 pub const ME_OP_CH_MUL_CONST: usize = 4;
+#[allow(dead_code)]
 pub const ME_OP_CH_MUL_EVAL_PLUS_CONST: usize = 5;
+#[allow(dead_code)]
 pub const ME_OP_CH_MUL_EVAL_PLUS_DYN: usize = 6;
+#[allow(dead_code)]
 pub const ME_OP_BYTE_VALUE_PAIR: usize = 7;
 #[inline(always)]
-#[allow(unused_variables)]
+#[allow(clippy::missing_safety_doc)]
+#[allow(dead_code)]
 pub unsafe fn eval_memory_expr(
     evals: &[[BabyBearExt4; 1]],
     challenges: &[BabyBearExt4],
@@ -461,38 +503,40 @@ pub unsafe fn eval_memory_expr(
     result
 }
 #[inline(always)]
-#[allow(unused_variables)]
+#[allow(clippy::missing_safety_doc)]
 pub unsafe fn compute_claim<const N: usize>(
     output_claims: &[BabyBearExt4],
     descs: &[(usize, usize, usize); N],
     batch_base: BabyBearExt4,
 ) -> BabyBearExt4 {
     let mut combined = BabyBearExt4::ZERO;
-    let mut current_batch = BabyBearExt4::ONE;
-    let mut i = 0;
-    while i < N {
+    let mut i = N;
+    while i > 0 {
+        i -= 1;
         let (n, o0, o1) = unsafe { *descs.get_unchecked(i) };
         if n == 0 {
-            field_ops::mul_assign(&mut current_batch, &batch_base);
+            field_ops::mul_assign(&mut combined, &batch_base);
         } else if n == 1 {
             let claim = *output_claims.get_unchecked(o0);
-            let mut t = current_batch;
-            field_ops::mul_assign(&mut t, &claim);
-            field_ops::add_assign(&mut combined, &t);
-            field_ops::mul_assign(&mut current_batch, &batch_base);
+            {
+                let mut h = claim;
+                field_ops::add_assign_product(&mut h, &combined, &batch_base);
+                combined = h;
+            }
         } else {
             let c0 = *output_claims.get_unchecked(o0);
-            let mut t0 = current_batch;
-            field_ops::mul_assign(&mut t0, &c0);
-            field_ops::add_assign(&mut combined, &t0);
-            field_ops::mul_assign(&mut current_batch, &batch_base);
             let c1 = *output_claims.get_unchecked(o1);
-            let mut t1 = current_batch;
-            field_ops::mul_assign(&mut t1, &c1);
-            field_ops::add_assign(&mut combined, &t1);
-            field_ops::mul_assign(&mut current_batch, &batch_base);
+            {
+                let mut h = c1;
+                field_ops::add_assign_product(&mut h, &combined, &batch_base);
+                combined = h;
+            }
+            {
+                let mut h = c0;
+                field_ops::add_assign_product(&mut h, &combined, &batch_base);
+                combined = h;
+            }
         }
-        i += 1;
     }
     combined
 }
@@ -513,19 +557,19 @@ pub fn compute_tree_index(
     }
 }
 #[inline(always)]
+#[doc = r" One WHIR sumcheck step: read and check the round polynomial, commit it,"]
+#[doc = r" draw the folding challenge (after a `folding_pow_bits`-bit proof of work"]
+#[doc = r" when the round gates its folding draws)."]
 pub fn verify_whir_sumcheck_step<I: NonDeterminismSource<BabyBearField>, E: ErrorCreator>(
     ts: &mut TranscriptState,
     claim: BabyBearExt4,
     round: usize,
+    folding_pow_bits: u32,
     nd_source: &mut I,
 ) -> Result<(BabyBearExt4, BabyBearExt4), E::Error> {
     const WHIR_SC_DATA_WORDS: usize = 3 * EXT_DEGREE;
-    const WHIR_SC_COMMIT_BUF: usize = {
-        let total = BLAKE2S_DIGEST_SIZE_U32_WORDS + WHIR_SC_DATA_WORDS;
-        (total + ::verifier_common::blake2s_u32::BLAKE2S_BLOCK_SIZE_U32_WORDS - 1)
-            / ::verifier_common::blake2s_u32::BLAKE2S_BLOCK_SIZE_U32_WORDS
-            * ::verifier_common::blake2s_u32::BLAKE2S_BLOCK_SIZE_U32_WORDS
-    };
+    const WHIR_SC_COMMIT_BUF: usize = WHIR_SC_DATA_WORDS
+        .next_multiple_of(::verifier_common::blake2s_u32::BLAKE2S_BLOCK_SIZE_U32_WORDS);
     let mut buf = CommitBuf::<WHIR_SC_COMMIT_BUF>::new();
     {
         let mut i = 0;
@@ -546,7 +590,12 @@ pub fn verify_whir_sumcheck_step<I: NonDeterminismSource<BabyBearField>, E: Erro
         return Err(E::whir_sumcheck_failed(round));
     }
     ts.commit(&mut buf, WHIR_SC_DATA_WORDS);
-    let alpha = draw_single_field_el(ts);
+    let alpha = if folding_pow_bits > 0 {
+        ::verifier_common::whir::read_and_verify_pow::<I>(ts, folding_pow_bits, nd_source);
+        draw_single_field_el_after_pow(ts)
+    } else {
+        draw_single_field_el(ts)
+    };
     let mut new_claim = c2;
     field_ops::mul_assign(&mut new_claim, &alpha);
     field_ops::add_assign(&mut new_claim, &c1);
@@ -611,16 +660,17 @@ pub fn eval_multilinear_with_monomial_tensor(
     let mut result = unsafe { *coeffs.get_unchecked(0) };
     let mut i = 1;
     while i < n {
-        let mut term = unsafe { *coeffs.get_unchecked(i) };
+        let term = unsafe { *coeffs.get_unchecked(i) };
         let w = unsafe { *weights.get_unchecked(i) };
-        field_ops::mul_assign(&mut term, &w);
-        field_ops::add_assign(&mut result, &term);
+        field_ops::add_assign_product(&mut result, &term, &w);
         i += 1;
     }
     result
 }
-pub const MAX_HIGH_POWERS: usize = 16usize;
+#[allow(dead_code)]
+pub const MAX_HIGH_POWERS: usize = 32usize;
 #[inline(always)]
+#[allow(dead_code)]
 pub fn bitreverse_inplace<T: Copy>(arr: &mut [T]) {
     let n = arr.len();
     if n <= 1 {
@@ -642,6 +692,7 @@ pub fn bitreverse_inplace<T: Copy>(arr: &mut [T]) {
 }
 #[doc = r" Compute bit-reversed high powers of the set-generator inverse for fold_coset."]
 #[inline(always)]
+#[allow(dead_code)]
 pub fn compute_high_powers_offsets(
     fold_steps: usize,
     dst: &mut LazyVec<BabyBearField, MAX_HIGH_POWERS>,
@@ -659,15 +710,17 @@ pub fn compute_high_powers_offsets(
     bitreverse_inplace(&mut dst.as_mut_slice()[..count]);
 }
 #[inline(always)]
+#[allow(dead_code)]
 pub fn ext_from_raw_word_slice(words: &[u32]) -> BabyBearExt4 {
     debug_assert!(words.len() >= EXT_DEGREE);
     let raw = unsafe { (words.as_ptr() as *const [u32; EXT_DEGREE]).as_ref_unchecked() };
     ext_from_raw_words::<BabyBearField, BabyBearExt4, EXT_DEGREE>(raw)
 }
 #[inline(always)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::missing_safety_doc)]
+#[allow(dead_code)]
 pub unsafe fn read_and_batch_leaf<I: NonDeterminismSource<BabyBearField>>(
-    hash_buf: &mut [u32],
+    hash_buf: &mut [core::mem::MaybeUninit<u32>],
     num_columns: usize,
     gamma_powers: &[BabyBearExt4],
     gamma_offset: usize,
@@ -680,19 +733,26 @@ pub unsafe fn read_and_batch_leaf<I: NonDeterminismSource<BabyBearField>>(
         let gamma = *gamma_powers.get_unchecked(gamma_offset + col);
         let idx = col * 2;
         let raw = read_reduced_field_el::<I>(nd_source);
-        *hash_buf.get_unchecked_mut(idx) = raw.as_u32_raw_repr();
+        hash_buf.get_unchecked_mut(idx).write(raw.as_u32_raw_repr());
         let base_val = raw;
         field_ops::add_assign_product_with_base(&mut *acc0, &gamma, &base_val);
         let raw = read_reduced_field_el::<I>(nd_source);
-        *hash_buf.get_unchecked_mut(idx + 1) = raw.as_u32_raw_repr();
+        hash_buf
+            .get_unchecked_mut(idx + 1)
+            .write(raw.as_u32_raw_repr());
         let base_val = raw;
         field_ops::add_assign_product_with_base(&mut *acc1, &gamma, &base_val);
         col += 1;
     }
 }
 #[inline(always)]
-pub fn fold_whir_accumulator<const MAX_POW: usize>(
-    acc: &mut ::verifier_common::whir::WhirAccumulator<BabyBearExt4, MAX_POW>,
+pub fn fold_whir_accumulator<const MAX_POW: usize, const MAX_OOD: usize>(
+    acc: &mut ::verifier_common::whir::WhirAccumulator<
+        BabyBearField,
+        BabyBearExt4,
+        MAX_POW,
+        MAX_OOD,
+    >,
     alpha: BabyBearExt4,
     z_initial: &[BabyBearExt4],
 ) {
@@ -721,10 +781,28 @@ pub fn fold_whir_accumulator<const MAX_POW: usize>(
         }
         i += 1;
     }
+    let n = acc.base_pow_entries.len();
+    let mut i = 0;
+    while i < n {
+        unsafe {
+            let entry = acc.base_pow_entries.get_unchecked_mut(i);
+            let s = entry.current_scalar;
+            let mut eq = one_minus_alpha;
+            field_ops::add_assign_product_with_base(&mut eq, &alpha_coeff, &s);
+            field_ops::mul_assign(&mut entry.prefactor, &eq);
+            field_ops::square(&mut entry.current_scalar);
+        }
+        i += 1;
+    }
 }
 #[inline(always)]
-pub fn push_whir_pow_entry<const MAX_POW: usize>(
-    acc: &mut ::verifier_common::whir::WhirAccumulator<BabyBearExt4, MAX_POW>,
+pub fn push_whir_pow_entry<const MAX_POW: usize, const MAX_OOD: usize>(
+    acc: &mut ::verifier_common::whir::WhirAccumulator<
+        BabyBearField,
+        BabyBearExt4,
+        MAX_POW,
+        MAX_OOD,
+    >,
     current_scalar: BabyBearExt4,
     coefficient: BabyBearExt4,
 ) {
@@ -735,7 +813,66 @@ pub fn push_whir_pow_entry<const MAX_POW: usize>(
     });
 }
 #[inline(always)]
-#[allow(clippy::too_many_arguments)]
+pub fn push_whir_base_pow_entry<const MAX_POW: usize, const MAX_OOD: usize>(
+    acc: &mut ::verifier_common::whir::WhirAccumulator<
+        BabyBearField,
+        BabyBearExt4,
+        MAX_POW,
+        MAX_OOD,
+    >,
+    current_scalar: BabyBearField,
+    coefficient: BabyBearExt4,
+) {
+    acc.base_pow_entries
+        .push(::verifier_common::whir::WhirBasePowEntry {
+            current_scalar,
+            prefactor: BabyBearExt4::ONE,
+            coefficient,
+        });
+}
+#[doc = r" Read one base leaf (two values per column), batch it into"]
+#[doc = r" `acc0` / `acc1` and leave its hash in the hasher state."]
+#[inline(always)]
+#[allow(clippy::too_many_arguments, clippy::missing_safety_doc)]
+#[allow(dead_code)]
+pub unsafe fn read_and_hash_oracle_leaf<
+    I: NonDeterminismSource<BabyBearField>,
+    const BUF_SIZE: usize,
+    const LEAF_WORDS: usize,
+>(
+    hasher: &mut DelegatedBlake2sState,
+    hash_buf: &mut ::verifier_common::blake2s_u32::AlignedArray64<
+        core::mem::MaybeUninit<u32>,
+        BUF_SIZE,
+    >,
+    num_columns: usize,
+    gamma_powers: &[BabyBearExt4],
+    gamma_offset: usize,
+    acc0: &mut BabyBearExt4,
+    acc1: &mut BabyBearExt4,
+    nd_source: &mut I,
+) {
+    use verifier_common::whir::hash_leaf_data_into_state;
+    read_and_batch_leaf::<I>(
+        &mut hash_buf[..LEAF_WORDS],
+        num_columns,
+        gamma_powers,
+        gamma_offset,
+        acc0,
+        acc1,
+        nd_source,
+    );
+    let block_end =
+        LEAF_WORDS.next_multiple_of(::verifier_common::blake2s_u32::BLAKE2S_BLOCK_SIZE_U32_WORDS);
+    if block_end > LEAF_WORDS {
+        hash_buf.zero_range(LEAF_WORDS, block_end);
+    }
+    let buf = hash_buf.assume_init_prefix(block_end);
+    hash_leaf_data_into_state(hasher, buf, LEAF_WORDS);
+}
+#[inline(always)]
+#[allow(clippy::too_many_arguments, clippy::missing_safety_doc)]
+#[allow(dead_code)]
 pub unsafe fn process_oracle_query<
     I: NonDeterminismSource<BabyBearField>,
     E: ErrorCreator,
@@ -758,10 +895,10 @@ pub unsafe fn process_oracle_query<
     query: usize,
     nd_source: &mut I,
 ) -> Result<(), E::Error> {
-    use verifier_common::whir::{hash_leaf_data_into_state, verify_merkle_path};
-    let buf = hash_buf.assume_init_subarray_mut::<BUF_SIZE>();
-    read_and_batch_leaf::<I>(
-        &mut buf[..LEAF_WORDS],
+    use verifier_common::whir::verify_merkle_path;
+    read_and_hash_oracle_leaf::<I, BUF_SIZE, LEAF_WORDS>(
+        hasher,
+        hash_buf,
         num_columns,
         gamma_powers,
         gamma_offset,
@@ -769,14 +906,65 @@ pub unsafe fn process_oracle_query<
         acc1,
         nd_source,
     );
-    let block_end =
-        LEAF_WORDS.next_multiple_of(::verifier_common::blake2s_u32::BLAKE2S_BLOCK_SIZE_U32_WORDS);
-    if block_end > LEAF_WORDS {
-        hash_buf.zero_range(LEAF_WORDS, block_end);
-    }
-    let buf = hash_buf.assume_init_subarray::<BUF_SIZE>();
-    hash_leaf_data_into_state(hasher, buf, LEAF_WORDS);
     if !verify_merkle_path::<I>(hasher, query_index, depth, cap, nd_source) {
+        return Err(E::whir_merkle_path_failed(query));
+    }
+    Ok(())
+}
+#[doc = r" [`process_oracle_query`] for a round opened as a pruned Merkle"]
+#[doc = r" multiproof: the queries come in tree order, and the leaf's path is"]
+#[doc = r" walked only up to the first ancestor a later query shares (see"]
+#[doc = r" `verifier_common::whir::multiproof`)."]
+#[inline(always)]
+#[allow(clippy::too_many_arguments, clippy::missing_safety_doc)]
+#[allow(dead_code)]
+pub unsafe fn process_oracle_query_multiproof<
+    I: NonDeterminismSource<BabyBearField>,
+    E: ErrorCreator,
+    const BUF_SIZE: usize,
+    const LEAF_WORDS: usize,
+    const MAX_DEPTH: usize,
+>(
+    hasher: &mut DelegatedBlake2sState,
+    hash_buf: &mut ::verifier_common::blake2s_u32::AlignedArray64<
+        core::mem::MaybeUninit<u32>,
+        BUF_SIZE,
+    >,
+    num_columns: usize,
+    stack: &mut ::verifier_common::whir::multiproof::MerkleMultiproofStack<MAX_DEPTH>,
+    tree_index: usize,
+    prev_index_equal: bool,
+    next_index: usize,
+    depth: usize,
+    cap: &[u32],
+    gamma_powers: &[BabyBearExt4],
+    gamma_offset: usize,
+    acc0: &mut BabyBearExt4,
+    acc1: &mut BabyBearExt4,
+    query: usize,
+    nd_source: &mut I,
+) -> Result<(), E::Error> {
+    use verifier_common::whir::multiproof::verify_merkle_multiproof_leaf;
+    read_and_hash_oracle_leaf::<I, BUF_SIZE, LEAF_WORDS>(
+        hasher,
+        hash_buf,
+        num_columns,
+        gamma_powers,
+        gamma_offset,
+        acc0,
+        acc1,
+        nd_source,
+    );
+    if !verify_merkle_multiproof_leaf::<I, MAX_DEPTH>(
+        hasher,
+        stack,
+        tree_index,
+        prev_index_equal,
+        next_index,
+        depth,
+        cap,
+        nd_source,
+    ) {
         return Err(E::whir_merkle_path_failed(query));
     }
     Ok(())

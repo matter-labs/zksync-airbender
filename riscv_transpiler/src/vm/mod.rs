@@ -140,6 +140,9 @@ impl RamPeek for [u32] {
 }
 
 pub trait RAM: RamPeek {
+    /// Execution ROM boundary used by delegation adapters: the regular circuit ROM unless an
+    /// implementation overrides it with its own ROM bound.
+    const ROM_BYTE_SIZE: usize = common_constants::ROM_BYTE_SIZE;
     const REPLAY_NON_DETERMINISM_VIA_RAM_STUB: bool = false;
 
     fn read_word(&mut self, address: u32, timestamp: TimestampScalar) -> (TimestampScalar, u32);
@@ -536,25 +539,17 @@ impl<C: Counters, E: ExecutionObserver<C>> VM<C, E> {
 
 #[cfg(test)]
 pub(crate) mod test {
-    use field::Mersenne31Field;
+    use field::baby_bear::base::BabyBearField;
 
     use crate::ir::FullUnsignedMachineDecoderConfig;
 
     use super::*;
     use std::path::Path;
 
-    pub(crate) fn read_binary(path: &Path) -> (Vec<u8>, Vec<u32>) {
-        use std::io::Read;
-        let mut file = std::fs::File::open(path).expect("must open provided file");
-        let mut buffer = vec![];
-        file.read_to_end(&mut buffer).expect("must read the file");
-        assert_eq!(buffer.len() % core::mem::size_of::<u32>(), 0);
-        let mut binary = Vec::with_capacity(buffer.len() / core::mem::size_of::<u32>());
-        for el in buffer.as_chunks::<4>().0 {
-            binary.push(u32::from_le_bytes(*el));
-        }
-
-        (buffer, binary)
+    /// `(flat ROM image words, text section words)` of a committed `objcopy` dump pair,
+    /// unpadded (the shape the files have on disk).
+    pub(crate) fn load_dumps(bin: &str, text: &str) -> (Vec<u32>, Vec<u32>) {
+        crate::elf::ProgramSource::legacy_binaries(bin, text).load_unpadded()
     }
 
     #[test]
@@ -575,7 +570,7 @@ pub(crate) mod test {
                 _,
                 _,
                 _,
-                Mersenne31Field,
+                BabyBearField,
             >(&mut state, &mut ram, &mut (), &tape, program.len(), &mut ())
         });
 
@@ -621,7 +616,7 @@ pub(crate) mod test {
             let tape = SimpleTape::new(&instructions);
             let mut ram = RamWithRomRegion::<5>::from_rom_content(program, 1 << 22);
             let mut state = State::initial_with_counters(DelegationsAndFamiliesCounters::default());
-            VM::<DelegationsAndFamiliesCounters>::run_basic_unrolled::<_, _, _, Mersenne31Field>(
+            VM::<DelegationsAndFamiliesCounters>::run_basic_unrolled::<_, _, _, BabyBearField>(
                 &mut state,
                 &mut ram,
                 &mut (),
@@ -651,8 +646,8 @@ pub(crate) mod test {
     #[test]
     #[serial_test::serial]
     fn test_simple_fibonacci() {
-        let (_, binary) = read_binary(Path::new("examples/fibonacci/app.bin"));
-        let (_, text) = read_binary(Path::new("examples/fibonacci/app.text"));
+        let (binary, text) =
+            load_dumps("examples/fibonacci/app.bin", "examples/fibonacci/app.text");
         let instructions: Vec<Instruction> =
             preprocess_bytecode::<FullUnsignedMachineDecoderConfig, true>(&text);
         let tape = SimpleTape::new(&instructions);
@@ -669,7 +664,7 @@ pub(crate) mod test {
         >::new_with_cycle_limit(cycles_bound, state);
 
         let now = std::time::Instant::now();
-        VM::<DelegationsCounters>::run_basic_unrolled::<_, _, _, Mersenne31Field>(
+        VM::<DelegationsCounters>::run_basic_unrolled::<_, _, _, BabyBearField>(
             &mut state,
             &mut ram,
             &mut snapshotter,
@@ -699,10 +694,12 @@ pub(crate) mod test {
     #[test]
     #[serial_test::serial]
     fn test_pretty_show_assembly() {
-        // let (_, binary) = read_binary(&Path::new("examples/fibonacci/app.bin"));
-        let (_, text) = read_binary(Path::new(
-            "../tools/gkr_verifier/add_sub_lui_auipc_mop_sec_100.text",
-        ));
+        let text = crate::elf::read_elf_from_path(
+            Path::new("../tools/gkr_verifier/circuit_verifiers/pessimistic_conjecture/add_sub_lui_auipc_mop.elf"),
+            crate::elf::ElfReadMode::Legacy,
+        )
+        .unwrap()
+        .text;
         for opcode in text.iter().take(16) {
             println!("0x{:08x}", opcode);
         }
@@ -711,8 +708,8 @@ pub(crate) mod test {
     #[test]
     #[serial_test::serial]
     fn test_keccak_f1600() {
-        let (_, binary) = read_binary(Path::new("../examples/keccak/app.bin"));
-        let (_, text) = read_binary(Path::new("../examples/keccak/app.text"));
+        let (binary, text) =
+            load_dumps("../examples/keccak/app.bin", "../examples/keccak/app.text");
         let instructions: Vec<Instruction> =
             preprocess_bytecode::<FullUnsignedMachineDecoderConfig, true>(&text);
         let tape = SimpleTape::new(&instructions);
@@ -729,7 +726,7 @@ pub(crate) mod test {
         >::new_with_cycle_limit(cycles_bound, state);
 
         let now = std::time::Instant::now();
-        VM::<DelegationsCounters>::run_basic_unrolled::<_, _, _, Mersenne31Field>(
+        VM::<DelegationsCounters>::run_basic_unrolled::<_, _, _, BabyBearField>(
             &mut state,
             &mut ram,
             &mut snapshotter,
@@ -773,10 +770,10 @@ pub(crate) mod test {
         use crate::abstractions::non_determinism::QuasiUARTSource;
         use crate::ir::*;
 
-        let (_, binary) = read_binary(Path::new("examples/zksync_os/app.bin"));
-        let (_, text) = read_binary(Path::new("examples/zksync_os/app.text"));
+        let (binary, text) =
+            load_dumps("examples/zksync_os/app.bin", "examples/zksync_os/app.text");
 
-        let (witness, _) = read_binary(Path::new("examples/zksync_os/23620012_witness"));
+        let witness = std::fs::read("examples/zksync_os/23620012_witness").unwrap();
         let witness = hex::decode(core::str::from_utf8(&witness).unwrap()).unwrap();
         let witness: Vec<_> = witness
             .as_chunks::<4>()
@@ -805,7 +802,7 @@ pub(crate) mod test {
             SimpleSnapshotter<DelegationsCounters, { common_constants::rom::ROM_SECOND_WORD_BITS }>,
             _,
             _,
-            Mersenne31Field,
+            BabyBearField,
         >(
             &mut state,
             &mut ram,
@@ -836,8 +833,10 @@ pub(crate) mod test {
         use crate::abstractions::non_determinism::QuasiUARTSource;
         use crate::ir::*;
 
-        let (_, binary) = read_binary(Path::new("../examples/experiments/app.bin"));
-        let (_, text) = read_binary(Path::new("../examples/experiments/app.text"));
+        let (binary, text) = load_dumps(
+            "../examples/experiments/app.bin",
+            "../examples/experiments/app.text",
+        );
 
         let mut source = QuasiUARTSource::new_with_reads(vec![]);
 
@@ -860,7 +859,7 @@ pub(crate) mod test {
             SimpleSnapshotter<DelegationsCounters, { common_constants::rom::ROM_SECOND_WORD_BITS }>,
             _,
             _,
-            Mersenne31Field,
+            BabyBearField,
         >(
             &mut state,
             &mut ram,
@@ -891,8 +890,10 @@ pub(crate) mod test {
         use crate::abstractions::non_determinism::QuasiUARTSource;
         use crate::ir::*;
 
-        let (_, binary) = read_binary(Path::new("../examples/experiments/app.bin"));
-        let (_, text) = read_binary(Path::new("../examples/experiments/app.text"));
+        let (binary, text) = load_dumps(
+            "../examples/experiments/app.bin",
+            "../examples/experiments/app.text",
+        );
 
         let mut source = QuasiUARTSource::new_with_reads(vec![]);
 
@@ -915,7 +916,7 @@ pub(crate) mod test {
             SimpleSnapshotter<DelegationsCounters, { common_constants::rom::ROM_SECOND_WORD_BITS }>,
             _,
             _,
-            Mersenne31Field,
+            BabyBearField,
         >(
             &mut state,
             &mut ram,

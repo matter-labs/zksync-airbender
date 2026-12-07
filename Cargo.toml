@@ -6,6 +6,7 @@ members = [
     "common_constants",
     "field",
     "experiments_runner",
+    "fixtures",
     "cs",
     "prover",
     "fft",
@@ -63,6 +64,8 @@ members = [
     "circuit_defs/unrolled_circuits/load_store_subword_only",
     "circuit_defs/unrolled_circuits/shift_binary",
     "circuit_defs/unrolled_circuits/unified_reduced_machine",
+    "circuit_defs/unrolled_circuits/unified_reduced_machine_2_22",
+    "circuit_defs/unrolled_circuits/unified_reduced_machine_proth120",
 
     "cpu_execution_prover",
     "execution_prover",
@@ -126,6 +129,8 @@ default-members = [
     "circuit_defs/unrolled_circuits/load_store_subword_only",
     "circuit_defs/unrolled_circuits/shift_binary",
     "circuit_defs/unrolled_circuits/unified_reduced_machine",
+    "circuit_defs/unrolled_circuits/unified_reduced_machine_2_22",
+    "circuit_defs/unrolled_circuits/unified_reduced_machine_proth120",
 ]
 
 [workspace.lints.rust]
@@ -149,6 +154,7 @@ keywords = ["blockchain", "zksync", "zk", "risc-v"]
 categories = ["cryptography"]
 
 [workspace.dependencies]
+proof_fixtures = { path = "./fixtures" }
 field = { path = "./field", default-features = false }
 blake2s_u32 = { path = "./blake2s_u32", default-features = false }
 common_constants = { path = "./common_constants" }
@@ -181,6 +187,8 @@ load_store_word_only = { path = "./circuit_defs/unrolled_circuits/load_store_wor
 mul_div_unsigned = { path = "./circuit_defs/unrolled_circuits/mul_div_unsigned" }
 shift_binary = { path = "./circuit_defs/unrolled_circuits/shift_binary" }
 unified_reduced_machine = { path = "./circuit_defs/unrolled_circuits/unified_reduced_machine" }
+unified_reduced_machine_2_22 = { path = "./circuit_defs/unrolled_circuits/unified_reduced_machine_2_22" }
+unified_reduced_machine_proth120 = { path = "./circuit_defs/unrolled_circuits/unified_reduced_machine_proth120" }
 
 trace_and_split = { path = "./circuit_defs/trace_and_split" }
 setups = { path = "./circuit_defs/setups" }
@@ -216,8 +224,8 @@ gkr_eval_ir = { path = "./gkr_eval_ir" }
 
 serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
 clap = { version = "4.5.21", features = ["derive"] }
-addr2line_new = { package = "addr2line", version = "0.25" }
-object = "0.37"
+addr2line_new = { package = "addr2line", version = "0.25", default-features = false, features = ["std", "rustc-demangle", "cpp_demangle", "fallible-iterator", "smallvec"] }
+object = { version = "0.37", default-features = false, features = ["read"] }
 rand = { version = "0.9", default-features = false }
 unroll = "0.1"
 seq-macro = "0.3"
@@ -249,6 +257,13 @@ lto = "fat"
 codegen-units = 1
 debug = false
 strip = true
+
+# Release semantics (no debug assertions or overflow checks) with cheaper codegen than
+# `release`: thin LTO and 16 codegen units.
+[profile.release-thin]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
 
 [profile.verifier]
 inherits = "release"

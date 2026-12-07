@@ -1,20 +1,24 @@
-//! `verifier_evm` — generate the on-chain (EVM/Yul) GKR + WHIR verifiers for a Proth120 circuit,
-//! and flatten a proof into the calldata those verifiers consume.
+//! `verifier_evm` — generate the on-chain (EVM/Yul) GKR+WHIR verifier for a Proth120 circuit,
+//! and flatten a proof into the calldata it consumes.
 //!
-//! Two production entry points:
-//! - [`generate_verifiers`]: from a [`GKRCircuitArtifact<Proth120>`](cs::gkr_compiler::GKRCircuitArtifact)
-//!   (+ PoW bits and final PC), produce the GKR/WHIR/Registry Solidity sources.
-//! - [`flatten`] / [`seed`]: from a proof, compute the GKR + WHIR calldata and the intermediate
-//!   GKR→WHIR commit seed.
+//! [`generate_wrap_verifier`] renders the GKR/WHIR verifier with embedded setup data
+//! from a circuit, ProverConfig and deployment parameters. The verifier constructor
+//! takes no arguments: the registry address is a generation input and must be regenerated
+//! if it changes. Proof acceptance reports the verified statement to that registry.
+//! Deployment targets Glamsterdam's contract size limit.
+//!
+//! [`encoding::encode_single_tx`] encodes a proof as compressed calldata, and
+//! [`verified_mark`] computes the statement returned and reported by the verifier.
+//! [`seed`] builds the transcript preimage and verified statement.
 //!
 //! Nothing in `src/` reads on-disk fixtures; the Solidity templates are embedded via
 //! `include_str!`. Intermediate/debug artifacts live under `debug_data/` and are produced by
 //! tests, never by these functions.
 
-pub mod flatten;
+pub mod encoding;
+mod flatten;
 pub mod generator;
 pub mod seed;
 
-pub use flatten::{gkr_calldata, whir_calldata};
-pub use generator::{emit_circuit_yul, generate_verifiers, GeneratedContracts};
-pub use seed::{commit_seed_preimage, gkr_whir_handoff_seed};
+pub use generator::{emit_circuit_yul, generate_wrap_verifier, WrapContracts};
+pub use seed::{commit_seed_preimage, verified_mark, VerifiedMark};

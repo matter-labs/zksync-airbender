@@ -197,6 +197,22 @@ impl<F: PrimeField> GKRCompiler<F> {
             (generic_lookup_width, decoder_lookup_pair)
         };
 
+        // The add-sub family has only a decoder table and nine Boolean family
+        // bits. Its mask coordinate is in 0..=511, so an all-minus-one row
+        // cannot be an active lookup. Zero padding would admit a phantom row.
+        let generic_lookup_padding = if !expect_table_id_for_generic_lookup
+            && table_driver.total_tables_len == 0
+            && generic_lookup_width == 8
+            && circuit_family_bitmask.len() == 9
+            && circuit_family_bitmask
+                .iter()
+                .all(|bit| boolean_vars.contains(bit))
+        {
+            Some(F::MINUS_ONE)
+        } else {
+            None
+        };
+
         let mut graph = GKRGraph::new(generic_lookup_width, caching_is_allowed);
 
         let mut all_variables_to_place = BTreeSet::new();
@@ -253,7 +269,9 @@ impl<F: PrimeField> GKRCompiler<F> {
             };
 
             let partial_data = ShuffleRamTimestampComparisonPartialData {
-                intermediate_borrow: borrow_var,
+                comparison: ReadTimestampComparison::PerAccess {
+                    intermediate_borrow: borrow_var,
+                },
                 read_timestamp: [read_timestamp_low, read_timestamp_high],
                 local_timestamp_in_cycle: memory_query.local_timestamp_in_cycle() as usize,
             };
@@ -549,9 +567,18 @@ impl<F: PrimeField> GKRCompiler<F> {
         // ones, and "generic" ones (that includes decoder)
 
         // Timestamps are the easiest - we collect them, and will transform into GKR layers very separately
+        let per_access_comparisons = ram_augmented_sets.iter().map(|(_, aux)| {
+            let ReadTimestampComparison::PerAccess {
+                intermediate_borrow,
+            } = aux.comparison
+            else {
+                unreachable!("the main circuit has no read timestamp groups");
+            };
+            (intermediate_borrow, aux)
+        });
         super::range_check_exprs::compile_timestamp_comparison_range_checks(
             &mut timestamp_range_check_expressions_to_compile,
-            &ram_augmented_sets,
+            per_access_comparisons,
             executor_machine_state.cycle_start_state.timestamp,
         );
 
@@ -872,13 +899,22 @@ impl<F: PrimeField> GKRCompiler<F> {
         let aux_layout_data = {
             let shuffle_ram_timestamp_comparison_aux_vars = ram_augmented_sets
                 .iter()
-                .map(|(_, el)| RamAuxComparisonSet {
-                    intermediate_borrow: graph.get_address_for_variable(el.intermediate_borrow),
+                .map(|(_, el)| {
+                    let ReadTimestampComparison::PerAccess {
+                        intermediate_borrow,
+                    } = el.comparison
+                    else {
+                        unreachable!("the main circuit has no read timestamp groups");
+                    };
+                    Some(RamAuxComparisonSet {
+                        intermediate_borrow: graph.get_address_for_variable(intermediate_borrow),
+                    })
                 })
                 .collect();
 
             GKRAuxLayoutData {
                 shuffle_ram_timestamp_comparison_aux_vars,
+                relative_timestamp_groups: Vec::new(),
             }
         };
 
@@ -937,6 +973,7 @@ impl<F: PrimeField> GKRCompiler<F> {
             placement_data,
             generic_lookup_tables_width: generic_lookup_width,
             tables_ids_in_generic_lookups: expect_table_id_for_generic_lookup,
+            generic_lookup_padding,
             decode_table_columns_mask,
             has_decoder_lookup: true,
 

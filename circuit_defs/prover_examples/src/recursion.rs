@@ -22,8 +22,9 @@
 //! `RECURSION_UNROLLED_BLAKE` / `RECURSION_BRIDGE_BLAKE` / `RECURSION_FINAL_BLAKE`
 //! (see `full_statement_verifier::host_utils` for the selection rules). Build
 //! the matching binaries with `tools/gkr_verifier/dump_recursive_verifiers.sh`.
-//! Intermediate proofs/setups are cached to disk, keyed by the active blake
-//! variants so different options don't overwrite each other.
+//! Intermediate proofs/setups are cached to disk as zlib-compressed JSON
+//! (`*.json.zlib`), keyed by the active blake variants so different options
+//! don't overwrite each other.
 //!
 //! The protocol pieces (recursion hash chain, `end_params` hashing, nd-stream
 //! layout, binary registry) live in `full_statement_verifier::recursion_chain`,
@@ -36,15 +37,16 @@ mod tests {
     use crate::*;
     use full_statement_verifier::host_utils::{
         bridge_blake_mode, build_unified_stream, build_unrolled_stream, compute_end_params,
-        final_blake_mode, load_fsv_program, load_program, native_verify_unified,
-        native_verify_unrolled, unified_switch_cycles, unrolled_blake_mode, FsvRecursionChain,
+        final_blake_mode, load_fsv_exact, native_verify_unified_in_mode,
+        native_verify_unrolled_in_mode, unified_switch_cycles, unrolled_blake_mode,
+        FsvRecursionChain,
     };
     use full_statement_verifier::program_proof::ProgramProof;
-    use program_prover::unified::prove_unified_execution_with_replayer;
+    use program_prover::unified::prove_unified_execution_with_replayer_in_profile;
     use program_prover::unrolled::{
-        prove_unrolled_execution_with_replayer, run_unrolled_machine_in_full,
+        prove_unrolled_execution_with_replayer_in_mode, run_unrolled_machine_in_full,
     };
-    use prover::definitions::SecurityLevel;
+    use prover::definitions::{SecurityLevel, SoundnessMode};
     use prover::gkr::prover::{DefaultBabyBearBackend, DefaultBabyBearGKRBackend};
     use prover::worker::Worker;
     use riscv_transpiler::abstractions::non_determinism::QuasiUARTSource;
@@ -55,7 +57,7 @@ mod tests {
     use std::alloc::Global;
     use std::path::Path;
     use test_utils::skip_if_ci;
-    use verifier_common::fsv_binaries::FsvProgram;
+    use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProgram};
 
     // Per-stage cycle/RAM bounds (generous; the prover chunks into as many
     // circuit instances as the actual run needs).
@@ -64,7 +66,7 @@ mod tests {
     const UNIFIED_CYCLES_BOUND: usize = 1 << 27;
     const RAM_BOUND: usize = 1 << 30;
 
-    const FSV_DIR: &str = "../../tools/gkr_verifier";
+    const FSV_DIR: &str = "../../tools/gkr_verifier/full_statement_verifiers";
 
     // ---- pure helpers -------------------------------------------------------
 
@@ -142,7 +144,7 @@ mod tests {
         let worker = Worker::new_with_num_threads(12);
 
         // === Stage 1: base layer — prove zksync_os app + witness (IM ISA). ===
-        let (zksync_bin, zksync_text) = load_program(
+        let (zksync_bin, zksync_text) = riscv_transpiler::elf::load_legacy_binaries(
             Path::new("../../riscv_transpiler/examples/zksync_os/app.bin"),
             Path::new("../../riscv_transpiler/examples/zksync_os/app.text"),
         );
@@ -152,14 +154,14 @@ mod tests {
 
         println!("=== Stage 1: proving zksync_os base layer ===");
         let (base_proof, base_setups) =
-            if let Ok(base_proof) = try_deserialize_compressed_from_file("base_proofs.bin") {
+            if let Ok(base_proof) = try_deserialize_compressed_from_file("base_proofs.json.zlib") {
                 println!("Using existing files for base layer");
                 (
                     base_proof,
-                    try_deserialize_compressed_from_file("base_setups.bin").unwrap(),
+                    try_deserialize_compressed_from_file("base_setups.json.zlib").unwrap(),
                 )
             } else {
-                let (base_proof, base_setups) = prove_unrolled_execution_with_replayer::<
+                let (base_proof, base_setups) = prove_unrolled_execution_with_replayer_in_mode::<
                     IMStandardIsaConfigUnsignedMulDivOnly,
                     Global,
                     _,
@@ -173,19 +175,25 @@ mod tests {
                     RAM_BOUND,
                     &worker,
                     SecurityLevel::Sec100,
+                    prover::definitions::SoundnessMode::PessimisticConjecture,
                     verifier_common::MEMORY_DELEGATION_POW_BITS as u32,
                     &DefaultBabyBearBackend::default(),
                     &DefaultBabyBearGKRBackend::default(),
                 );
                 println!("Base proofs are done");
-                serialize_compressed_to_file(&base_proof, "base_proofs.bin");
-                serialize_compressed_to_file(&base_setups, "base_setups.bin");
+                serialize_compressed_to_file(&base_proof, "base_proofs.json.zlib");
+                serialize_compressed_to_file(&base_setups, "base_setups.json.zlib");
 
                 (base_proof, base_setups)
             };
 
         // sanity: base proof verifies on the native machine.
-        native_verify_unrolled(build_unrolled_stream(&base_setups, &base_proof), true);
+        native_verify_unrolled_in_mode(
+            build_unrolled_stream(&base_setups, &base_proof, verifier_common::BLAKE_MODE),
+            true,
+            SoundnessMode::PessimisticConjecture,
+        )
+        .expect("unrolled proof must verify");
         println!("Base layer proofs pass the verification on native arch");
 
         let base_end_params = compute_end_params(&base_setups, base_proof.final_pc);
@@ -207,10 +215,24 @@ mod tests {
              unified-switch threshold {switch_cycles} cycles"
         );
 
-        let (unrolled_base_bin, unrolled_base_text) =
-            load_fsv_program(FSV_DIR, FsvProgram::UnrolledBaseLayer, unrolled_blake);
-        let (unrolled_rec_bin, unrolled_rec_text) =
-            load_fsv_program(FSV_DIR, FsvProgram::UnrolledRecursionLayer, unrolled_blake);
+        let (unrolled_base_bin, unrolled_base_text) = load_fsv_exact(
+            FSV_DIR,
+            &FsvDescriptor::new(
+                SoundnessMode::PessimisticConjecture,
+                FsvProgram::UnrolledBaseLayer,
+                unrolled_blake,
+            ),
+        )
+        .into_words();
+        let (unrolled_rec_bin, unrolled_rec_text) = load_fsv_exact(
+            FSV_DIR,
+            &FsvDescriptor::new(
+                SoundnessMode::PessimisticConjecture,
+                FsvProgram::UnrolledRecursionLayer,
+                unrolled_blake,
+            ),
+        )
+        .into_words();
 
         let mut proof = base_proof;
         let mut setups = base_setups;
@@ -226,15 +248,24 @@ mod tests {
 
             // Resume from a previously-proven unrolled layer if present.
             if let Ok(cached_proof) = try_deserialize_compressed_from_file::<ProgramProof>(
-                &format!("recursion_layer_{}_proof_{}.bin", layer, u_tag),
+                &format!("recursion_layer_{}_proof_{}.json.zlib", layer, u_tag),
             ) {
                 println!("Using existing files for unrolled layer {layer}");
                 let cached_setups: Setups = try_deserialize_compressed_from_file(&format!(
-                    "recursion_layer_{layer}_setups_{u_tag}.bin"
+                    "recursion_layer_{layer}_setups_{u_tag}.json.zlib"
                 ))
                 .unwrap();
                 total_cycles += cached_proof.executed_cycles();
-                native_verify_unrolled(build_unrolled_stream(&cached_setups, &cached_proof), false);
+                native_verify_unrolled_in_mode(
+                    build_unrolled_stream(
+                        &cached_setups,
+                        &cached_proof,
+                        verifier_common::BLAKE_MODE,
+                    ),
+                    false,
+                    SoundnessMode::PessimisticConjecture,
+                )
+                .expect("unrolled proof must verify");
                 let end_params = compute_end_params(&cached_setups, cached_proof.final_pc);
                 chain.extend(&end_params);
                 proof = cached_proof;
@@ -250,10 +281,13 @@ mod tests {
                 FsvProgram::UnrolledRecursionLayer
             };
             let estimated =
-                full_statement_verifier::host_utils::cost_model::estimate_verifier_cycles(
+                full_statement_verifier::host_utils::cost_model::estimate_verifier_cycles_for(
                     &proof,
-                    program,
-                    unrolled_blake,
+                    &FsvDescriptor::new(
+                        SoundnessMode::PessimisticConjecture,
+                        program,
+                        unrolled_blake,
+                    ),
                 )
                 .expect("cannot estimate verifier cycles");
             println!("running the layer-{layer} verifier would take ~{estimated} cycles");
@@ -266,7 +300,7 @@ mod tests {
                 "=== unrolled recursion over a {} proof (layer {layer}) ===",
                 if input_is_base { "base" } else { "recursion" }
             );
-            let (mut new_proof, new_setups) = prove_unrolled_execution_with_replayer::<
+            let (mut new_proof, new_setups) = prove_unrolled_execution_with_replayer_in_mode::<
                 ReducedMachineWithDelegation,
                 Global,
                 _,
@@ -276,10 +310,15 @@ mod tests {
                 bin,
                 text,
                 use_caches,
-                QuasiUARTSource::new_with_reads(build_unrolled_stream(&setups, &proof)),
+                QuasiUARTSource::new_with_reads(build_unrolled_stream(
+                    &setups,
+                    &proof,
+                    unrolled_blake,
+                )),
                 RAM_BOUND,
                 &worker,
                 SecurityLevel::Sec100,
+                prover::definitions::SoundnessMode::PessimisticConjecture,
                 verifier_common::MEMORY_DELEGATION_POW_BITS as u32,
                 &DefaultBabyBearBackend::default(),
                 &DefaultBabyBearGKRBackend::default(),
@@ -287,11 +326,11 @@ mod tests {
             new_proof.set_recursion_chain(&chain);
             serialize_compressed_to_file(
                 &new_proof,
-                &format!("recursion_layer_{layer}_proof_{u_tag}.bin"),
+                &format!("recursion_layer_{layer}_proof_{u_tag}.json.zlib"),
             );
             serialize_compressed_to_file(
                 &new_setups,
-                &format!("recursion_layer_{layer}_setups_{u_tag}.bin"),
+                &format!("recursion_layer_{layer}_setups_{u_tag}.json.zlib"),
             );
 
             let round_cycles = new_proof.executed_cycles();
@@ -299,7 +338,12 @@ mod tests {
             println!("unrolled recursion round ran {round_cycles} cycles (total {total_cycles})");
 
             // sanity verify (this proof carries a recursion preimage).
-            native_verify_unrolled(build_unrolled_stream(&new_setups, &new_proof), false);
+            native_verify_unrolled_in_mode(
+                build_unrolled_stream(&new_setups, &new_proof, verifier_common::BLAKE_MODE),
+                false,
+                SoundnessMode::PessimisticConjecture,
+            )
+            .expect("unrolled proof must verify");
 
             let end_params = compute_end_params(&new_setups, new_proof.final_pc);
             chain.extend(&end_params);
@@ -321,45 +365,60 @@ mod tests {
         } else {
             FsvProgram::UnrolledRecursionLayer
         };
-        let (bridge_bin, bridge_text) = load_fsv_program(FSV_DIR, bridge_program, bridge_blake);
+        let (bridge_bin, bridge_text) = load_fsv_exact(
+            FSV_DIR,
+            &FsvDescriptor::new(
+                SoundnessMode::PessimisticConjecture,
+                bridge_program,
+                bridge_blake,
+            ),
+        )
+        .into_words();
         println!(
             "=== bridge: proving the unrolled verifier in unified mode (blake {bridge_tag}) ==="
         );
         let (bridge_proof, bridge_setups) = if let Ok(bridge_proof) =
             try_deserialize_compressed_from_file::<ProgramProof>(&format!(
-                "bridge_proof_{u_tag}_{bridge_tag}.bin"
+                "bridge_proof_{u_tag}_{bridge_tag}.json.zlib"
             )) {
             println!("Using existing files for bridge layer");
             (
                 bridge_proof,
                 try_deserialize_compressed_from_file(&format!(
-                    "bridge_setups_{u_tag}_{bridge_tag}.bin"
+                    "bridge_setups_{u_tag}_{bridge_tag}.json.zlib"
                 ))
                 .unwrap(),
             )
         } else {
-            let (mut bridge_proof, bridge_setups) = prove_unified_execution_with_replayer::<_, _>(
-                UNIFIED_CYCLES_BOUND,
-                &bridge_bin,
-                &bridge_text,
-                use_caches,
-                QuasiUARTSource::new_with_reads(build_unrolled_stream(&setups, &proof)),
-                RAM_BOUND,
-                &worker,
-                SecurityLevel::Sec100,
-                verifier_common::MEMORY_DELEGATION_POW_BITS as u32,
-                &DefaultBabyBearBackend::default(),
-                &DefaultBabyBearGKRBackend::default(),
-            );
+            let (mut bridge_proof, bridge_setups) =
+                prove_unified_execution_with_replayer_in_profile::<_, _>(
+                    UNIFIED_CYCLES_BOUND,
+                    &bridge_bin,
+                    &bridge_text,
+                    use_caches,
+                    QuasiUARTSource::new_with_reads(build_unrolled_stream(
+                        &setups,
+                        &proof,
+                        bridge_blake,
+                    )),
+                    RAM_BOUND,
+                    &worker,
+                    SecurityLevel::Sec100,
+                    prover::definitions::SoundnessMode::PessimisticConjecture,
+                    prover::definitions::ProverConfigProfile::Standard,
+                    verifier_common::MEMORY_DELEGATION_POW_BITS as u32,
+                    &DefaultBabyBearBackend::default(),
+                    &DefaultBabyBearGKRBackend::default(),
+                );
             bridge_proof.set_recursion_chain(&chain);
 
             serialize_compressed_to_file(
                 &bridge_proof,
-                &format!("bridge_proof_{u_tag}_{bridge_tag}.bin"),
+                &format!("bridge_proof_{u_tag}_{bridge_tag}.json.zlib"),
             );
             serialize_compressed_to_file(
                 &bridge_setups,
-                &format!("bridge_setups_{u_tag}_{bridge_tag}.bin"),
+                &format!("bridge_setups_{u_tag}_{bridge_tag}.json.zlib"),
             );
 
             (bridge_proof, bridge_setups)
@@ -368,7 +427,12 @@ mod tests {
         total_cycles += bridge_proof_cycles;
         println!("bridge unified proof ran {bridge_proof_cycles} cycles (total {total_cycles})");
 
-        native_verify_unified(build_unified_stream(&bridge_setups, &bridge_proof), false);
+        native_verify_unified_in_mode(
+            build_unified_stream(&bridge_setups, &bridge_proof, verifier_common::BLAKE_MODE),
+            false,
+            SoundnessMode::PessimisticConjecture,
+        )
+        .expect("unified proof must verify");
 
         let bridge_end_params = compute_end_params(&bridge_setups, bridge_proof.final_pc);
         chain.extend(&bridge_end_params);
@@ -382,8 +446,15 @@ mod tests {
         //              blake2-with-compression delegation proof. Each layer is
         //              cached to disk under its index, so an interrupted run
         //              resumes at the first unproven layer. ===
-        let (unified_rec_bin, unified_rec_text) =
-            load_fsv_program(FSV_DIR, FsvProgram::UnifiedRecursionLayer, final_blake);
+        let (unified_rec_bin, unified_rec_text) = load_fsv_exact(
+            FSV_DIR,
+            &FsvDescriptor::new(
+                SoundnessMode::PessimisticConjecture,
+                FsvProgram::UnifiedRecursionLayer,
+                final_blake,
+            ),
+        )
+        .into_words();
 
         // (total unified chunks, per-delegation-type proof counts)
         fn proof_shape(p: &ProgramProof) -> (usize, Vec<(u32, usize)>) {
@@ -414,7 +485,7 @@ mod tests {
             let measured = measure_verifier_cycles(
                 &unified_rec_bin,
                 &unified_rec_text,
-                build_unified_stream(&setups, &proof),
+                build_unified_stream(&setups, &proof, final_blake),
             );
             println!(
                 "=== final layer {final_layer}: proving fsv_unified_recursion_layer in unified \
@@ -423,10 +494,12 @@ mod tests {
                 measured.div_ceil(1 << 23)
             );
 
-            let proof_file =
-                format!("final_layer_{final_layer}_proof_{u_tag}_{bridge_tag}_{final_tag}.bin");
-            let setups_file =
-                format!("final_layer_{final_layer}_setups_{u_tag}_{bridge_tag}_{final_tag}.bin");
+            let proof_file = format!(
+                "final_layer_{final_layer}_proof_{u_tag}_{bridge_tag}_{final_tag}.json.zlib"
+            );
+            let setups_file = format!(
+                "final_layer_{final_layer}_setups_{u_tag}_{bridge_tag}_{final_tag}.json.zlib"
+            );
             let (new_proof, new_setups) = if let Ok(cached_proof) =
                 try_deserialize_compressed_from_file::<ProgramProof>(&proof_file)
             {
@@ -436,19 +509,26 @@ mod tests {
                     try_deserialize_compressed_from_file(&setups_file).unwrap(),
                 )
             } else {
-                let (mut new_proof, new_setups) = prove_unified_execution_with_replayer::<_, _>(
-                    UNIFIED_CYCLES_BOUND,
-                    &unified_rec_bin,
-                    &unified_rec_text,
-                    use_caches,
-                    QuasiUARTSource::new_with_reads(build_unified_stream(&setups, &proof)),
-                    RAM_BOUND,
-                    &worker,
-                    SecurityLevel::Sec100,
-                    verifier_common::MEMORY_DELEGATION_POW_BITS as u32,
-                    &DefaultBabyBearBackend::default(),
-                    &DefaultBabyBearGKRBackend::default(),
-                );
+                let (mut new_proof, new_setups) =
+                    prove_unified_execution_with_replayer_in_profile::<_, _>(
+                        UNIFIED_CYCLES_BOUND,
+                        &unified_rec_bin,
+                        &unified_rec_text,
+                        use_caches,
+                        QuasiUARTSource::new_with_reads(build_unified_stream(
+                            &setups,
+                            &proof,
+                            final_blake,
+                        )),
+                        RAM_BOUND,
+                        &worker,
+                        SecurityLevel::Sec100,
+                        prover::definitions::SoundnessMode::PessimisticConjecture,
+                        prover::definitions::ProverConfigProfile::Standard,
+                        verifier_common::MEMORY_DELEGATION_POW_BITS as u32,
+                        &DefaultBabyBearBackend::default(),
+                        &DefaultBabyBearGKRBackend::default(),
+                    );
                 new_proof.set_recursion_chain(&chain);
                 serialize_compressed_to_file(&new_proof, &proof_file);
                 serialize_compressed_to_file(&new_setups, &setups_file);
@@ -464,7 +544,12 @@ mod tests {
                  delegations {new_delegations:?}"
             );
 
-            native_verify_unified(build_unified_stream(&new_setups, &new_proof), false);
+            native_verify_unified_in_mode(
+                build_unified_stream(&new_setups, &new_proof, verifier_common::BLAKE_MODE),
+                false,
+                SoundnessMode::PessimisticConjecture,
+            )
+            .expect("unified proof must verify");
 
             let end_params = compute_end_params(&new_setups, new_proof.final_pc);
             chain.extend(&end_params);
@@ -474,7 +559,12 @@ mod tests {
         }
 
         let (chunks, delegations) = proof_shape(&proof);
-        let final_output = native_verify_unified(build_unified_stream(&setups, &proof), false);
+        let final_output = native_verify_unified_in_mode(
+            build_unified_stream(&setups, &proof, verifier_common::BLAKE_MODE),
+            false,
+            SoundnessMode::PessimisticConjecture,
+        )
+        .expect("unified proof must verify");
 
         println!("=== pipeline complete: {total_cycles} total cycles proven ===");
         println!(
@@ -488,7 +578,7 @@ mod tests {
         let next_cycles = measure_verifier_cycles(
             &unified_rec_bin,
             &unified_rec_text,
-            build_unified_stream(&setups, &proof),
+            build_unified_stream(&setups, &proof, final_blake),
         );
         println!(
             "verifying the final proof would take {next_cycles} cycles ({} unified chunk(s))",
@@ -507,25 +597,32 @@ mod tests {
     #[ignore = "needs the cached artifacts of test_recursive_proving_pipeline_zksync_os"]
     #[serial_test::serial(prover_examples_proof_artifacts)]
     fn measure_final_proof_verifier_variants() {
-        use verifier_common::fsv_binaries::BlakeMode;
         skip_if_ci!();
 
         let u_tag = unrolled_blake_mode().tag();
         let bridge_tag = bridge_blake_mode().tag();
         let final_tag = final_blake_mode().tag();
         let proof: ProgramProof = try_deserialize_compressed_from_file(&format!(
-            "final_layer_0_proof_{u_tag}_{bridge_tag}_{final_tag}.bin"
+            "final_layer_0_proof_{u_tag}_{bridge_tag}_{final_tag}.json.zlib"
         ))
         .expect("run test_recursive_proving_pipeline_zksync_os first");
         let setups: Setups = try_deserialize_compressed_from_file(&format!(
-            "final_layer_0_setups_{u_tag}_{bridge_tag}_{final_tag}.bin"
+            "final_layer_0_setups_{u_tag}_{bridge_tag}_{final_tag}.json.zlib"
         ))
         .unwrap();
 
         for mode in [BlakeMode::Compression, BlakeMode::BlakeSpecialOpcodes] {
-            let (bin, text) = load_fsv_program(FSV_DIR, FsvProgram::UnifiedRecursionLayer, mode);
+            let (bin, text) = load_fsv_exact(
+                FSV_DIR,
+                &FsvDescriptor::new(
+                    SoundnessMode::PessimisticConjecture,
+                    FsvProgram::UnifiedRecursionLayer,
+                    mode,
+                ),
+            )
+            .into_words();
             let cycles =
-                measure_verifier_cycles(&bin, &text, build_unified_stream(&setups, &proof));
+                measure_verifier_cycles(&bin, &text, build_unified_stream(&setups, &proof, mode));
             println!(
                 "verifying the converged proof with fsv_unified_recursion_layer[{}] takes {cycles} cycles ({} x 2^22, {} x 2^23 chunks)",
                 mode.tag(),
@@ -550,7 +647,6 @@ mod tests {
     #[ignore = "manual research run (needs the converged pipeline caches)"]
     #[serial_test::serial(prover_examples_proof_artifacts)]
     fn test_special_opcodes_convergence_research() {
-        use verifier_common::fsv_binaries::BlakeMode;
         skip_if_ci!();
 
         let use_caches = true;
@@ -572,33 +668,34 @@ mod tests {
 
         // Converged pipeline artifacts.
         let mut proof: ProgramProof = try_deserialize_compressed_from_file(&format!(
-            "final_layer_0_proof_{u_tag}_{bridge_tag}_{final_tag}.bin"
+            "final_layer_0_proof_{u_tag}_{bridge_tag}_{final_tag}.json.zlib"
         ))
         .expect("run test_recursive_proving_pipeline_zksync_os first");
         let mut setups: Setups = try_deserialize_compressed_from_file(&format!(
-            "final_layer_0_setups_{u_tag}_{bridge_tag}_{final_tag}.bin"
+            "final_layer_0_setups_{u_tag}_{bridge_tag}_{final_tag}.json.zlib"
         ))
         .unwrap();
 
         // Reconstruct the recursion chain exactly as the pipeline left it:
         // begin at the base layer, extend through every cached stage.
         let base_proof: ProgramProof =
-            try_deserialize_compressed_from_file("base_proofs.bin").unwrap();
-        let base_setups: Setups = try_deserialize_compressed_from_file("base_setups.bin").unwrap();
+            try_deserialize_compressed_from_file("base_proofs.json.zlib").unwrap();
+        let base_setups: Setups =
+            try_deserialize_compressed_from_file("base_setups.json.zlib").unwrap();
         let mut chain =
             FsvRecursionChain::begin(&compute_end_params(&base_setups, base_proof.final_pc));
         for (p_file, s_file) in [
             (
-                format!("recursion_layer_0_proof_{u_tag}.bin"),
-                format!("recursion_layer_0_setups_{u_tag}.bin"),
+                format!("recursion_layer_0_proof_{u_tag}.json.zlib"),
+                format!("recursion_layer_0_setups_{u_tag}.json.zlib"),
             ),
             (
-                format!("bridge_proof_{u_tag}_{bridge_tag}.bin"),
-                format!("bridge_setups_{u_tag}_{bridge_tag}.bin"),
+                format!("bridge_proof_{u_tag}_{bridge_tag}.json.zlib"),
+                format!("bridge_setups_{u_tag}_{bridge_tag}.json.zlib"),
             ),
             (
-                format!("final_layer_0_proof_{u_tag}_{bridge_tag}_{final_tag}.bin"),
-                format!("final_layer_0_setups_{u_tag}_{bridge_tag}_{final_tag}.bin"),
+                format!("final_layer_0_proof_{u_tag}_{bridge_tag}_{final_tag}.json.zlib"),
+                format!("final_layer_0_setups_{u_tag}_{bridge_tag}_{final_tag}.json.zlib"),
             ),
         ] {
             let p: ProgramProof = try_deserialize_compressed_from_file(&p_file).unwrap();
@@ -606,18 +703,22 @@ mod tests {
             chain.extend(&compute_end_params(&s, p.final_pc));
         }
 
-        let (spec_bin, spec_text) = load_fsv_program(
+        let (spec_bin, spec_text) = load_fsv_exact(
             FSV_DIR,
-            FsvProgram::UnifiedRecursionLayer,
-            BlakeMode::BlakeSpecialOpcodes,
-        );
+            &FsvDescriptor::new(
+                SoundnessMode::PessimisticConjecture,
+                FsvProgram::UnifiedRecursionLayer,
+                BlakeMode::BlakeSpecialOpcodes,
+            ),
+        )
+        .into_words();
 
         const MAX_LAYERS: usize = 6;
         for k in 0..MAX_LAYERS {
             let measured = measure_verifier_cycles(
                 &spec_bin,
                 &spec_text,
-                build_unified_stream(&setups, &proof),
+                build_unified_stream(&setups, &proof, BlakeMode::BlakeSpecialOpcodes),
             );
             let need = measured.div_ceil(1 << 23) as usize;
             let (cur_chunks, cur_delegations) = shape(&proof);
@@ -635,8 +736,9 @@ mod tests {
                 return;
             }
 
-            let p_file = format!("spec_layer_{k}_proof_{u_tag}_{bridge_tag}_{final_tag}.bin");
-            let s_file = format!("spec_layer_{k}_setups_{u_tag}_{bridge_tag}_{final_tag}.bin");
+            let p_file = format!("spec_layer_{k}_proof_{u_tag}_{bridge_tag}_{final_tag}.json.zlib");
+            let s_file =
+                format!("spec_layer_{k}_setups_{u_tag}_{bridge_tag}_{final_tag}.json.zlib");
             let (new_proof, new_setups) =
                 if let Ok(cached) = try_deserialize_compressed_from_file::<ProgramProof>(&p_file) {
                     println!("Using existing files for spec layer {k}");
@@ -645,15 +747,21 @@ mod tests {
                         try_deserialize_compressed_from_file(&s_file).unwrap(),
                     )
                 } else {
-                    let (mut np, ns) = prove_unified_execution_with_replayer::<_, _>(
+                    let (mut np, ns) = prove_unified_execution_with_replayer_in_profile::<_, _>(
                         UNIFIED_CYCLES_BOUND,
                         &spec_bin,
                         &spec_text,
                         use_caches,
-                        QuasiUARTSource::new_with_reads(build_unified_stream(&setups, &proof)),
+                        QuasiUARTSource::new_with_reads(build_unified_stream(
+                            &setups,
+                            &proof,
+                            BlakeMode::BlakeSpecialOpcodes,
+                        )),
                         RAM_BOUND,
                         &worker,
                         SecurityLevel::Sec100,
+                        prover::definitions::SoundnessMode::PessimisticConjecture,
+                        prover::definitions::ProverConfigProfile::Standard,
                         verifier_common::MEMORY_DELEGATION_POW_BITS as u32,
                         &DefaultBabyBearBackend::default(),
                         &DefaultBabyBearGKRBackend::default(),
@@ -674,299 +782,17 @@ mod tests {
                 delegations.is_empty(),
                 "special-opcodes verifier run must make no delegation calls"
             );
-            native_verify_unified(build_unified_stream(&new_setups, &new_proof), false);
+            native_verify_unified_in_mode(
+                build_unified_stream(&new_setups, &new_proof, verifier_common::BLAKE_MODE),
+                false,
+                SoundnessMode::PessimisticConjecture,
+            )
+            .expect("unified proof must verify");
             chain.extend(&compute_end_params(&new_setups, new_proof.final_pc));
             proof = new_proof;
             setups = new_setups;
         }
         panic!("no fixed point within {MAX_LAYERS} special-opcodes layers");
-    }
-
-    /// Stage-B research for the L1 feed: prove the final recursion layers as
-    /// DELEGATION-FREE unified circuits committed in MERGED memory+witness
-    /// mode under the high-LDE "L1 feeder" config (every oracle domain at
-    /// BabyBear's 2^27 two-adicity cap, plain-text 2^3 tail, pow-tuned
-    /// queries), so their verification gets cheap enough for the L1 (Proth120)
-    /// wrapper's 2^22-cycle unified circuit. Layer 0 proves the STANDARD
-    /// special-opcodes verifier run over the converged pipeline proof
-    /// (1 unified + 1 blake — the feeder input); every later layer proves the
-    /// MERGED-mode feeder verifier run over the previous feeder proof. Each
-    /// iteration measures how many cycles verifying the result takes (the
-    /// measurement IS a full VM run of the feeder verifier, so it doubles as
-    /// the verification check). Stops on success (fits 2^22) or on a
-    /// non-contracting fixed point. Prints cycles + chunk grids at every
-    /// stage. Needs the caches of `test_recursive_proving_pipeline_zksync_os`
-    /// and the MERGED-mode feeder fsv binary
-    /// (`dump_bin.sh --blake special_opcodes_extension
-    /// fsv_unified_recursion_layer_sec_100_l1_feeder`). Run once with
-    /// `--features gkr_self_checks` for the full self-checked validation of
-    /// the merged+feeder proving mode (layer caches then let a fast rerun
-    /// finish the convergence).
-    #[test]
-    #[ignore = "manual research run (needs the converged pipeline caches)"]
-    #[serial_test::serial(prover_examples_proof_artifacts)]
-    fn test_l1_feeder_high_lde_research() {
-        use program_prover::unified_transition::prove_unified_transition_with_replayer;
-        use verifier_common::fsv_binaries::BlakeMode;
-        skip_if_ci!();
-
-        let use_caches = true;
-        let worker = Worker::new_with_num_threads(12);
-        let u_tag = unrolled_blake_mode().tag();
-        let bridge_tag = bridge_blake_mode().tag();
-        let final_tag = final_blake_mode().tag();
-        let tags = format!("{u_tag}_{bridge_tag}_{final_tag}");
-
-        fn shape(p: &ProgramProof) -> (usize, Vec<(u32, usize)>) {
-            let unified_chunks = p.riscv_proofs.values().map(|v| v.len()).sum::<usize>();
-            let delegations: Vec<(u32, usize)> = p
-                .delegation_proofs
-                .iter()
-                .map(|(k, v)| (*k, v.len()))
-                .filter(|(_, n)| *n > 0)
-                .collect();
-            (unified_chunks, delegations)
-        }
-
-        // Input: the converged pipeline proof (1 unified chunk + 1 blake
-        // proof, standard schedule, separate commitment).
-        let mut proof: ProgramProof =
-            try_deserialize_compressed_from_file(&format!("final_layer_0_proof_{tags}.bin"))
-                .expect("run test_recursive_proving_pipeline_zksync_os first");
-        let mut setups: Setups =
-            try_deserialize_compressed_from_file(&format!("final_layer_0_setups_{tags}.bin"))
-                .unwrap();
-
-        // Reconstruct the recursion chain through every cached stage.
-        let base_proof: ProgramProof =
-            try_deserialize_compressed_from_file("base_proofs.bin").unwrap();
-        let base_setups: Setups = try_deserialize_compressed_from_file("base_setups.bin").unwrap();
-        let mut chain =
-            FsvRecursionChain::begin(&compute_end_params(&base_setups, base_proof.final_pc));
-        for (p_file, s_file) in [
-            (
-                format!("recursion_layer_0_proof_{u_tag}.bin"),
-                format!("recursion_layer_0_setups_{u_tag}.bin"),
-            ),
-            (
-                format!("bridge_proof_{u_tag}_{bridge_tag}.bin"),
-                format!("bridge_setups_{u_tag}_{bridge_tag}.bin"),
-            ),
-            (
-                format!("final_layer_0_proof_{tags}.bin"),
-                format!("final_layer_0_setups_{tags}.bin"),
-            ),
-        ] {
-            let p: ProgramProof = try_deserialize_compressed_from_file(&p_file).unwrap();
-            let s: Setups = try_deserialize_compressed_from_file(&s_file).unwrap();
-            chain.extend(&compute_end_params(&s, p.final_pc));
-        }
-
-        // Layer-0 run verifies the STANDARD separate-mode proof (standard
-        // special-opcodes fsv); all later runs verify MERGED feeder proofs
-        // (merged-mode feeder special-opcodes fsv).
-        let (std_bin, std_text) = load_fsv_program(
-            FSV_DIR,
-            FsvProgram::UnifiedRecursionLayer,
-            BlakeMode::BlakeSpecialOpcodes,
-        );
-        let (feeder_bin, feeder_text) = load_program(
-            Path::new(&format!(
-                "{FSV_DIR}/fsv_unified_recursion_layer_sec_100_l1_feeder_special_opcodes_extension.bin"
-            )),
-            Path::new(&format!(
-                "{FSV_DIR}/fsv_unified_recursion_layer_sec_100_l1_feeder_special_opcodes_extension.text"
-            )),
-        );
-
-        let feeder_config =
-            prover::gkr::prover_config::example_configs::l1_feeder_config_for_2_23();
-        println!(
-            "[l1-feeder] config: base lde {}, whir steps {:?}, queries {:?}, pow {:?}, \
-             intermediate lde factors {:?}",
-            feeder_config.lde_factor,
-            feeder_config.whir_schedule.whir_steps_schedule,
-            feeder_config.whir_schedule.whir_queries_schedule,
-            feeder_config.whir_schedule.whir_pow_schedule,
-            feeder_config.whir_schedule.whir_steps_lde_factors,
-        );
-
-        const MAX_LAYERS: usize = 5;
-        for k in 0..MAX_LAYERS {
-            let (run_bin, run_text) = if k == 0 {
-                (&std_bin, &std_text)
-            } else {
-                (&feeder_bin, &feeder_text)
-            };
-
-            let p_file = format!("feeder_layer_{k}_proof_{tags}.bin");
-            let s_file = format!("feeder_layer_{k}_setups_{tags}.bin");
-            let (new_proof, new_setups) =
-                if let Ok(cached) = try_deserialize_compressed_from_file::<ProgramProof>(&p_file) {
-                    println!("Using existing files for feeder layer {k}");
-                    (
-                        cached,
-                        try_deserialize_compressed_from_file(&s_file).unwrap(),
-                    )
-                } else {
-                    let (mut np, ns) = prove_unified_transition_with_replayer::<_, _>(
-                        UNIFIED_CYCLES_BOUND,
-                        run_bin,
-                        run_text,
-                        use_caches,
-                        QuasiUARTSource::new_with_reads(build_unified_stream(&setups, &proof)),
-                        RAM_BOUND,
-                        &worker,
-                        SecurityLevel::Sec100,
-                        verifier_common::MEMORY_DELEGATION_POW_BITS as u32,
-                        &feeder_config,
-                        &DefaultBabyBearBackend::default(),
-                        &DefaultBabyBearGKRBackend::default(),
-                    );
-                    np.set_recursion_chain(&chain);
-                    serialize_compressed_to_file(&np, &p_file);
-                    serialize_compressed_to_file(&ns, &s_file);
-                    (np, ns)
-                };
-
-            let (chunks, delegations) = shape(&new_proof);
-            assert!(delegations.is_empty());
-            chain.extend(&compute_end_params(&new_setups, new_proof.final_pc));
-            proof = new_proof;
-            setups = new_setups;
-
-            // Measuring = running the actual feeder RISC-V verifier over the
-            // new proof to completion (it only reaches the success exit if the
-            // proof verifies), so this doubles as the verification check.
-            let measured = measure_verifier_cycles(
-                &feeder_bin,
-                &feeder_text,
-                build_unified_stream(&setups, &proof),
-            );
-            let need = measured.div_ceil(1 << 23) as usize;
-            println!(
-                "[l1-feeder] layer {k}: proof = {chunks} chunk(s) at lde 16 \
-                 ({} cycles proven); verifying it takes {measured} cycles \
-                 -> {} x 2^22 / {need} x 2^23",
-                proof.executed_cycles(),
-                measured.div_ceil(1 << 22),
-            );
-
-            if measured <= 1 << 22 {
-                println!(
-                    "[l1-feeder] TARGET REACHED: verifying the layer-{k} feeder proof takes \
-                     {measured} <= 2^22 = {} cycles — fits the L1 (Proth120) unified circuit",
-                    1u64 << 22
-                );
-                return;
-            }
-            if need >= chunks {
-                println!(
-                    "[l1-feeder] NO FURTHER CONTRACTION: {chunks}-chunk feeder proof needs \
-                     {need} chunk(s) to re-verify at {measured} cycles (> 2^22) — the schedule \
-                     must get more aggressive (higher base LDE / larger intermediate rates)"
-                );
-                return;
-            }
-        }
-        panic!("no verdict within {MAX_LAYERS} feeder layers");
-    }
-
-    /// The FINAL L1 step: prove the merged-mode feeder verifier's execution
-    /// over the converged single-chunk feeder proof (`feeder_layer_1`, ~2.8M
-    /// cycles <= 2^22) as ONE Proth120 packed unified-circuit proof with the
-    /// EVM-production parameters, writing the proof + commitment-mode aux
-    /// fixtures into `prover/` — exactly where the verifier_evm generation and
-    /// the two-transaction test (`generated_contracts/two_tx/run_two_tx.sh`)
-    /// pick them up. Requires `--features l1` and the caches of
-    /// `test_l1_feeder_high_lde_research`; the packed setup commitment is
-    /// served by coset recomputation (program-specific, nothing cached).
-    #[cfg(feature = "l1")]
-    #[test]
-    #[ignore = "manual heavy proving run (Proth120 packed 2^26 commitment)"]
-    #[serial_test::serial(prover_examples_proof_artifacts)]
-    fn test_l1_wrap_proth120() {
-        use prover::tests::gkr::orchestration::common::ProgramConfig;
-        skip_if_ci!();
-
-        let worker = Worker::new_with_num_threads(12);
-        let u_tag = unrolled_blake_mode().tag();
-        let bridge_tag = bridge_blake_mode().tag();
-        let final_tag = final_blake_mode().tag();
-        let tags = format!("{u_tag}_{bridge_tag}_{final_tag}");
-
-        let proof: ProgramProof =
-            try_deserialize_compressed_from_file(&format!("feeder_layer_1_proof_{tags}.bin"))
-                .expect("run test_l1_feeder_high_lde_research first");
-        let setups: Setups =
-            try_deserialize_compressed_from_file(&format!("feeder_layer_1_setups_{tags}.bin"))
-                .unwrap();
-        let stream = build_unified_stream(&setups, &proof);
-
-        let program = ProgramConfig {
-            binary_path: format!(
-                "{FSV_DIR}/fsv_unified_recursion_layer_sec_100_l1_feeder_special_opcodes_extension.bin"
-            ),
-            text_section_path: format!(
-                "{FSV_DIR}/fsv_unified_recursion_layer_sec_100_l1_feeder_special_opcodes_extension.text"
-            ),
-            non_determinism_reads: stream,
-            cycles_bound: 1 << 22,
-            ram_bound_bytes: 1 << 30,
-        };
-
-        let _l1_proof = crate::l1::prove_l1_wrap_in_recompute_mode(
-            &program,
-            Path::new(
-                "../../cs/compiled_circuits/unified_reduced_machine_layout_gkr_proth120.json",
-            ),
-            Path::new("../../prover/unified_circuit_proof_proth120.json"),
-            Path::new("../../prover/unified_circuit_proof_proth120_commitment_mod_aux_data.json"),
-            &worker,
-        );
-        println!(
-            "L1 wrap complete: run the two-transaction cross-check with \
-             verifier_evm/generated_contracts/two_tx/run_two_tx.sh"
-        );
-    }
-
-    /// Debug helper: host-side verification of the cached feeder-layer-0
-    /// proof with the L1-feeder statement + DebugErrorCreator, so a rejection
-    /// names the failing check instead of an opaque VM trap.
-    #[test]
-    #[ignore = "debug helper for the L1-feeder research caches"]
-    #[serial_test::serial(prover_examples_proof_artifacts)]
-    fn debug_native_verify_feeder_layer_0() {
-        use verifier_common::errors::DebugErrorCreator;
-        skip_if_ci!();
-
-        let u_tag = unrolled_blake_mode().tag();
-        let bridge_tag = bridge_blake_mode().tag();
-        let final_tag = final_blake_mode().tag();
-        let tags = format!("{u_tag}_{bridge_tag}_{final_tag}");
-        let proof: ProgramProof =
-            try_deserialize_compressed_from_file(&format!("feeder_layer_0_proof_{tags}.bin"))
-                .expect("run test_l1_feeder_high_lde_research first");
-        let setups: Setups =
-            try_deserialize_compressed_from_file(&format!("feeder_layer_0_setups_{tags}.bin"))
-                .unwrap();
-        let stream = build_unified_stream(&setups, &proof);
-        let result = std::thread::Builder::new()
-            .name("feeder verifier".to_string())
-            .stack_size(1 << 27)
-            .spawn(move || {
-                let mut it = stream.into_iter();
-                full_statement_verifier::unified_circuit_statement::verify_unified_circuit_recursion_layer_sec_100_l1_feeder::<
-                    _,
-                    DebugErrorCreator,
-                    { full_statement_verifier::verifier_common::USE_REDUCED_BLAKE2_ROUNDS },
-                >(&mut it)
-            })
-            .expect("spawn verifier thread")
-            .join()
-            .expect("verifier thread must not panic");
-        println!("feeder layer 0 native verification result: {result:?}");
-        assert!(result.is_ok());
     }
 
     #[test]
@@ -975,7 +801,7 @@ mod tests {
         use riscv_transpiler::ir::simple_instruction_set::*;
         use riscv_transpiler::ir::FullUnsignedMachineDecoderConfig;
 
-        let (_zksync_bin, zksync_text) = load_program(
+        let (_zksync_bin, zksync_text) = riscv_transpiler::elf::load_legacy_binaries(
             Path::new("../../riscv_transpiler/examples/zksync_os/app.bin"),
             Path::new("../../riscv_transpiler/examples/zksync_os/app.text"),
         );
@@ -987,39 +813,29 @@ mod tests {
     }
 }
 
+/// The proof caches are zlib-compressed JSON (`*.json.zlib`). Bincode cannot round-trip
+/// `ProgramProof`: several proof and circuit types decode through JSON-only compatibility
+/// layouts or skip fields on write. The bincode caches of earlier revisions (`*.bin`) are
+/// never read.
 #[cfg(test)]
 mod scripts {
-    use std::io::Read;
-    use std::io::Write;
+    use full_statement_verifier::host_utils::fixture_codec;
 
+    /// `Err` when the cache file is absent; a present but undecodable file panics.
     #[allow(dead_code)]
     pub(super) fn try_deserialize_compressed_from_file<T: serde::de::DeserializeOwned>(
         filename: &str,
     ) -> Result<T, ()> {
-        use flate2::read::ZlibDecoder;
-
-        let mut src = std::fs::File::open(filename).map_err(|_| ())?;
-        let mut buffer = vec![];
-        src.read_to_end(&mut buffer).map_err(|_| ())?;
-
-        let mut decoder = ZlibDecoder::new(&buffer[..]);
-        let mut unpacked: Vec<u8> = vec![];
-        decoder.read_to_end(&mut unpacked).map_err(|_| ())?;
-
-        Ok(bincode::deserialize_from(&unpacked[..]).unwrap())
+        let bytes = std::fs::read(filename).map_err(|_| ())?;
+        Ok(fixture_codec::decode(&bytes))
     }
 
     #[allow(dead_code)]
     pub(super) fn serialize_compressed_to_file<T: serde::Serialize>(el: &T, filename: &str) {
-        use flate2::write::ZlibEncoder;
-        use flate2::Compression;
-        let mut buffer = vec![];
-        bincode::serialize_into(&mut buffer, el).unwrap();
-
         let dst = std::fs::File::create(filename).unwrap();
-        let mut e = ZlibEncoder::new(dst, Compression::default());
-        e.write_all(&buffer).expect("must compress");
-        let _ = e.finish();
+        fixture_codec::encode(el, std::io::BufWriter::new(dst))
+            .into_inner()
+            .expect("flush cache file");
     }
 
     #[test]
@@ -1029,6 +845,6 @@ mod scripts {
 
         let file_name = "recursion_layer_0_setups";
         let data: T = program_prover::deserialize_from_file(&format!("{file_name}.json"));
-        serialize_compressed_to_file(&data, &format!("{file_name}.bin"));
+        serialize_compressed_to_file(&data, &format!("{file_name}.json.zlib"));
     }
 }

@@ -36,6 +36,7 @@ cargo build --release -p cli --no-default-features \
 - `prove-batch`
 - `continue-proof`
 - `verify`
+- `trusted-params`
 - `run`
 
 ## Program Input Files
@@ -121,6 +122,73 @@ cargo run --release -p cli -- verify \
   --bin examples/basic_fibonacci/app.bin
 ```
 
+## Soundness Mode
+
+`prove`, `prove-batch`, `continue-proof` and `verify` take
+`--soundness-mode pessimistic-conjecture|ethproofs-soundcalc` (default
+`pessimistic-conjecture`). Artifacts record their mode; `continue-proof` and `verify`
+refuse an artifact recorded in another mode and use that mode's own verifier guests.
+The L1 compression/wrap/EVM profile exists only in `pessimistic-conjecture`.
+
+## L1 Compression Checkpoint
+
+`--target compression` continues a `recursion-unified` proof with a compression chain.
+The pipeline uses the fixed compression schedule in `prover_pipeline`.
+
+Artifacts use schema 5. The optional `l1` bundle is serialized only when present, so
+an artifact without it has no `l1` field. The `compression` artifact is the input of
+the L1 wrap.
+
+Producer commands and fixture inputs are in the
+[fixture README](../../fixtures/README.md).
+
+```bash
+cargo run --release -p cli -- continue-proof \
+  --proof output/recursion_unified.json \
+  --bin examples/basic_fibonacci/app.bin \
+  --target compression \
+  --output-dir output \
+  --output-file compression.json
+
+cargo run --release -p cli -- verify \
+  --proof output/compression.json \
+  --bin examples/basic_fibonacci/app.bin
+```
+
+## L1 Proof
+
+`--target l1` continues a `compression` checkpoint (or runs through it) and
+proves the compression verifier's execution as one Proth120 packed unified proof
+with Keccak commitments, the proof shape the EVM verifier consumes. The
+artifact (schema 5) keeps the BabyBear compression sidecar and adds the `l1` bundle
+(proof and operation-mode data).
+
+```bash
+cargo run --release -p cli -- continue-proof \
+  --proof output/compression.json \
+  --bin examples/basic_fibonacci/app.bin \
+  --target l1 \
+  --backend cpu \
+  --output-dir output \
+  --output-file l1.json
+
+cargo run --release -p cli -- verify \
+  --proof output/l1.json \
+  --bin examples/basic_fibonacci/app.bin
+```
+
+There is no native verifier for the Proth120 proof: `verify` on an L1 artifact
+checks the compression sidecar, the recursion chain and the bundle's packing
+parameters, and says that the Proth proof was not verified.
+
+## Trusted Params
+
+`trusted-params` writes the trusted verification parameters of one program and soundness
+mode through `--target` (default `recursion-unified`); `--backend cpu|gpu` selects
+how setup caps are computed. Compression records are available in pessimistic mode;
+the L1 wrap has no trusted record. `verify --trusted-params <file>` uses these
+records instead of recomputing setups.
+
 ## Prove Batch
 
 ```bash
@@ -153,17 +221,29 @@ cargo run --release -p cli -- run --bin examples/basic_fibonacci/app.bin --expec
 
 ## Proof Artifact Format
 
-`prove` writes a JSON artifact with:
+`prove`, `prove-batch` and `continue-proof` write a schema 5 artifact as compact JSON without a
+trailing newline. An output filename ending in `.zlib` uses zlib-compressed JSON;
+`verify` and `continue-proof` select the decoder by the input filename's extension.
+A malformed compressed artifact fails decoding without a JSON fallback.
+
+The stored fields include:
 
 - `schema_version`
 - `security_level`
+- `soundness_mode`
 - `target`
-- `backend`
 - `batch_id`
 - `cycles`
 - `program_cycles` (cycles of the base layer, the program's own count)
 - `program_bin_keccak`
 - `program_text_keccak`
-- `timings_ms`
 - `proof_counts`
 - `proof` (`ProgramProof`)
+
+Proving timings remain available in logs and the batch summary; they are not
+stored in proof artifacts.
+
+`RECURSION_UNROLLED_LAYERS=N` makes a recursion invocation prove exactly `N`
+additional unrolled layers, bypassing the cost model, switch threshold and
+monotonic-decrease check. A present value must parse as a `usize`. When unset,
+the existing threshold policy applies. Bridge and final rounds are unchanged.

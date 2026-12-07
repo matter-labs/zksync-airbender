@@ -15,8 +15,46 @@ use crate::test_utils::make_test_context;
 use crate::upstream::{
     DefaultTreeConstructor, FieldExtension, MerkleTreeCapVarLength, PrimeField, VirtualSetupPoly,
 };
+
+// test-only direct upstream imports (the `#[cfg(test)]` exemption of the upstream rule)
 use gpu_core::primitives::field::E4;
 use gpu_ops::simple::set_by_ref;
+use prover::allocation_pool::GenericAllocationPool;
+use prover::gkr::prover::backend::NaiveBackend;
+use prover::gkr::prover::stages::commitment_utils::commit_trace_part;
+use prover::gkr::prover::SetupCommitment;
+
+fn setup_geometry(
+    setup: &CpuGKRSetup<BF>,
+    log_lde_factor: u32,
+    log_rows_per_leaf: u32,
+    log_tree_cap_size: u32,
+) -> crate::upstream::BaseCommitmentGeometry {
+    use prover::definitions::SecurityLevel;
+    use prover::gkr::prover::WhirSchedule;
+    use prover::gkr::prover_config::{BaseColumns, ProverConfig};
+    let config = ProverConfig::whir_only(
+        setup.hypercube_evals[0].len().trailing_zeros() as usize,
+        WhirSchedule::from_legacy_arrays(
+            1usize << log_lde_factor,
+            1usize << log_tree_cap_size,
+            0,
+            &[log_rows_per_leaf as usize, 5],
+            &[log_lde_factor as usize, log_lde_factor as usize],
+            &[2],
+            &[0, 0],
+        ),
+        SecurityLevel::Sec100,
+    );
+    crate::upstream::BaseCommitmentGeometry::from_config(
+        &config,
+        BaseColumns {
+            setup: setup.hypercube_evals.len(),
+            memory: 0,
+            witness: 0,
+        },
+    )
+}
 
 fn make_test_cpu_setup(
     trace_len: usize,
@@ -41,6 +79,28 @@ fn make_test_cpu_setup(
         hypercube_evals: columns
             .into_iter()
             .map(|c| Arc::new(prover::allocation_pool::AllocationType::from(c)))
+            .collect(),
+    }
+}
+
+fn make_padded_test_cpu_setup(
+    trace_len: usize,
+    generic_lookup_width: usize,
+    total_tables_size: usize,
+    padding: BF,
+) -> CpuGKRSetup<BF> {
+    let setup = make_test_cpu_setup(trace_len, generic_lookup_width, total_tables_size);
+    CpuGKRSetup {
+        hypercube_evals: setup
+            .hypercube_evals
+            .iter()
+            .map(|column| {
+                let mut values = column.as_ref().to_vec();
+                values[total_tables_size..].fill(padding);
+                Arc::new(prover::allocation_pool::AllocationType::from(
+                    values.into_boxed_slice(),
+                ))
+            })
             .collect(),
     }
 }
@@ -158,29 +218,15 @@ fn launch_generic_lookup_preprocessing(
     generic_lookup_width: usize,
     generic_lookup_len: usize,
     lookup_alpha: E4,
+    fill_values: Option<&mut DeviceAllocation<E4>>,
     context: &ProverContext,
 ) -> Vec<E4> {
-    let log_lde_factor = 1u32;
-    let log_rows_per_leaf = 1u32;
-    let log_tree_cap_size = 1u32;
-    let host = Arc::new(
-        GpuGKRSetupHost::precompute_from_cpu_setup(
-            setup,
-            log_lde_factor,
-            log_rows_per_leaf,
-            log_tree_cap_size,
-            context,
-        )
-        .unwrap(),
-    );
-    let mut transfer = GpuGKRSetupTransfer::new(Arc::clone(&host), context).unwrap();
-    let _h2d = gpu_prover_context::transfer::single_shot_h2d(
-        |t| transfer.schedule_transfer(t, context),
-        context,
-    )
-    .unwrap();
-    context.get_h2d_stream().synchronize().unwrap();
-
+    let raw = flatten_setup(setup);
+    let trace_len = setup.hypercube_evals[0].len();
+    let mut device_setup = context
+        .alloc(raw.len(), AllocationPlacement::BestFit)
+        .unwrap();
+    memory_copy_async(&mut device_setup, &raw, context.get_exec_stream()).unwrap();
     let mut device_lookup_alpha = context.alloc(1, AllocationPlacement::BestFit).unwrap();
     memory_copy_async(
         &mut device_lookup_alpha,
@@ -197,12 +243,22 @@ fn launch_generic_lookup_preprocessing(
     let mut generic_lookup = context
         .alloc(generic_lookup_len, AllocationPlacement::BestFit)
         .unwrap();
-    let batch = lower_forward_setup_generic_lookup_batch(
-        host.as_ref(),
-        transfer.trace_holder.get_hypercube_evals(),
-        generic_lookup_width,
-        &mut generic_lookup,
+    let setup_columns = (0..generic_lookup_width)
+        .map(|column| device_setup.as_ptr().wrapping_add(column * trace_len))
+        .collect_vec();
+    let mut batch = pack_forward_setup_generic_lookup_batch(
+        &setup_columns,
+        generic_lookup.as_mut_ptr(),
+        null_mut(),
+        null_mut(),
+        0,
+        BF::ZERO,
     );
+    if let Some(fill_values) = fill_values {
+        let fill_values = fill_values.as_mut_ptr();
+        batch.decoder_fill_value_out = fill_values.wrapping_add(DECODER_FILL_INDEX);
+        batch.padding_fill_value_out = fill_values.wrapping_add(SETUP_PADDING_FILL_INDEX);
+    }
     launch_forward_setup_generic_lookup(&batch, generic_lookup_len, context).unwrap();
 
     read_ext_allocation(&generic_lookup, context)
@@ -220,11 +276,9 @@ fn setup_host_matches_flattened_cpu_setup_and_caps() {
     let setup = make_test_cpu_setup(trace_len, 3, 64);
     let context = make_test_context(256, 64);
 
-    let host = GpuGKRSetupHost::precompute_from_cpu_setup(
+    let host = GpuGKRSetupHost::precompute_for_geometry(
         &setup,
-        log_lde_factor,
-        log_rows_per_leaf,
-        log_tree_cap_size,
+        setup_geometry(&setup, log_lde_factor, log_rows_per_leaf, log_tree_cap_size),
         &context,
     )
     .unwrap();
@@ -233,14 +287,22 @@ fn setup_host_matches_flattened_cpu_setup_and_caps() {
 
     let worker = Worker::new();
     let twiddles: fft::Twiddles<BF, Global> = fft::Twiddles::new(trace_len, &worker);
-    let setup_commitment = setup.commit::<DefaultTreeConstructor>(
-        &twiddles,
-        lde_factor,
-        log_rows_per_leaf as usize,
-        tree_cap_size,
-        trace_len.trailing_zeros() as usize,
-        &worker,
-    );
+    // arbitrary test geometry (no circuit config): commit through the primitive the
+    // config-driven `GKRSetup::commit_for_config` wraps
+    let setup_commitment = {
+        let inputs: Vec<&[BF]> = setup.hypercube_evals.iter().map(|el| &el[..]).collect();
+        SetupCommitment::InMemory(commit_trace_part::<BF, BF, DefaultTreeConstructor, _>(
+            &NaiveBackend,
+            &inputs,
+            &twiddles,
+            lde_factor,
+            log_rows_per_leaf as usize,
+            tree_cap_size,
+            trace_len.trailing_zeros() as usize,
+            &GenericAllocationPool::proxy(),
+            &worker,
+        ))
+    };
     let subcap_size = tree_cap_size / lde_factor;
     let setup_caps = setup_commitment
         .get_cap()
@@ -268,11 +330,9 @@ fn setup_host_matches_cpu_setup_caps_at_production_cap_geometry() {
     let setup = make_test_cpu_setup(trace_len, 3, 64);
     let context = make_test_context(256, 64);
 
-    let host = GpuGKRSetupHost::precompute_from_cpu_setup(
+    let host = GpuGKRSetupHost::precompute_for_geometry(
         &setup,
-        log_lde_factor,
-        log_rows_per_leaf,
-        log_tree_cap_size,
+        setup_geometry(&setup, log_lde_factor, log_rows_per_leaf, log_tree_cap_size),
         &context,
     )
     .unwrap();
@@ -280,14 +340,22 @@ fn setup_host_matches_cpu_setup_caps_at_production_cap_geometry() {
 
     let worker = Worker::new();
     let twiddles: fft::Twiddles<BF, Global> = fft::Twiddles::new(trace_len, &worker);
-    let setup_commitment = setup.commit::<DefaultTreeConstructor>(
-        &twiddles,
-        lde_factor,
-        log_rows_per_leaf as usize,
-        tree_cap_size,
-        trace_len.trailing_zeros() as usize,
-        &worker,
-    );
+    // arbitrary test geometry (no circuit config): commit through the primitive the
+    // config-driven `GKRSetup::commit_for_config` wraps
+    let setup_commitment = {
+        let inputs: Vec<&[BF]> = setup.hypercube_evals.iter().map(|el| &el[..]).collect();
+        SetupCommitment::InMemory(commit_trace_part::<BF, BF, DefaultTreeConstructor, _>(
+            &NaiveBackend,
+            &inputs,
+            &twiddles,
+            lde_factor,
+            log_rows_per_leaf as usize,
+            tree_cap_size,
+            trace_len.trailing_zeros() as usize,
+            &GenericAllocationPool::proxy(),
+            &worker,
+        ))
+    };
     let subcap_size = tree_cap_size / lde_factor;
     let setup_caps = setup_commitment
         .get_cap()
@@ -306,7 +374,7 @@ fn setup_host_matches_cpu_setup_caps_at_production_cap_geometry() {
 #[test]
 #[cfg(not(no_cuda))]
 fn setup_transfer_reuses_single_raw_backing_and_lazy_queries_match_fresh_commit() {
-    let trace_len = 1usize << 10;
+    let trace_len = 1usize << 13;
     let lde_factor = 2usize;
     let tree_cap_size = 4usize;
     let log_lde_factor = lde_factor.trailing_zeros();
@@ -316,11 +384,9 @@ fn setup_transfer_reuses_single_raw_backing_and_lazy_queries_match_fresh_commit(
     let context = make_test_context(256, 64);
 
     let host = Arc::new(
-        GpuGKRSetupHost::precompute_from_cpu_setup(
+        GpuGKRSetupHost::precompute_for_geometry(
             &setup,
-            log_lde_factor,
-            log_rows_per_leaf,
-            log_tree_cap_size,
+            setup_geometry(&setup, log_lde_factor, log_rows_per_leaf, log_tree_cap_size),
             &context,
         )
         .unwrap(),
@@ -358,12 +424,9 @@ fn setup_transfer_reuses_single_raw_backing_and_lazy_queries_match_fresh_commit(
         .alloc(raw.len(), AllocationPlacement::BestFit)
         .unwrap();
     memory_copy_async(&mut fresh_source, &raw, context.get_exec_stream()).unwrap();
-    let mut fresh_holder = TraceHolder::<BF>::new(
-        trace_len.trailing_zeros(),
-        log_lde_factor,
-        log_rows_per_leaf,
-        log_tree_cap_size,
-        setup.hypercube_evals.len(),
+    let mut fresh_holder = TraceHolder::<BF>::new_base(
+        setup_geometry(&setup, log_lde_factor, log_rows_per_leaf, log_tree_cap_size),
+        crate::upstream::BaseOracleRole::Setup,
         TreesCacheMode::CachePartial,
         &context,
     )
@@ -417,7 +480,7 @@ fn setup_transfer_reuses_single_raw_backing_and_lazy_queries_match_fresh_commit(
 #[test]
 #[cfg(not(no_cuda))]
 fn bootstrap_storage_binds_setup_memory_and_witness_trace_holders() {
-    let trace_len = 1usize << 10;
+    let trace_len = 1usize << 13;
     let lde_factor = 2usize;
     let tree_cap_size = 4usize;
     let log_lde_factor = lde_factor.trailing_zeros();
@@ -427,11 +490,9 @@ fn bootstrap_storage_binds_setup_memory_and_witness_trace_holders() {
     let context = make_test_context(256, 64);
 
     let host = Arc::new(
-        GpuGKRSetupHost::precompute_from_cpu_setup(
+        GpuGKRSetupHost::precompute_for_geometry(
             &setup,
-            log_lde_factor,
-            log_rows_per_leaf,
-            log_tree_cap_size,
+            setup_geometry(&setup, log_lde_factor, log_rows_per_leaf, log_tree_cap_size),
             &context,
         )
         .unwrap(),
@@ -557,6 +618,7 @@ fn bootstrap_storage_without_uploaded_setup_leaves_virtual_setup_unmaterialized(
         log_tree_cap_size,
         &memory_trace_holder,
         &witness_trace_holder,
+        None,
     )
     .unwrap();
 
@@ -589,6 +651,7 @@ fn forward_setup_generic_lookup_fused_kernel_matches_expected_for_max_width() {
         generic_lookup_width,
         generic_lookup_len,
         lookup_alpha,
+        None,
         &context,
     );
     let expected = expected_generic_lookup_preprocessing(
@@ -617,6 +680,7 @@ fn forward_setup_generic_lookup_fused_kernel_handles_single_column() {
         generic_lookup_width,
         generic_lookup_len,
         lookup_alpha,
+        None,
         &context,
     );
     let expected = expected_generic_lookup_preprocessing(
@@ -632,82 +696,147 @@ fn forward_setup_generic_lookup_fused_kernel_handles_single_column() {
 #[test]
 #[cfg(not(no_cuda))]
 fn forward_setup_schedule_generic_lookup_matches_cpu() {
-    let trace_len = 1usize << 10;
+    let trace_len = 1usize << 13;
     let generic_lookup_width = 4;
     let generic_lookup_len = 32;
-    let setup = make_test_cpu_setup(trace_len, generic_lookup_width, generic_lookup_len);
     let context = make_test_context(256, 64);
     let log_lde_factor = 1u32;
     let log_rows_per_leaf = 1u32;
     let log_tree_cap_size = 1u32;
-    let host = Arc::new(
-        GpuGKRSetupHost::precompute_from_cpu_setup(
-            &setup,
-            log_lde_factor,
-            log_rows_per_leaf,
-            log_tree_cap_size,
-            &context,
-        )
-        .unwrap(),
-    );
-    let mut transfer = GpuGKRSetupTransfer::new(Arc::clone(&host), &context).unwrap();
-    let _h2d = gpu_prover_context::transfer::single_shot_h2d(
-        |t| transfer.schedule_transfer(t, &context),
-        &context,
-    )
-    .unwrap();
-    context.get_h2d_stream().synchronize().unwrap();
-
     let lookup_alpha = E4::from_array_of_base([BF::new(3), BF::new(5), BF::new(7), BF::new(11)]);
     let lookup_additive_part =
         E4::from_array_of_base([BF::new(13), BF::new(17), BF::new(19), BF::new(23)]);
     let constraints_batch_challenge =
         E4::from_array_of_base([BF::new(29), BF::new(31), BF::new(37), BF::new(41)]);
-    let mut d_lookup_challenges: DeviceAllocation<E4> =
-        context.alloc(3, AllocationPlacement::BestFit).unwrap();
-    memory_copy_async(
-        &mut d_lookup_challenges,
-        &[
+
+    for padding in [Some(BF::MINUS_ONE), None, Some(BF::new(7))] {
+        let setup = make_padded_test_cpu_setup(
+            trace_len,
+            generic_lookup_width,
+            generic_lookup_len,
+            padding.unwrap_or(BF::ZERO),
+        );
+        let host = Arc::new(
+            GpuGKRSetupHost::precompute_for_geometry(
+                &setup,
+                setup_geometry(&setup, log_lde_factor, log_rows_per_leaf, log_tree_cap_size),
+                &context,
+            )
+            .unwrap(),
+        );
+        let mut transfer = GpuGKRSetupTransfer::new(Arc::clone(&host), &context).unwrap();
+        let _h2d = gpu_prover_context::transfer::single_shot_h2d(
+            |t| transfer.schedule_transfer(t, &context),
+            &context,
+        )
+        .unwrap();
+        context.get_h2d_stream().synchronize().unwrap();
+
+        let mut d_lookup_challenges: DeviceAllocation<E4> =
+            context.alloc(3, AllocationPlacement::BestFit).unwrap();
+        memory_copy_async(
+            &mut d_lookup_challenges,
+            &[
+                lookup_alpha,
+                lookup_additive_part,
+                constraints_batch_challenge,
+            ][..],
+            context.get_exec_stream(),
+        )
+        .unwrap();
+
+        let scheduled = schedule_forward_setup_for_shape(
+            Some((&transfer.trace_holder, transfer.host.columns_count)),
+            trace_len,
+            generic_lookup_width,
+            generic_lookup_len,
+            false,
+            padding,
+            d_lookup_challenges,
+            &context,
+        )
+        .unwrap();
+        context.get_exec_stream().synchronize().unwrap();
+
+        // Folding every row of the padded setup yields the table rows followed by the tail fill.
+        let expected = expected_generic_lookup_preprocessing(
+            &setup,
+            generic_lookup_width,
+            trace_len,
             lookup_alpha,
-            lookup_additive_part,
-            constraints_batch_challenge,
-        ][..],
+        );
+        let expected_padding_fill = expected[trace_len - 1];
+        assert_eq!(padding.is_some(), expected_padding_fill != E4::ZERO);
+
+        let actual_generic_lookup = read_ext_allocation(
+            scheduled
+                .generic_lookup
+                .as_ref()
+                .expect("expected generic lookup"),
+            &context,
+        );
+        assert_eq!(
+            actual_generic_lookup,
+            expected[..generic_lookup_len].to_vec()
+        );
+        let fill_values = read_ext_allocation(scheduled.lookup_fill_values_device(), &context);
+        assert_eq!(fill_values[DECODER_FILL_INDEX], E4::ZERO);
+        assert_eq!(fill_values[SETUP_PADDING_FILL_INDEX], expected_padding_fill);
+    }
+}
+
+#[test]
+#[cfg(not(no_cuda))]
+fn forward_setup_generic_lookup_fused_kernel_overwrites_stale_fill_values() {
+    let trace_len = 1usize << 10;
+    let generic_lookup_width = 4;
+    let generic_lookup_len = 32;
+    let setup = make_test_cpu_setup(trace_len, generic_lookup_width, generic_lookup_len);
+    let context = make_test_context(256, 64);
+    let lookup_alpha = E4::from_array_of_base([BF::new(3), BF::new(5), BF::new(7), BF::new(11)]);
+    let stale = E4::from_array_of_base([BF::new(1), BF::new(2), BF::new(3), BF::new(4)]);
+    let mut fill_values: DeviceAllocation<E4> = context
+        .alloc(LOOKUP_FILL_COUNT, AllocationPlacement::BestFit)
+        .unwrap();
+    memory_copy_async(
+        &mut fill_values,
+        &[stale; LOOKUP_FILL_COUNT][..],
         context.get_exec_stream(),
     )
     .unwrap();
 
-    let scheduled = schedule_forward_setup_for_shape(
-        Some((&transfer.trace_holder, transfer.host.columns_count)),
-        trace_len,
+    let actual = launch_generic_lookup_preprocessing(
+        &setup,
         generic_lookup_width,
         generic_lookup_len,
-        false,
-        d_lookup_challenges,
-        &context,
-    )
-    .unwrap();
-    context.get_exec_stream().synchronize().unwrap();
-
-    let actual_generic_lookup = read_ext_allocation(
-        scheduled
-            .generic_lookup
-            .as_ref()
-            .expect("expected generic lookup"),
+        lookup_alpha,
+        Some(&mut fill_values),
         &context,
     );
-    let expected_generic_lookup = expected_generic_lookup_preprocessing(
+    let expected = expected_generic_lookup_preprocessing(
         &setup,
         generic_lookup_width,
         generic_lookup_len,
         lookup_alpha,
     );
-    assert_eq!(actual_generic_lookup, expected_generic_lookup);
+
+    assert_eq!(actual, expected);
+    assert_eq!(
+        read_ext_allocation(&fill_values, &context),
+        vec![E4::ZERO; LOOKUP_FILL_COUNT]
+    );
 }
 
 #[test]
 #[should_panic(expected = "exceeding the fused setup cap")]
 fn forward_setup_generic_lookup_batch_panics_when_width_exceeds_cap() {
     let setup_columns = vec![null(); GKR_FORWARD_SETUP_GENERIC_LOOKUP_MAX_COLUMNS + 1];
-    let _ =
-        pack_forward_setup_generic_lookup_batch::<E4>(&setup_columns, null_mut(), null_mut(), 0);
+    let _ = pack_forward_setup_generic_lookup_batch::<E4>(
+        &setup_columns,
+        null_mut(),
+        null_mut(),
+        null_mut(),
+        0,
+        BF::ZERO,
+    );
 }

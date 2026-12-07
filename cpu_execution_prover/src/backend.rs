@@ -1,11 +1,12 @@
 use crate::config::CpuBackendConfiguration;
 use crate::manager::CpuManager;
 use crate::precomputations::CpuCircuitPrecomputations;
-use crate::upstream::SecurityLevel;
 use execution_prover::backend::ExecutionBackend;
 use execution_prover::config::ExecutionProverConfiguration;
+use execution_prover::config::SoundnessMode;
 use execution_prover::messages::WorkBatch;
 use execution_prover::setup::CanonicalCircuitSetup;
+use execution_prover::ProofProfile;
 use execution_prover_model::allocator::CpuTraceAllocator;
 use execution_prover_model::circuit_type::CircuitType;
 use riscv_transpiler::jit::{JitRunnerRam, MemoryHolder, TraceChunk};
@@ -51,9 +52,10 @@ impl ExecutionBackend for CpuBackend {
         &self,
         circuit: CircuitType,
         setup: CanonicalCircuitSetup,
-        _security: SecurityLevel,
+        selection: SoundnessMode,
+        profiles: &[ProofProfile],
     ) -> Self::Precomputations {
-        CpuCircuitPrecomputations::from_canonical(circuit, setup)
+        CpuCircuitPrecomputations::from_canonical(circuit, setup, selection, profiles)
     }
 
     fn submit(&self, batch: WorkBatch<Self::Allocator, Self::Precomputations>) {

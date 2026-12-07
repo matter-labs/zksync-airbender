@@ -1,5 +1,5 @@
 use crate::statement_common::{
-    read_setup_cap, FINAL_PC_BUFFER_PC_IDX, FINAL_PC_BUFFER_TS_HIGH_IDX, FINAL_PC_BUFFER_TS_LOW_IDX,
+    FINAL_PC_BUFFER_PC_IDX, FINAL_PC_BUFFER_TS_HIGH_IDX, FINAL_PC_BUFFER_TS_LOW_IDX,
 };
 use common_constants::{INITIAL_PC, INITIAL_TIMESTAMP};
 use verifier_common::cs::definitions::split_timestamp;
@@ -15,12 +15,10 @@ use crate::unrolled_circuit_params::*;
 ///
 /// # Safety
 ///
-/// No extra caller obligations: `unsafe` covers the body's uninitialized `u32` scratch
-/// buffers (every word is written before it is read) and the reinterpretation of the
-/// register buffer as `(value, (ts_low, ts_high))` triples.
-#[allow(invalid_value)]
+/// No extra caller obligations: `unsafe` covers the in-place fill of the register buffer
+/// (every word is written before the buffer is viewed as initialized) and its
+/// reinterpretation as `(value, (ts_low, ts_high))` triples.
 #[inline(never)]
-#[allow(clippy::uninit_assumed_init)]
 #[allow(clippy::manual_memcpy)]
 pub unsafe fn verify_full_statement_for_unrolled_circuits<
     I: NonDeterminismSource<BabyBearField>,
@@ -63,22 +61,25 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     // we should in parallel verify proofs, and drag along the transcript to assert equality of challenges
     let mut transcript = Blake2sBufferingTranscript::<REDUCED_ROUNDS>::new();
 
-    let mut registers_buffer = MaybeUninit::<[u32; 32 + 2 * 32]>::uninit().assume_init();
+    let mut registers_buffer = MaybeUninit::<[u32; 32 + 2 * 32]>::uninit();
+    let registers_dst = registers_buffer.as_mut_ptr().cast::<u32>();
 
     // first we need to get final register values and timestamps
     for reg_idx in 0..32 {
         let value = nd_source.read_word();
         let timestamp_low = nd_source.read_word();
         let timestamp_high = nd_source.read_word();
-        registers_buffer[reg_idx * 3] = value;
-        registers_buffer[reg_idx * 3 + 1] = timestamp_low;
-        registers_buffer[reg_idx * 3 + 2] = timestamp_high;
+        registers_dst.add(reg_idx * 3).write(value);
+        registers_dst.add(reg_idx * 3 + 1).write(timestamp_low);
+        registers_dst.add(reg_idx * 3 + 2).write(timestamp_high);
     }
+    // SAFETY: the loop above wrote every word of the buffer
+    let registers_buffer: &[u32; 32 + 2 * 32] = registers_buffer.assume_init_ref();
 
     // x0 is always 0, for sanity
     assert_eq!(registers_buffer[0], 0);
 
-    transcript.absorb(&registers_buffer);
+    transcript.absorb(registers_buffer);
 
     let mut final_pc_buffer = [0u32; BLAKE2S_BLOCK_SIZE_U32_WORDS];
     let final_pc = nd_source.read_word();
@@ -248,7 +249,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     let (machine_state_read_set_contribution, machine_state_write_set_contribution) =
         prover::definitions::produce_initial_permutation_product_separate_contributions(
             core::mem::transmute::<&[u32; 32 + 2 * 32], &[(u32, (u32, u32)); NUM_REGISTERS]>(
-                &registers_buffer,
+                registers_buffer,
             ),
             INITIAL_PC,
             split_timestamp(INITIAL_TIMESTAMP),
@@ -264,7 +265,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
 
     // Now we only need to reason about "which program do we execute", and "did it finish successfully or not".
 
-    let mut output: [u32; 16] = MaybeUninit::uninit().assume_init();
+    let mut output = [0u32; 16];
     // in any case we carry registers 10-17 to the next layer - those are the output of the base program
     for i in 0..8 {
         output[i] = registers_buffer[(10 + i) * 3];
@@ -310,16 +311,14 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
         // we require that remaining 8 registers are some hash output in nature, that encodes our
         // chain of executed programs
 
-        let mut aux_registers: [u32; BLAKE2S_DIGEST_SIZE_U32_WORDS] =
-            MaybeUninit::uninit().assume_init();
+        let mut aux_registers = [0u32; BLAKE2S_DIGEST_SIZE_U32_WORDS];
         for i in 8..16 {
             let value = registers_buffer[(10 + i) * 3];
             aux_registers[i - 8] = value;
         }
 
         // So prover can ALWAYS present a preimage
-        let mut preimage: [u32; BLAKE2S_DIGEST_SIZE_U32_WORDS * 2] =
-            MaybeUninit::uninit().assume_init();
+        let mut preimage = [0u32; BLAKE2S_DIGEST_SIZE_U32_WORDS * 2];
         for i in 0..BLAKE2S_DIGEST_SIZE_U32_WORDS * 2 {
             preimage[i] = nd_source.read_word();
         }
@@ -347,8 +346,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
             }
         } else {
             // concatenate and hash
-            let mut input: [u32; BLAKE2S_DIGEST_SIZE_U32_WORDS * 2] =
-                MaybeUninit::uninit().assume_init();
+            let mut input = [0u32; BLAKE2S_DIGEST_SIZE_U32_WORDS * 2];
             for i in 0..8 {
                 input[i] = aux_registers[i];
                 input[i + 8] = end_params_output.0[i];
@@ -364,33 +362,9 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     Ok(output)
 }
 
-pub fn verify_unrolled_base_layer_sec_100<
-    I: NonDeterminismSource<BabyBearField>,
-    E: ErrorCreator,
-    const REDUCED_ROUNDS: bool,
->(
-    nd_source: &mut I,
-) -> Result<[u32; 16], E::Error> {
-    unsafe {
-        let circuits_setups: [MerkleTreeCap<_>; NUM_BASE_LAYER_CIRCUITS] =
-            core::array::from_fn(|_| {
-                read_setup_cap::<I, { prover::definitions::DEFAULT_CAP_SIZE }>(nd_source)
-            });
-        let circuits_setups_refs = circuits_setups.each_ref();
-        verify_full_statement_for_unrolled_circuits::<I, E, true, REDUCED_ROUNDS>(
-            &circuits_setups_refs,
-            &crate::unrolled_circuit_params::unrolled_circuit_verifiers_for_base_layer_sec_100::<
-                I,
-                E,
-            >(),
-            crate::unrolled_circuit_params::inits_and_teardowns_verifier_sec_100::<I, E>(),
-            &crate::constants::DELEGATION_CIRCUITS_SETUP_PARAMS,
-            &crate::delegation_params::all_delegation_circuit_verifiers_sec_100::<I, E>(),
-            nd_source,
-        )
-    }
-}
-
+/// [`crate::pessimistic_conjecture::verify_unrolled_base_layer`] /
+/// [`crate::ethproofs_soundcalc::verify_unrolled_base_layer`], dispatched on
+/// the soundness mode.
 pub fn verify_unrolled_base_layer<
     I: NonDeterminismSource<BabyBearField>,
     E: ErrorCreator,
@@ -398,38 +372,20 @@ pub fn verify_unrolled_base_layer<
 >(
     nd_source: &mut I,
     security_level: prover::definitions::SecurityLevel,
+    mode: prover::definitions::SoundnessMode,
 ) -> Result<[u32; 16], E::Error> {
-    match security_level {
-        prover::definitions::SecurityLevel::Sec100 => {
-            verify_unrolled_base_layer_sec_100::<I, E, REDUCED_ROUNDS>(nd_source)
+    use prover::definitions::{SecurityLevel, SoundnessMode};
+    match (security_level, mode) {
+        (SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture) => {
+            crate::pessimistic_conjecture::verify_unrolled_base_layer::<I, E, REDUCED_ROUNDS>(
+                nd_source,
+            )
         }
-    }
-}
-
-pub fn verify_unrolled_recursion_layer_sec_100<
-    I: NonDeterminismSource<BabyBearField>,
-    E: ErrorCreator,
-    const REDUCED_ROUNDS: bool,
->(
-    nd_source: &mut I,
-) -> Result<[u32; 16], E::Error> {
-    unsafe {
-        let circuits_setups: [MerkleTreeCap<_>; NUM_RECURSION_LAYER_CIRCUITS] =
-            core::array::from_fn(|_| {
-                read_setup_cap::<I, { prover::definitions::DEFAULT_CAP_SIZE }>(nd_source)
-            });
-        let circuits_setups_refs = circuits_setups.each_ref();
-        verify_full_statement_for_unrolled_circuits::<I, E, false, REDUCED_ROUNDS>(
-            &circuits_setups_refs,
-            &crate::unrolled_circuit_params::unrolled_circuit_verifiers_for_recursion_layer_sec_100::<
-                I,
-                E,
-            >(),
-            crate::unrolled_circuit_params::inits_and_teardowns_verifier_sec_100::<I, E>(),
-            &crate::constants::DELEGATION_CIRCUITS_SETUP_PARAMS,
-            &crate::delegation_params::all_delegation_circuit_verifiers_sec_100::<I, E>(),
-            nd_source,
-        )
+        (SecurityLevel::Sec100, SoundnessMode::EthproofsSoundnessCalc) => {
+            crate::ethproofs_soundcalc::verify_unrolled_base_layer::<I, E, REDUCED_ROUNDS>(
+                nd_source,
+            )
+        }
     }
 }
 
@@ -440,33 +396,19 @@ pub fn verify_unrolled_recursion_layer<
 >(
     nd_source: &mut I,
     security_level: prover::definitions::SecurityLevel,
+    mode: prover::definitions::SoundnessMode,
 ) -> Result<[u32; 16], E::Error> {
-    match security_level {
-        prover::definitions::SecurityLevel::Sec100 => {
-            verify_unrolled_recursion_layer_sec_100::<I, E, REDUCED_ROUNDS>(nd_source)
+    use prover::definitions::{SecurityLevel, SoundnessMode};
+    match (security_level, mode) {
+        (SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture) => {
+            crate::pessimistic_conjecture::verify_unrolled_recursion_layer::<I, E, REDUCED_ROUNDS>(
+                nd_source,
+            )
         }
-    }
-}
-
-pub fn verify_base_or_recursion_unrolled_circuits_sec_100<
-    I: NonDeterminismSource<BabyBearField>,
-    E: ErrorCreator,
-    const REDUCED_ROUNDS: bool,
->(
-    nd_source: &mut I,
-) -> Result<[u32; 16], E::Error> {
-    // we just branch
-    let op_type = nd_source.read_word();
-    use crate::definitions::*;
-    match op_type {
-        OP_VERIFY_BASE_LAYER_IN_UNROLLED_CIRCUITS => {
-            verify_unrolled_base_layer_sec_100::<I, E, REDUCED_ROUNDS>(nd_source)
-        }
-        OP_VERIFY_RECURSIVE_LAYER_IN_UNROLLED_CIRCUITS => {
-            verify_unrolled_recursion_layer_sec_100::<I, E, REDUCED_ROUNDS>(nd_source)
-        }
-        _ => {
-            panic!("Unknown op");
+        (SecurityLevel::Sec100, SoundnessMode::EthproofsSoundnessCalc) => {
+            crate::ethproofs_soundcalc::verify_unrolled_recursion_layer::<I, E, REDUCED_ROUNDS>(
+                nd_source,
+            )
         }
     }
 }
@@ -478,10 +420,23 @@ pub fn verify_base_or_recursion_unrolled_circuits<
 >(
     nd_source: &mut I,
     security_level: prover::definitions::SecurityLevel,
+    mode: prover::definitions::SoundnessMode,
 ) -> Result<[u32; 16], E::Error> {
-    match security_level {
-        prover::definitions::SecurityLevel::Sec100 => {
-            verify_base_or_recursion_unrolled_circuits_sec_100::<I, E, REDUCED_ROUNDS>(nd_source)
+    use prover::definitions::{SecurityLevel, SoundnessMode};
+    match (security_level, mode) {
+        (SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture) => {
+            crate::pessimistic_conjecture::verify_base_or_recursion_unrolled_circuits::<
+                I,
+                E,
+                REDUCED_ROUNDS,
+            >(nd_source)
+        }
+        (SecurityLevel::Sec100, SoundnessMode::EthproofsSoundnessCalc) => {
+            crate::ethproofs_soundcalc::verify_base_or_recursion_unrolled_circuits::<
+                I,
+                E,
+                REDUCED_ROUNDS,
+            >(nd_source)
         }
     }
 }

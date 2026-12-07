@@ -14,7 +14,13 @@ pub struct KeccakSpecial5DelegationCircuit;
 impl<F: PrimeField> circuit_common::DelegationCircuit<F> for KeccakSpecial5DelegationCircuit {
     const DELEGATION_TYPE_ID: u16 =
         common_constants::delegation_types::keccak_special5::KECCAK_SPECIAL5_CSR_REGISTER as u16;
-    const DOMAIN_SIZE_LOG2: u32 = 22;
+    // the LOGICAL trace length for the purposes of GKR (rows of the circuit
+    // trace); the polynomials WHIR commits may be larger when the base
+    // commitment packs columns (`BASE_PACKING`)
+    const TRACE_LEN_LOG2: u32 = 22;
+    // virtual packing: one value per column per base leaf, the batched
+    // polynomial re-committed as intermediate oracle 0
+    const BASE_PACKING: circuit_common::BasePacking = circuit_common::BasePacking::VIRTUAL;
 
     fn circuit_fn<CS: cs::cs::circuit_trait::Circuit<F>>(cs: &mut CS) {
         define_keccak_special5_delegation_circuit::<_, _, false>(cs);
@@ -37,16 +43,6 @@ mod sealed {
 
     include!("../generated/witness_generation_fn.rs");
 }
-
-// pub fn witness_eval_fn<'a, 'b>(
-//     proxy: &'_ mut ColumnMajorWitnessProxy<'a, KeccakDelegationOracle<'b>, BabyBearField>,
-// ) {
-//     let fn_ptr = sealed::evaluate_witness_fn::<
-//         ScalarWitnessTypeSet<BabyBearField, true>,
-//         ColumnMajorWitnessProxy<'a, KeccakDelegationOracle<'b>, BabyBearField>,
-//     >;
-//     (fn_ptr)(proxy);
-// }
 
 pub fn witness_eval_fn(
     proxy: &'_ mut ColumnMajorWitnessProxy<'_, KeccakDelegationOracle<'_>, BabyBearField>,

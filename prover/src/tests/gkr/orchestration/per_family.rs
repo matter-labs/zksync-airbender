@@ -1,12 +1,12 @@
 use super::common::{circuit_in_filter, ensure_memory_trace_consistency, log_prove_decision};
-use super::delegations::{deserialize_from_file, serialize_to_file};
+use super::delegations::deserialize_from_file;
 use crate::cs::gkr_compiler::GKRCircuitArtifact;
 use crate::cs::tables::TableDriver;
 use crate::definitions::SecurityLevel;
 use crate::gkr::prover::setup::GKRSetup;
 use crate::gkr::prover::{
     prove_configured_with_gkr_with_storage, prove_configured_with_gkr_with_storage_and_backend,
-    CommitmentMode, DefaultBabyBearBackend, SetupCommitment, WhirOracleStorage,
+    DefaultBabyBearBackend, OperationMode, SetupCommitment, WhirOracleStorage,
 };
 use crate::gkr::prover::{GKRExternalChallenges, GKRProof};
 use crate::gkr::prover_config::example_configs;
@@ -63,10 +63,8 @@ pub struct BuiltFamilyTrace {
 
 /// Prove a *pre-built* family witness trace: build the prover config + twiddles,
 /// construct & commit the setup, and run the GKR prover. Split out of the family
-/// helpers so callers that build the trace another way — the
-/// `add_sub_mop_real_program_check_satisfied` smoke test and the malicious-proof
-/// generator (which mutates the trace before proving) — share the exact same
-/// prove path. The caller owns `check_satisfied`, the empty grand-product
+/// helpers so malicious-proof generators and CPU experiments can reuse the
+/// prover engine. The caller owns `check_satisfied`, the empty grand-product
 /// assertion, and serialization.
 pub fn prove_built_family_trace(
     circuit: &GKRCircuitArtifact<BabyBearField>,
@@ -147,16 +145,14 @@ pub fn prove_built_family_trace_with_prover_config_and_gkr_backend<
         &backend, trace_len, worker,
     );
     let t_setup = std::time::Instant::now();
-    let setup = GKRSetup::construct(table_driver, decoder_table_data, trace_len, circuit);
-    let setup_commitment = setup.commit_with_backend::<DefaultTreeConstructor, BabyBearExt4, _>(
-        &backend,
-        &twiddles,
-        prover_config.lde_factor,
-        prover_config.base_oracles_values_per_leaf.trailing_zeros() as usize,
-        prover_config.cap_size,
-        trace_len.trailing_zeros() as usize,
-        worker,
-    );
+    let setup = GKRSetup::construct(table_driver, decoder_table_data, trace_len, circuit, worker);
+    let setup_commitment = setup
+        .commit_for_config_with_backend::<DefaultTreeConstructor, BabyBearExt4, _>(
+            &backend,
+            &twiddles,
+            prover_config,
+            worker,
+        );
     println!(
         "[timing] setup construct + commit: {:.3?}",
         t_setup.elapsed()
@@ -181,7 +177,7 @@ pub fn prove_built_family_trace_with_prover_config_and_gkr_backend<
         &setup_commitment,
         &twiddles,
         prover_config,
-        CommitmentMode::SeparateMemoryAndWitness,
+        OperationMode::MultipleChunks,
         WhirOracleStorage::fully_in_memory(),
         Vec::new(),
         trace_len,
@@ -221,19 +217,14 @@ pub fn prove_built_family_trace_on_disk_setup(
         level,
     );
     let twiddles: Twiddles<_, Global> = Twiddles::new(trace_len, worker);
-    let setup = GKRSetup::construct(table_driver, decoder_table_data, trace_len, circuit);
+    let setup = GKRSetup::construct(table_driver, decoder_table_data, trace_len, circuit, worker);
 
     // 1) Commit the setup in memory (RS codewords + tree), the standard way. Unwrap the
     //    owned `SetupCommitment::InMemory` to reach the oracle for on-disk serialization.
-    let SetupCommitment::InMemory(setup_oracle) = setup.commit::<DefaultTreeConstructor>(
-        &twiddles,
-        prover_config.lde_factor,
-        prover_config.base_oracles_values_per_leaf.trailing_zeros() as usize,
-        prover_config.cap_size,
-        trace_len.trailing_zeros() as usize,
-        worker,
-    ) else {
-        unreachable!("GKRSetup::commit always returns the InMemory variant")
+    let SetupCommitment::InMemory(setup_oracle) =
+        setup.commit_for_config::<DefaultTreeConstructor>(&twiddles, &prover_config, worker)
+    else {
+        unreachable!("GKRSetup::commit_for_config always returns the InMemory variant")
     };
     let values_per_leaf = setup_oracle.values_per_leaf();
     let coset_size_log2 = setup_oracle.coset_size_log2();
@@ -241,9 +232,9 @@ pub fn prove_built_family_trace_on_disk_setup(
     // 2) Write the RS codewords (one file per coset) and the monolithic tree to disk.
     //    The tree goes out through `write_disk_artifacts` (the only disk serializer):
     //    it rebuilds the tree from the materialized cosets — byte-identical to
-    //    `setup.commit`'s tree since the coset order + bitreverse flags match.
+    //    `commit_for_config`'s tree since the coset order + bitreverse flags match.
     let ColumnMajorBaseOracleForLDE::InMemory(ref setup_in_memory) = setup_oracle else {
-        unreachable!("setup.commit produces the in-memory (materialized) variant")
+        unreachable!("commit_for_config produces the in-memory (materialized) variant")
     };
     let materialized: &MaterializedCosets<BabyBearField> = &setup_in_memory.cosets;
     let coset_paths = materialized
@@ -309,7 +300,7 @@ pub fn prove_built_family_trace_on_disk_setup(
         &setup_commitment,
         &twiddles,
         &prover_config,
-        CommitmentMode::SeparateMemoryAndWitness,
+        OperationMode::MultipleChunks,
         WhirOracleStorage::fully_in_memory(),
         Vec::new(),
         trace_len,
@@ -320,7 +311,7 @@ pub fn prove_built_family_trace_on_disk_setup(
 /// Like [`prove_built_family_trace`] but lets the caller pick the WHIR oracle
 /// storage policy ([`WhirOracleStorage`]: base RS-codeword source + intermediate
 /// oracle mode) via the config-aware prover entry point. The setup commitment is
-/// always in-memory. For a fixed [`CommitmentMode`] the resulting proof must be
+/// always in-memory. For a fixed config the resulting proof must be
 /// identical across storage policies — see
 /// `add_sub_family_rs_codeword_source_parity`.
 pub fn prove_built_family_trace_with_rs_source(
@@ -334,29 +325,16 @@ pub fn prove_built_family_trace_with_rs_source(
     storage: WhirOracleStorage,
     worker: &Worker,
 ) -> GKRProof<BabyBearField, BabyBearExt4, DefaultTreeConstructor> {
-    let mut prover_config = example_configs::config_for_security_level_under_pessimistic_conjecture(
+    // The production family config (cap 16 over an LDE factor of 2) is used
+    // as-is: the coset-by-coset (`Recompute`) commitments support any cap size,
+    // including a cap that lives inside the cosets.
+    let prover_config = example_configs::config_for_security_level_under_pessimistic_conjecture(
         trace_len.trailing_zeros() as usize,
         level,
     );
-    // `RsCodewordSource::Recompute` (coset-by-coset) requires `cap_size <= lde_factor`
-    // (the cap must sit at or above the per-coset subtree roots). The default family
-    // config has cap_size (16) > lde_factor (2), so clamp the cap for this parity
-    // path — applied identically to both storage policies, so the comparison stays
-    // apples-to-apples.
-    if prover_config.cap_size > prover_config.lde_factor {
-        prover_config.cap_size = prover_config.lde_factor;
-        prover_config.whir_schedule.cap_size = prover_config.lde_factor;
-    }
     let twiddles: Twiddles<_, Global> = Twiddles::new(trace_len, worker);
-    let setup = GKRSetup::construct(table_driver, decoder_table_data, trace_len, circuit);
-    let setup_commitment = setup.commit(
-        &twiddles,
-        prover_config.lde_factor,
-        prover_config.base_oracles_values_per_leaf.trailing_zeros() as usize,
-        prover_config.cap_size,
-        trace_len.trailing_zeros() as usize,
-        worker,
-    );
+    let setup = GKRSetup::construct(table_driver, decoder_table_data, trace_len, circuit, worker);
+    let setup_commitment = setup.commit_for_config(&twiddles, &prover_config, worker);
 
     prove_configured_with_gkr_with_storage::<
         BabyBearField,
@@ -371,7 +349,7 @@ pub fn prove_built_family_trace_with_rs_source(
         &setup_commitment,
         &twiddles,
         &prover_config,
-        CommitmentMode::SeparateMemoryAndWitness,
+        OperationMode::MultipleChunks,
         storage,
         Vec::new(),
         trace_len,
@@ -409,17 +387,15 @@ pub fn prove_non_mem_family<const CIRCUIT_TYPE: u8, C>(
     compute_only: bool,
     circuits_filter: &Option<std::collections::HashSet<String>>,
     circuit_stem: &str,
-    proof_suffix: &str,
     worker: &Worker,
     eval_fn: fn(&mut ColumnMajorWitnessProxy<'_, NonMemoryCircuitOracle<'_>, BabyBearField>),
 ) -> FamilyProveOutput
 where
     C: Counters + Copy + Default + PartialEq + std::fmt::Debug,
 {
-    let prover_config = example_configs::config_for_security_level_under_pessimistic_conjecture(
-        trace_len.trailing_zeros() as usize,
-        level,
-    );
+    // the circuit definition's config of the current soundness mode
+    let prover_config = super::common::fixture_prover_config(circuit_stem, level);
+    assert_eq!(1usize << prover_config.trace_len_log2, trace_len);
     prove_non_mem_family_with_prover_config::<CIRCUIT_TYPE, C>(
         snapshotter,
         tape,
@@ -436,7 +412,6 @@ where
         compute_only,
         circuits_filter,
         circuit_stem,
-        proof_suffix,
         worker,
         eval_fn,
     )
@@ -462,7 +437,6 @@ pub fn prove_non_mem_family_with_prover_config<const CIRCUIT_TYPE: u8, C>(
     compute_only: bool,
     circuits_filter: &Option<std::collections::HashSet<String>>,
     circuit_stem: &str,
-    proof_suffix: &str,
     worker: &Worker,
     eval_fn: fn(&mut ColumnMajorWitnessProxy<'_, NonMemoryCircuitOracle<'_>, BabyBearField>),
 ) -> FamilyProveOutput
@@ -519,11 +493,6 @@ where
             assert_eq!(proof.grand_product_accumulator_computed, BabyBearExt4::ONE);
         }
 
-        serialize_to_file(
-            &proof,
-            &format!("test_proofs/{circuit_stem}_{proof_suffix}_gkr_proof.json"),
-        );
-
         Some(proof)
     } else {
         None
@@ -556,7 +525,6 @@ pub fn prove_mem_family<const CIRCUIT_TYPE: u8, C>(
     compute_only: bool,
     circuits_filter: &Option<std::collections::HashSet<String>>,
     circuit_stem: &str,
-    proof_suffix: &str,
     worker: &Worker,
     eval_fn: fn(&mut ColumnMajorWitnessProxy<'_, MemoryCircuitOracle<'_>, BabyBearField>),
 ) -> FamilyProveOutput
@@ -598,25 +566,23 @@ where
             );
         }
 
-        let proof = prove_built_family_trace(
+        // the circuit definition's config of the current soundness mode
+        let prover_config = super::common::fixture_prover_config(circuit_stem, level);
+        assert_eq!(1usize << prover_config.trace_len_log2, trace_len);
+        let proof = prove_built_family_trace_with_prover_config(
             &circuit,
             &table_driver,
             decoder_table_data,
             built.full_trace,
             trace_len,
             external_challenges,
-            level,
+            &prover_config,
             worker,
         );
 
         if built.oracle_is_empty {
             assert_eq!(proof.grand_product_accumulator_computed, BabyBearExt4::ONE);
         }
-
-        serialize_to_file(
-            &proof,
-            &format!("test_proofs/{circuit_stem}_{proof_suffix}_gkr_proof.json"),
-        );
 
         Some(proof)
     } else {
@@ -645,7 +611,6 @@ pub fn prove_inits_and_teardowns(
     level: SecurityLevel,
     compute_only: bool,
     circuits_filter: &Option<std::collections::HashSet<String>>,
-    proof_suffix: &str,
     worker: &Worker,
 ) -> FamilyProveOutput {
     // i/t has historically always read the `no_caches` layout in this
@@ -692,24 +657,16 @@ pub fn prove_inits_and_teardowns(
         );
     }
 
-    let prover_config = example_configs::config_for_security_level_under_pessimistic_conjecture(
-        trace_len.trailing_zeros() as usize,
-        level,
-    );
+    // the circuit definition's config of the current soundness mode
+    let prover_config = super::common::fixture_prover_config("inits_and_teardowns", level);
+    assert_eq!(1usize << prover_config.trace_len_log2, circuit.trace_len);
     use crate::gkr::prover::{Backend, TwiddleSetOps};
     let backend = DefaultBabyBearBackend::default();
     let twiddles = <DefaultBabyBearBackend as Backend<BabyBearField, BabyBearExt4>>::make_twiddles(
         &backend, trace_len, worker,
     );
-    let setup = GKRSetup::construct(&table_driver, &[], trace_len, &circuit);
-    let setup_commitment = setup.commit(
-        twiddles.plain(),
-        prover_config.lde_factor,
-        prover_config.base_oracles_values_per_leaf.trailing_zeros() as usize,
-        prover_config.cap_size,
-        trace_len.trailing_zeros() as usize,
-        worker,
-    );
+    let setup = GKRSetup::construct(&table_driver, &[], trace_len, &circuit, worker);
+    let setup_commitment = setup.commit_for_config(twiddles.plain(), &prover_config, worker);
 
     let inits_and_teardowns_top_bits: Vec<u32> = (0..circuit.memory_layout.teardown_sets.len())
         .map(|el| el as u32)
@@ -731,7 +688,7 @@ pub fn prove_inits_and_teardowns(
         &setup_commitment,
         &twiddles,
         &prover_config,
-        CommitmentMode::SeparateMemoryAndWitness,
+        OperationMode::MultipleChunks,
         WhirOracleStorage::fully_in_memory(),
         inits_and_teardowns_top_bits,
         trace_len,
@@ -744,11 +701,6 @@ pub fn prove_inits_and_teardowns(
     if total_unique_teardowns == 0 {
         assert_eq!(proof.grand_product_accumulator_computed, BabyBearExt4::ONE);
     }
-
-    serialize_to_file(
-        &proof,
-        &format!("test_proofs/inits_and_teardowns_{proof_suffix}_gkr_proof.json"),
-    );
 
     FamilyProveOutput {
         memory_trace,

@@ -1,7 +1,8 @@
 use std::io::Write;
 
 use prover::field::baby_bear::base::BabyBearField;
-use verifier_common::test_circuits::{CircuitData, SecurityLevel, CIRCUITS};
+use prover::gkr::prover_config::SoundnessMode;
+use verifier_common::test_circuits::{verifier_dir_name, CircuitData, SecurityLevel, ALL_CIRCUITS};
 use verifier_generator::field_wrapper::FieldWrapper;
 use verifier_generator::gkr::GKRGeneratedFiles;
 use verifier_generator::{gkr, utils, whir, DefaultBabyBearField};
@@ -9,23 +10,6 @@ use verifier_generator::{gkr, utils, whir, DefaultBabyBearField};
 const LEVELS_TO_GENERATE: &[SecurityLevel] = &[SecurityLevel::Sec100];
 
 fn write_and_fmt(path: &str, content: &proc_macro2::TokenStream) {
-    let content = quote::quote! {
-        #![allow(
-            dead_code,
-            unused_imports,
-            unused_unsafe,
-            unused_assignments,
-            clippy::needless_range_loop,
-            clippy::too_many_arguments,
-            clippy::manual_div_ceil,
-            clippy::borrow_deref_ref,
-            clippy::identity_op,
-            clippy::missing_safety_doc,
-            clippy::duplicate_mod,
-            clippy::large_const_arrays
-        )]
-        #content
-    };
     let mut dst = std::fs::File::create(path).unwrap();
     dst.write_all(content.to_string().as_bytes()).unwrap();
     drop(dst);
@@ -36,14 +20,15 @@ fn write_and_fmt(path: &str, content: &proc_macro2::TokenStream) {
 }
 
 fn generate_common<MW: FieldWrapper>() {
-    let max_fold_steps = CIRCUITS
+    let max_fold_steps = ALL_CIRCUITS
         .iter()
         .flat_map(|c| {
-            LEVELS_TO_GENERATE
-                .iter()
-                .flat_map(move |&level| c.whir_schedule_for(level).whir_steps_schedule.iter())
+            LEVELS_TO_GENERATE.iter().flat_map(move |&level| {
+                SoundnessMode::ALL
+                    .iter()
+                    .flat_map(move |&mode| c.whir_schedule_for_mode(level, mode).fold_steps())
+            })
         })
-        .copied()
         .max()
         .unwrap();
 
@@ -85,21 +70,13 @@ fn generate_common<MW: FieldWrapper>() {
 fn generate_gkr_verifier<MW: FieldWrapper<BaseField = BabyBearField>>(
     circuit: &CircuitData,
     prover_config: &prover::gkr::prover_config::ProverConfig,
-    commitment_mode: &prover::gkr::prover::CommitmentMode,
     dir: &str,
 ) -> GKRGeneratedFiles {
     let compiled_circuit = circuit.compiled_circuit();
 
-    let files = gkr::generate_gkr_inlined_for_commitment_mode::<MW>(
-        &compiled_circuit,
-        prover_config.sumcheck_explicit_output_size_log_2,
-        &prover_config.whir_schedule,
-        prover_config.security_level.security_bits() as u32,
-        commitment_mode,
-    );
+    let files = gkr::generate_gkr_inlined::<MW>(&compiled_circuit, prover_config);
 
     write_and_fmt(&format!("{}/constants.rs", dir), &files.constants);
-    write_and_fmt(&format!("{}/gkr.rs", dir), &files.gkr);
 
     files
 }
@@ -111,17 +88,19 @@ fn generate_whir_verifier<MW: FieldWrapper>(
 ) {
     let whir_schedule = &prover_config.whir_schedule;
 
+    // Every WHIR-side size derives from the committed (packed) column length,
+    // `trace_len_log2 + pack_log2`.
+    let message_size_log2 = gkr_files.whir_message_size_log2;
     let whir_initial = whir::generate_whir_initial_round::<MW>(
         whir_schedule,
         &gkr_files.oracles,
-        gkr_files.trace_len_log2,
+        message_size_log2,
     );
-    let whir_internal =
-        whir::generate_whir_internal_rounds::<MW>(whir_schedule, gkr_files.trace_len_log2);
-    let whir_final = whir::generate_whir_final_round::<MW>(whir_schedule, gkr_files.trace_len_log2);
+    let whir_internal = whir::generate_whir_internal_rounds::<MW>(whir_schedule, message_size_log2);
+    let whir_final = whir::generate_whir_final_round::<MW>(whir_schedule, message_size_log2);
 
     // Compute max hash buf size across all WHIR rounds (padded to 16-word boundary)
-    let initial_vpf = 1usize << whir_schedule.whir_steps_schedule[0];
+    let initial_vpf = whir_schedule.base_values_per_leaf();
     let initial_hbs = gkr_files
         .oracles
         .values()
@@ -130,18 +109,15 @@ fn generate_whir_verifier<MW: FieldWrapper>(
         .unwrap_or(0)
         .div_ceil(16)
         * 16;
-    let num_whir_rounds = whir_schedule.whir_steps_schedule.len();
+    let fold_steps = whir_schedule.fold_steps();
+    let num_whir_rounds = fold_steps.len();
     let internal_hbs = if num_whir_rounds > 2 {
-        let max_fold = *whir_schedule.whir_steps_schedule[1..num_whir_rounds - 1]
-            .iter()
-            .max()
-            .unwrap();
+        let max_fold = *fold_steps[1..num_whir_rounds - 1].iter().max().unwrap();
         ((1usize << max_fold) * 4).div_ceil(16) * 16
     } else {
         0
     };
-    let final_hbs =
-        ((1usize << whir_schedule.whir_steps_schedule[num_whir_rounds - 1]) * 4).div_ceil(16) * 16;
+    let final_hbs = ((1usize << fold_steps[num_whir_rounds - 1]) * 4).div_ceil(16) * 16;
     let whir_hash_buf_size = initial_hbs.max(internal_hbs).max(final_hbs);
 
     let whir_verify = whir::generate_whir_verify::<MW>(whir_hash_buf_size);
@@ -162,48 +138,86 @@ fn ensure_common() {
     });
 }
 
-fn generate_verifier_for_circuit<MW: FieldWrapper<BaseField = BabyBearField>>(
+/// The verifiers of `circuit` for every soundness mode at `level`, generated into
+/// `verifier/src/generated/<circuit>/<mode>/`. Their GKR verifier must be identical in every
+/// mode; it is written once, to `<circuit>/gkr.rs`, before the `mod.rs` files that include it.
+fn generate_standard_verifiers_for_circuit<MW: FieldWrapper<BaseField = BabyBearField>>(
     circuit: &CircuitData,
     level: SecurityLevel,
 ) {
-    let prover_config = circuit.prover_config_for(level);
-    generate_verifier_for_circuit_with_config::<MW>(
-        circuit,
-        prover_config,
-        &prover::gkr::prover::CommitmentMode::SeparateMemoryAndWitness,
-        level.dir_suffix(),
-    );
+    let parts: Vec<_> = SoundnessMode::ALL
+        .iter()
+        .map(|&mode| {
+            let prover_config = circuit.prover_config_for_mode(level, mode);
+            let (dir, gkr) =
+                generate_verifier_parts::<MW>(circuit, prover_config, verifier_dir_name(mode));
+            (mode, dir, gkr)
+        })
+        .collect();
+    let (first_mode, _, gkr) = &parts[0];
+    for (mode, _, other) in &parts[1..] {
+        assert!(
+            other.to_string() == gkr.to_string(),
+            "{}: the {mode:?} GKR verifier differs from the {first_mode:?} one and cannot be shared",
+            circuit.name
+        );
+    }
+    write_and_fmt(&format!("{}/gkr.rs", circuit.generated_dir()), gkr);
+    for (_, dir, _) in &parts {
+        write_mod_rs::<MW>(
+            dir,
+            quote::quote! {
+                // one GKR verifier per circuit, shared by its soundness modes
+                #[allow(clippy::duplicate_mod)]
+                #[path = "../gkr.rs"]
+                pub mod gkr;
+            },
+        );
+    }
 }
 
-/// Like [`generate_verifier_for_circuit`] but with an EXPLICIT prover config,
-/// base [`CommitmentMode`] and output dir suffix — for special-purpose
-/// verifier variants whose LDE factor / WHIR schedule / base-commitment shape
-/// differ from the standard per-level configs (e.g. the high-LDE, merged-tree
-/// "L1 feeder" unified verifier).
-///
-/// [`CommitmentMode`]: prover::gkr::prover::CommitmentMode
+/// The verifier of `circuit` for an EXPLICIT prover config with its own GKR verifier, generated
+/// into `verifier/src/generated/<circuit>/<dir_suffix>/`.
 fn generate_verifier_for_circuit_with_config<MW: FieldWrapper<BaseField = BabyBearField>>(
     circuit: &CircuitData,
     prover_config: &prover::gkr::prover_config::ProverConfig,
-    commitment_mode: &prover::gkr::prover::CommitmentMode,
     dir_suffix: &str,
 ) {
-    ensure_common();
+    let (dir, gkr) = generate_verifier_parts::<MW>(circuit, prover_config, dir_suffix);
+    write_and_fmt(&format!("{dir}/gkr.rs"), &gkr);
+    write_mod_rs::<MW>(&dir, quote::quote! { pub mod gkr; });
+}
 
+/// Writes the constants and WHIR verifier of `circuit` for `prover_config` into
+/// `verifier/src/generated/<circuit>/<dir_suffix>/` and returns that directory and the GKR
+/// verifier, which the caller places.
+fn generate_verifier_parts<MW: FieldWrapper<BaseField = BabyBearField>>(
+    circuit: &CircuitData,
+    prover_config: &prover::gkr::prover_config::ProverConfig,
+    dir_suffix: &str,
+) -> (String, proc_macro2::TokenStream) {
+    ensure_common();
+    let dir = format!("{}/{}", circuit.generated_dir(), dir_suffix);
+    std::fs::create_dir_all(&dir).unwrap();
+    let gkr_files = generate_gkr_verifier::<MW>(circuit, prover_config, &dir);
+    generate_whir_verifier::<MW>(prover_config, &dir, &gkr_files);
+    (dir, gkr_files.gkr)
+}
+
+fn write_mod_rs<MW: FieldWrapper<BaseField = BabyBearField>>(
+    dir: &str,
+    gkr_mod: proc_macro2::TokenStream,
+) {
     let field_struct = MW::field_struct();
     let quartic_struct = MW::quartic_struct();
     let field_use_stmts = MW::field_use_statements();
 
-    let dir = format!("{}/{}", circuit.generated_dir(), dir_suffix);
-    std::fs::create_dir_all(&dir).unwrap();
-
-    let gkr_files = generate_gkr_verifier::<MW>(circuit, prover_config, commitment_mode, &dir);
-    generate_whir_verifier::<MW>(prover_config, &dir, &gkr_files);
-
     let mod_rs = quote::quote! {
         pub mod constants;
-        pub mod gkr;
+        #gkr_mod
         pub mod whir;
+        // the helpers are shared by every generated verifier
+        #[allow(clippy::duplicate_mod)]
         #[path = "../../common/mod.rs"]
         pub mod common;
 
@@ -228,7 +242,7 @@ fn generate_verifier_for_circuit_with_config<MW: FieldWrapper<BaseField = BabyBe
             { constants::NUM_WITNESS_COMMITS },
             { constants::NUM_SETUP_COMMITS },
             { constants::PADDING_WORDS },
-            { constants::GKR_ROUNDS },
+            { constants::CLAIM_POINT_CAPACITY },
             { constants::GKR_ADDRS },
             gkr::VerifierImplementation,
         >(external_challenges, nd_source)
@@ -237,29 +251,56 @@ fn generate_verifier_for_circuit_with_config<MW: FieldWrapper<BaseField = BabyBe
     write_and_fmt(&format!("{}/mod.rs", dir), &mod_rs);
 }
 
-/// High-LDE "L1 feeder" unified verifier: same circuit and 100-bit target as
-/// `unified_reduced_machine` at sec_100, but every oracle domain sits at
-/// BabyBear's two-adicity cap (base LDE 16; round-0 queries 87 -> 21), the
-/// schedule terminates at a plain-text 2^3 tail, and the base commitment is
-/// the MERGED memory+witness tree (one Merkle path per round-0 query instead
-/// of two). Generated into `.../unified_reduced_machine/sec_100_l1_feeder`.
+/// The compression unified verifier: the 2^22 `unified_reduced_machine_2_22`
+/// circuit under `compression_final_config_for_2_22` (every oracle domain at
+/// BabyBear's two-adicity cap, base LDE 16, cap 16, a plain-text 2^3 tail)
+/// with the MERGED memory+witness base commitment. Generated into
+/// `.../unified_reduced_machine_2_22/pessimistic_conjecture_compression_final`; the circuit is not
+/// a `gkr_circuits!` catalogue entry, so no standard verifier exists for it.
 #[test]
-fn unified_reduced_machine_l1_feeder() {
-    let circuit = CIRCUITS
-        .iter()
-        .find(|c| c.name == "unified_reduced_machine")
-        .unwrap();
-    let prover_config = prover::gkr::prover_config::example_configs::l1_feeder_config_for_2_23();
+fn unified_reduced_machine_compression_final() {
+    let circuit = CircuitData::new(
+        "unified_reduced_machine_2_22",
+        "../circuit_defs/unrolled_circuits/unified_reduced_machine_2_22",
+    );
+    let prover_config =
+        prover::gkr::prover_config::example_configs::compression_final_config_for_2_22();
+    let compiled = circuit.compiled_circuit();
     assert_eq!(
-        circuit.compiled_circuit().trace_len.trailing_zeros(),
-        23,
-        "the L1 feeder config is computed for the 2^23 unified circuit"
+        compiled.trace_len.trailing_zeros() as usize,
+        prover_config.trace_len_log2,
+        "the compression config is computed for the 2^22 unified circuit"
     );
     generate_verifier_for_circuit_with_config::<DefaultBabyBearField>(
-        circuit,
+        &circuit,
         &prover_config,
-        &prover::gkr::prover::CommitmentMode::MergedMemoryAndWitness,
-        "sec_100_l1_feeder",
+        "pessimistic_conjecture_compression_final",
+    );
+}
+
+/// The 2^23 compression unified verifier (Compression profile): the 2^23
+/// `unified_reduced_machine` circuit under `compression_config_for_2_23`
+/// (base LDE 4, cap 4, every later oracle domain at 2^27, a plain-text 2^3
+/// tail) with the MERGED memory+witness base commitment. Generated into
+/// `.../unified_reduced_machine/pessimistic_conjecture_compression`, beside the standard
+/// verifier of the same circuit.
+#[test]
+fn unified_reduced_machine_compression() {
+    let circuit = CircuitData::new(
+        "unified_reduced_machine",
+        "../circuit_defs/unrolled_circuits/unified_reduced_machine",
+    );
+    let prover_config = prover::gkr::prover_config::example_configs::compression_config_for_2_23();
+    let compiled = circuit.compiled_circuit();
+    assert_eq!(
+        compiled.trace_len.trailing_zeros() as usize,
+        prover_config.trace_len_log2,
+        "Compression profile is computed for the 2^23 unified circuit"
+    );
+    generate_verifier_for_circuit_with_config::<DefaultBabyBearField>(
+        &circuit,
+        &prover_config,
+        "pessimistic_conjecture_compression",
     );
 }
 
@@ -268,9 +309,9 @@ macro_rules! generate_circuit_tests {
         $(
             #[test]
             fn $name() {
-                let circuit = CIRCUITS.iter().find(|c| c.name == stringify!($name)).unwrap();
+                let circuit = ALL_CIRCUITS.iter().find(|c| c.name == stringify!($name)).unwrap();
                 for level in LEVELS_TO_GENERATE {
-                    generate_verifier_for_circuit::<DefaultBabyBearField>(circuit, *level);
+                    generate_standard_verifiers_for_circuit::<DefaultBabyBearField>(circuit, *level);
                 }
             }
         )*

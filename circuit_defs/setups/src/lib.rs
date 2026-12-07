@@ -5,16 +5,17 @@ use cs::tables::TableDriver;
 use definitions::MerkleTreeCap;
 use merkle_trees::DefaultTreeConstructor;
 use prover::cs::gkr_compiler::GKRCircuitArtifact;
+use prover::definitions::SecurityLevel;
 use prover::fft::*;
 use prover::field::baby_bear::base::BabyBearField;
 use prover::gkr::prover::setup::GKRSetup;
+use prover::gkr::prover_config::ProverConfig;
 use prover::gkr::witness_gen::column_major_proxy::ColumnMajorWitnessProxy;
 use prover::gkr::witness_gen::oracles::*;
 use prover::merkle_trees::MerkleTreeCapVarLength;
 use prover::*;
 use riscv_transpiler::cycle::*;
 use std::alloc::Global;
-use std::path::Path;
 use worker::Worker;
 
 pub use ::add_sub_lui_auipc_mop::AddSubLuiAuipcMopCircuit;
@@ -24,6 +25,7 @@ pub use ::load_store_word_only::LoadStoreWordOnlyCircuit;
 pub use ::mul_div_unsigned::UnsignedMulDivCircuit;
 pub use ::shift_binary::ShiftBinaryCircuit;
 pub use ::unified_reduced_machine::UnifiedReducedMachineCircuit;
+pub use ::unified_reduced_machine_2_22::UnifiedReducedMachineCircuit2_22;
 
 pub use ::bigint_with_control::BigIntDelegationCircuit;
 pub use ::blake2_g_function::Blake2sGFunctionDelegationCircuit;
@@ -46,18 +48,24 @@ pub use prover;
 
 pub mod circuits;
 pub mod program_setups;
+pub mod prover_config_fixtures;
 pub mod unrolled_circuits;
 pub use self::circuits::*;
 pub use self::unrolled_circuits::*;
 
-pub fn pad_bytecode_bytes_for_proving(bytecode: &mut Vec<u8>) {
-    assert!(bytecode.len() <= common_constants::ROM_BYTE_SIZE);
-    bytecode.resize(common_constants::ROM_BYTE_SIZE, 0);
+pub fn pad_bytecode_for_proving(bytecode: &mut Vec<u32>) {
+    pad_bytecode_for_proving_with_rom(bytecode, common_constants::REGULAR_ROM);
 }
 
-pub fn pad_bytecode_for_proving(bytecode: &mut Vec<u32>) {
-    assert!(bytecode.len() <= common_constants::ROM_WORD_SIZE);
-    bytecode.resize(common_constants::ROM_WORD_SIZE, 0);
+pub fn pad_bytecode_for_proving_with_rom(
+    bytecode: &mut Vec<u32>,
+    rom: common_constants::RomGeometry,
+) {
+    assert!(
+        bytecode.len() <= rom.word_size(),
+        "bytecode exceeds selected ROM"
+    );
+    bytecode.resize(rom.word_size(), 0);
 }
 
 pub fn is_default_machine_configuration<C: MachineConfig>() -> bool {
@@ -96,11 +104,25 @@ pub enum UnrolledCircuitWitnessEvalFn<A: GoodAllocator> {
 
 pub struct CircuitSetup<A: GoodAllocator = Global> {
     pub family_idx: u8,
+    pub geometry: circuit_common::CircuitGeometry,
     pub trace_len: usize,
     pub compiled_circuit: GKRCircuitArtifact<BabyBearField>,
     pub table_driver: TableDriver<BabyBearField>,
     pub setup: GKRSetup<BabyBearField>,
     pub witness_eval_fn: Option<UnrolledCircuitWitnessEvalFn<A>>,
+}
+
+impl<A: GoodAllocator> CircuitSetup<A> {
+    /// The circuit's config under `mode` at `level`, from its geometry and
+    /// compiled circuit.
+    pub fn prover_config_in_mode(
+        &self,
+        level: SecurityLevel,
+        mode: circuit_common::SoundnessMode,
+    ) -> ProverConfig {
+        self.geometry
+            .prover_config(&self.compiled_circuit, level, mode)
+    }
 }
 
 pub fn make_setup_for_non_mem_circuit<
@@ -113,14 +135,24 @@ pub fn make_setup_for_non_mem_circuit<
     default_pc_value_in_padding: u32,
     decoder_table_data: &[Option<ExecutorFamilyDecoderData>],
     use_caches: bool,
+    worker: &Worker,
 ) -> CircuitSetup<A> {
-    let circuit = circuit_common::risc_v_non_mem_get_circuit::<BabyBearField, C>(use_caches);
-    let table_driver = circuit_common::risc_v_non_mem_get_table_driver::<BabyBearField, C>();
+    let (circuit, table_driver) = worker.pool.install(|| {
+        cs::gkr_compiler::compile_unrolled_circuit_with_table_driver::<BabyBearField>(
+            &|cs| C::table_addition_fn(cs, &[]),
+            &|cs| C::circuit_fn(cs, &[]),
+            common_constants::ROM_WORD_SIZE,
+            C::trace_len_log2() as usize,
+            0,
+            use_caches,
+        )
+    });
     let setup = GKRSetup::construct(
         &table_driver,
         decoder_table_data,
-        1 << C::DOMAIN_SIZE_LOG2,
+        1 << C::trace_len_log2(),
         &circuit,
+        worker,
     );
 
     let mut witness_gen_data = Vec::new_in(A::default());
@@ -137,7 +169,8 @@ pub fn make_setup_for_non_mem_circuit<
 
     CircuitSetup {
         family_idx: C::CIRCUIT_FAMILY,
-        trace_len: 1 << C::DOMAIN_SIZE_LOG2,
+        geometry: C::geometry(),
+        trace_len: 1 << C::trace_len_log2(),
         compiled_circuit: circuit,
         table_driver,
         setup,
@@ -155,16 +188,32 @@ pub fn make_setup_for_with_mem_circuit<
     bytecode: &[u32],
     decoder_table_data: &[Option<ExecutorFamilyDecoderData>],
     use_caches: bool,
+    worker: &Worker,
 ) -> CircuitSetup<A> {
-    let circuit =
-        circuit_common::risc_v_with_mem_get_circuit::<BabyBearField, C>(use_caches, bytecode);
-    let table_driver =
-        circuit_common::risc_v_with_mem_get_table_driver::<BabyBearField, C>(bytecode);
+    assert!(bytecode.is_empty() || bytecode.len() == common_constants::ROM_WORD_SIZE);
+    let (circuit, table_driver) = worker.pool.install(|| {
+        cs::gkr_compiler::compile_unrolled_circuit_with_table_driver::<BabyBearField>(
+            &|cs| C::table_addition_fn(cs, if use_caches { bytecode } else { &[] }),
+            &|cs| C::circuit_fn(cs, if use_caches { bytecode } else { &[] }),
+            common_constants::ROM_WORD_SIZE,
+            C::trace_len_log2() as usize,
+            C::NUM_INIT_AND_TEARDOWN_PAIRS,
+            use_caches,
+        )
+    });
+    // Without caches the compiled shape uses dummy ROM contents, while setup
+    // columns still bind the actual binary.
+    let table_driver = if use_caches {
+        table_driver
+    } else {
+        circuit_common::risc_v_with_mem_get_table_driver::<BabyBearField, C>(bytecode)
+    };
     let setup = GKRSetup::construct(
         &table_driver,
         decoder_table_data,
-        1 << C::DOMAIN_SIZE_LOG2,
+        1 << C::trace_len_log2(),
         &circuit,
+        worker,
     );
 
     let mut witness_gen_data = Vec::new_in(A::default());
@@ -180,7 +229,8 @@ pub fn make_setup_for_with_mem_circuit<
 
     CircuitSetup {
         family_idx: C::CIRCUIT_FAMILY,
-        trace_len: 1 << C::DOMAIN_SIZE_LOG2,
+        geometry: C::geometry(),
+        trace_len: 1 << C::trace_len_log2(),
         compiled_circuit: circuit,
         table_driver,
         setup,
@@ -195,39 +245,67 @@ use prover::definitions::DEFAULT_CAP_SIZE;
 /// (ascending-key) order.
 pub type Setups = std::collections::BTreeMap<u32, UnrolledCircuitSetupParams>;
 
+/// The setup caps a profile commits: [`DEFAULT_CAP_SIZE`] leaves for
+/// `Standard`, the compression config's cap for `Compression`. Every leaf is part of
+/// the statement (the verifier stream and `end_params`); the entry point
+/// fixes the cap, so no cap-length word enters the stream.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UnrolledCircuitSetupParams {
     pub family_idx: u32,
     pub capacity: u32,
-    // #[serde(with = "serde_big_array::BigArray")]
-    // #[serde(bound(deserialize = "MerkleTreeCap<DEFAULT_CAP_SIZE>: serde::Deserialize<'de>"))]
-    // #[serde(bound(serialize = "MerkleTreeCap<DEFAULT_CAP_SIZE>: serde::Serialize"))]
-    pub setup_caps: MerkleTreeCap<DEFAULT_CAP_SIZE>,
+    pub setup_caps: MerkleTreeCapVarLength,
 }
 
 impl UnrolledCircuitSetupParams {
-    /// Build the params from a committed setup tree's cap, converting the
-    /// var-length cap into the fixed [`DEFAULT_CAP_SIZE`] one.
+    /// Build the params from a committed setup tree's cap, which must have
+    /// exactly `expected_cap_size` leaves (the trusted profile config's
+    /// `cap_size`).
     ///
     /// # Panics
-    /// If the cap does not have exactly [`DEFAULT_CAP_SIZE`] leafs.
+    /// If the cap does not have exactly `expected_cap_size` leaves.
     #[must_use]
     pub fn from_setup_tree_cap(
         family_idx: u32,
         capacity: u32,
         cap: prover::merkle_trees::MerkleTreeCapVarLength,
+        expected_cap_size: usize,
     ) -> Self {
-        let num_leafs = cap.cap.len();
-        Self {
+        let params = Self {
             family_idx,
             capacity,
-            setup_caps: MerkleTreeCap {
-                cap: cap.cap.try_into().unwrap_or_else(|_| {
-                    panic!("setup tree cap has {num_leafs} leafs, expected {DEFAULT_CAP_SIZE}")
-                }),
-            },
-        }
+            setup_caps: cap,
+        };
+        params
+            .validate_cap_size(expected_cap_size)
+            .unwrap_or_else(|err| panic!("{err}"));
+        params
     }
+
+    /// Repeat the constructor's shape check on deserialized params (serde
+    /// bypasses [`Self::from_setup_tree_cap`]).
+    pub fn validate_cap_size(&self, expected_cap_size: usize) -> Result<(), String> {
+        let num_leafs = self.setup_caps.cap.len();
+        if num_leafs != expected_cap_size {
+            return Err(format!(
+                "setup tree cap of family {} has {num_leafs} leafs, expected {expected_cap_size}",
+                self.family_idx
+            ));
+        }
+        Ok(())
+    }
+
+    /// The cap as the verifier stream consumes it: every leaf, in order.
+    pub fn flattened_setup_caps(&self) -> &[u32] {
+        self.setup_caps.cap.as_flattened()
+    }
+}
+
+/// Every entry of `setups` must carry exactly `expected_cap_size` leaves.
+pub fn validate_setups_cap_size(setups: &Setups, expected_cap_size: usize) -> Result<(), String> {
+    for params in setups.values() {
+        params.validate_cap_size(expected_cap_size)?;
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -249,40 +327,4 @@ pub fn compute_setup_commitment(
     assert!(lde_factor.is_power_of_two());
 
     todo!();
-}
-
-pub fn binary_u8_to_u32(binary_u8: &[u8]) -> Vec<u32> {
-    assert_eq!(binary_u8.len() % core::mem::size_of::<u32>(), 0);
-    let mut binary = Vec::with_capacity(binary_u8.len() / core::mem::size_of::<u32>());
-    for el in binary_u8.as_chunks::<4>().0 {
-        binary.push(u32::from_le_bytes(*el));
-    }
-    binary
-}
-
-pub fn read_binary(path: &Path) -> (Vec<u8>, Vec<u32>) {
-    use std::io::Read;
-    let mut file = std::fs::File::open(path)
-        .map_err(|_| {
-            panic!("Failed to load file at path {}", path.display());
-        })
-        .expect("must open provided file");
-    let mut buffer = vec![];
-    file.read_to_end(&mut buffer).expect("must read the file");
-    let binary = binary_u8_to_u32(&buffer);
-    (buffer, binary)
-}
-
-pub fn read_and_pad_binary(path: &Path) -> (Vec<u8>, Vec<u32>) {
-    let (mut buffer, mut binary) = read_binary(path);
-    pad_bytecode_bytes_for_proving(&mut buffer);
-    pad_bytecode_for_proving(&mut binary);
-    (buffer, binary)
-}
-
-pub fn pad_binary(mut buffer: Vec<u8>) -> (Vec<u8>, Vec<u32>) {
-    let mut binary = binary_u8_to_u32(&buffer);
-    pad_bytecode_bytes_for_proving(&mut buffer);
-    pad_bytecode_for_proving(&mut binary);
-    (buffer, binary)
 }

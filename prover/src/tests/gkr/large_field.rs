@@ -3,7 +3,7 @@
 //! Runs the plain `basic_fibonacci` program (reduced machine, no oracles, no
 //! precompiles) and TRIES to prove one unified-circuit instance with the packed
 //! commitment mode
-//! [`CommitmentMode::MergedAndPackedMemoryAndWitness`](crate::gkr::prover::CommitmentMode).
+//! [`OperationMode::SingleChunk`](crate::gkr::prover::OperationMode).
 //!
 //! Notes vs the full `unified_circuit.rs` flow:
 //!   * precompiles are DISABLED at preprocessing — the supported-CSR set passed to
@@ -25,7 +25,7 @@ use crate::definitions::SecurityLevel;
 #[cfg(test)]
 use crate::gkr::prover::setup::GKRSetup;
 #[cfg(test)]
-use crate::gkr::prover::CommitmentMode;
+use crate::gkr::prover::OperationMode;
 use crate::gkr::witness_gen::column_major_proxy::ColumnMajorWitnessProxy;
 use crate::gkr::witness_gen::family_circuits::{
     build_unified_table_driver, evaluate_gkr_witness_for_executor_family, GKRFullWitnessTrace,
@@ -67,8 +67,10 @@ use worker::Worker;
 #[allow(dead_code)]
 fn basic_fibonacci_config() -> ProgramConfig {
     ProgramConfig {
-        binary_path: "../examples/basic_fibonacci/app.bin".to_string(),
-        text_section_path: "../examples/basic_fibonacci/app.text".to_string(),
+        program: riscv_transpiler::elf::ProgramSource::legacy_binaries(
+            "../examples/basic_fibonacci/app.bin",
+            "../examples/basic_fibonacci/app.text",
+        ),
         // no non-determinism oracle reads
         non_determinism_reads: vec![],
         cycles_bound: 1 << 20,
@@ -79,10 +81,12 @@ fn basic_fibonacci_config() -> ProgramConfig {
 /// `circuit_tester`: some hand crafted program for testing, uses no oracles and no
 /// delegations (reduced-machine ASM), so nothing exercises a precompile CSR.
 #[cfg(test)]
-fn circuit_tester_config() -> ProgramConfig {
+pub(super) fn circuit_tester_config() -> ProgramConfig {
     ProgramConfig {
-        binary_path: "../examples/circuit_tester/app.bin".to_string(),
-        text_section_path: "../examples/circuit_tester/app.text".to_string(),
+        program: riscv_transpiler::elf::ProgramSource::legacy_binaries(
+            "../examples/circuit_tester/app.bin",
+            "../examples/circuit_tester/app.text",
+        ),
         // no non-determinism oracle reads
         non_determinism_reads: vec![],
         cycles_bound: 1 << 20,
@@ -90,14 +94,12 @@ fn circuit_tester_config() -> ProgramConfig {
     }
 }
 
-const TRACE_LEN_LOG2: usize = 22;
-
 pub use crate::gkr::prover_config::example_configs::{
     evm_production_packed_prover_config, EVM_PRODUCTION_EXTERNAL_CHALLENGES_POW_BITS,
     EVM_PRODUCTION_PACK_LOG2,
 };
 
-/// Load the serialized `CommitmentMode` aux data and build the transcript prefix the packed
+/// Load the serialized `OperationMode` aux data and build the transcript prefix the packed
 /// prover now prepends before the top-bits/caps: the 32 register final states as
 /// (value, ts_low, ts_high) u32 triples, then (final_pc, final_ts_low, final_ts_high).
 /// Returns (prefix_u32, register_final_state, final_pc, final_timestamp, external_pow_bits).
@@ -110,13 +112,13 @@ fn load_boundary_transcript_prefix() -> (
     u32,
 ) {
     use crate::cs::definitions::split_timestamp;
-    let aux: CommitmentMode = {
+    let aux: OperationMode = {
         let src =
             std::fs::File::open("unified_circuit_proof_proth120_commitment_mod_aux_data.json")
                 .expect("aux data — run gkr_unified_packed_commitment_basic_fibonacci first");
-        serde_json::from_reader(src).expect("deserialize CommitmentMode aux data")
+        serde_json::from_reader(src).expect("deserialize OperationMode aux data")
     };
-    let CommitmentMode::MergedAndPackedMemoryAndWitness {
+    let OperationMode::SingleChunk {
         register_final_state,
         final_pc,
         final_timestamp,
@@ -124,7 +126,7 @@ fn load_boundary_transcript_prefix() -> (
         ..
     } = aux
     else {
-        panic!("aux data must be MergedAndPackedMemoryAndWitness");
+        panic!("aux data must be OperationMode::SingleChunk");
     };
     let mut prefix = Vec::with_capacity(32 * 3 + 3);
     for reg in register_final_state.iter() {
@@ -154,7 +156,7 @@ fn gkr_unified_packed_commitment_basic_fibonacci() {
 
 /// Copy of [`gkr_unified_packed_commitment_basic_fibonacci`] configured for large
 /// external cloud machines: 64 worker threads and FULLY IN-MEMORY oracles — the
-/// packed setup is committed in memory (`GKRSetup::commit_packed`, no on-disk
+/// packed setup is committed in memory (`GKRSetup::commit_for_config`, no on-disk
 /// cache) and the memory/witness base + intermediate WHIR oracles are fully
 /// materialized (`WhirOracleStorage::fully_in_memory()`). The proof must be
 /// byte-identical to the recompute-based run; this variant does not (re)write the
@@ -188,11 +190,6 @@ fn gkr_unified_packed_commitment_basic_fibonacci_impl(
 ) {
     let worker = Worker::new_with_num_threads(num_threads);
     let level = SecurityLevel::Sec100;
-    // With `pack_log2 = 4` the 2^22 base trace is packed into a single 2^26-variate
-    // multilinear per column — exactly the `message_log2 = 26` of the EVM-production
-    // WHIR config (`generate_whir_input_for_evm_production`), whose parameters we
-    // reuse below.
-    let pack_log2 = 4usize;
     let external_challenges_pow_bits = 20u32;
 
     // 1. Run the plain program (reduced machine, no precompiles).
@@ -215,7 +212,14 @@ fn gkr_unified_packed_commitment_basic_fibonacci_impl(
     let num_calls = vm
         .counters
         .get_calls_to_circuit_family::<REDUCED_MACHINE_CIRCUIT_FAMILY_IDX>();
-    assert!(num_calls <= (1 << TRACE_LEN_LOG2));
+    // The prover config is the single source of the proving geometry (trace
+    // length, packing, schedules): `pack_log2 = 4` packs the 2^22 base trace
+    // into one 2^26-variate multilinear per column — exactly the
+    // `message_log2 = 26` of the EVM-production WHIR config.
+    let prover_config = evm_production_packed_prover_config(level);
+    let trace_len: usize = 1 << prover_config.trace_len_log2;
+    let pack_log2 = prover_config.pack_log2();
+    assert!(num_calls <= trace_len);
 
     // 3. Build the unified witness trace with precompiles disabled at preprocessing.
     let (full_trace, table_driver, decoder_table, top_bits) =
@@ -224,7 +228,7 @@ fn gkr_unified_packed_commitment_basic_fibonacci_impl(
             super::unified_reduced_machine_proth120::witness_eval_fn,
             &unified_circuit,
             num_teardown_sets,
-            1 << TRACE_LEN_LOG2,
+            trace_len,
             &worker,
         );
 
@@ -334,23 +338,18 @@ fn gkr_unified_packed_commitment_basic_fibonacci_impl(
     }
 
     println!("Preparing data for proving");
-    // 4. Prover config for a 2^22 base trace, but with the WHIR schedule taken from
-    //    the EVM-production generator (`generate_whir_input_for_evm_production`,
-    //    message 2^26). Because `pack_log2 = 4` enlarges each column to 2^26 the
-    //    packed polynomials match that message size exactly, so the same folds /
-    //    queries / lde_factors / pow schedule applies. base LDE 2^5 => 2^31 codeword.
-    let trace_len: usize = 1 << TRACE_LEN_LOG2;
-    let prover_config = evm_production_packed_prover_config(level);
+    // The production packed config uses a 2^22 trace with pack_log2 = 4,
+    // giving a 2^26 message and a 2^31 codeword at base LDE 2^5.
 
     println!("Computing setup");
     // The proof function's twiddles are of unified circuit size * (1 << pack_log2):
     // the packed commitment interpolates the merged/packed polynomials over the
     // enlarged domain.
     let packed_twiddles: Twiddles<Proth120, Global> =
-        Twiddles::new(trace_len << pack_log2, &worker);
+        Twiddles::new(1usize << prover_config.whir_message_size_log2(), &worker);
 
     // 5. Construct the setup and obtain an ON-DISK commitment for it: the packed
-    //    RS codewords + Merkle tree are computed once via `commit_packed` and cached
+    //    RS codewords + Merkle tree are computed once via `commit_for_config` and cached
     //    on disk; this and subsequent runs read them back lazily through
     //    `SetupCommitment::OnDisk` (so the setup never has to sit in RAM while
     //    proving). Delete the `*.rscw`/`*.tree` cache files to force a recompute.
@@ -363,24 +362,26 @@ fn gkr_unified_packed_commitment_basic_fibonacci_impl(
     use crate::merkle_trees::on_disk::{top_tree_file_path, OnDiskTreeLayout};
     use crate::merkle_trees::{ColumnMajorMerkleTreeConstructor, RSQueryable};
 
-    let setup = GKRSetup::construct(&table_driver, &decoder_table, trace_len, &unified_circuit);
+    let setup = GKRSetup::construct(
+        &table_driver,
+        &decoder_table,
+        trace_len,
+        &unified_circuit,
+        &worker,
+    );
 
-    let lde_factor = prover_config.lde_factor;
-    let values_per_leaf = prover_config.base_oracles_values_per_leaf;
+    let lde_factor = prover_config.lde_factor();
+    let values_per_leaf = prover_config.base_oracles_values_per_leaf();
 
     let setup_commitment = if setup_in_memory {
         // Commit the packed setup fully in memory: RS codewords + monolithic Merkle
         // tree materialized (byte-identical commitment to the on-disk/split path).
         println!("Committing setup in memory (packed)");
-        SetupCommitment::InMemory(setup.commit_packed::<Keccak256MerkleTreeWithCap>(
+        setup.commit_for_config::<Keccak256MerkleTreeWithCap>(
             &packed_twiddles,
-            lde_factor,
-            values_per_leaf.trailing_zeros() as usize,
-            prover_config.cap_size,
-            TRACE_LEN_LOG2,
-            pack_log2,
+            &prover_config,
             &worker,
-        ))
+        )
     } else {
         // On-disk setup with the "second" (per-coset subtree) tree layout: the packed
         // setup is prepared coset-by-coset — each coset's RS codewords and its cap-size-1
@@ -405,7 +406,7 @@ fn gkr_unified_packed_commitment_basic_fibonacci_impl(
                 lde_factor,
                 values_per_leaf.trailing_zeros() as usize,
                 prover_config.cap_size,
-                TRACE_LEN_LOG2,
+                prover_config.trace_len_log2,
                 pack_log2,
                 setup_disk_prefix,
                 &worker,
@@ -439,8 +440,7 @@ fn gkr_unified_packed_commitment_basic_fibonacci_impl(
     // 6. Prove one unified circuit instance with the packed commitment mode.
     let external_challenges = dummy_external_challenges::<Proth120, Proth120>();
 
-    let commitment_mode = CommitmentMode::MergedAndPackedMemoryAndWitness {
-        pack_log2,
+    let operation_mode = OperationMode::SingleChunk {
         external_challenges_pow_bits,
         final_pc: vm.final_pc(),
         final_timestamp: vm.final_timestamp(),
@@ -488,7 +488,7 @@ fn gkr_unified_packed_commitment_basic_fibonacci_impl(
         &setup_commitment,
         &packed_twiddles,
         &prover_config,
-        commitment_mode,
+        operation_mode,
         storage,
         top_bits,
         trace_len,
@@ -504,13 +504,13 @@ fn gkr_unified_packed_commitment_basic_fibonacci_impl(
     if !fully_in_memory {
         serialize_to_file(&proof, "unified_circuit_proof_proth120.json");
         serialize_to_file(
-            &commitment_mode,
+            &operation_mode,
             "unified_circuit_proof_proth120_commitment_mod_aux_data.json",
         );
     }
 }
 
-/// STEP 1 of the EVM GKR verifier: reproduce the `MergedAndPackedMemoryAndWitness`
+/// STEP 1 of the EVM GKR verifier: reproduce the `OperationMode::SingleChunk`
 /// Fiat-Shamir transcript purely from the serialized proof + circuit, and check the
 /// derived challenges (nonce + `GKRExternalChallenges`) match what the prover stored.
 ///
@@ -530,6 +530,8 @@ fn validate_packed_transcript_recipe() {
     }
 
     let worker = Worker::new_with_num_threads(4);
+    // the proof's prover config: the single source of its proving geometry
+    let prover_config = evm_production_packed_prover_config(SecurityLevel::Sec100);
 
     let unified_circuit: GKRCircuitArtifact<Proth120> = {
         let src = std::fs::File::open(
@@ -571,8 +573,7 @@ fn validate_packed_transcript_recipe() {
     );
 
     // The seed is exactly keccak256 of `transcript_input` as little-endian u32 bytes.
-    // Emit that preimage as the EVM fixture (the Solidity `transcript_init` keccaks it),
-    // and sanity-check our byte reconstruction matches `commit_initial_u32`.
+    // Check that the byte reconstruction matches `commit_initial_u32`.
     {
         use sha3::{Digest, Keccak256};
         let preimage: Vec<u8> = transcript_input
@@ -585,17 +586,10 @@ fn validate_packed_transcript_recipe() {
             &seed.0[..],
             "preimage keccak must equal commit_initial_u32 seed"
         );
-        let hex: String = preimage.iter().map(|b| format!("{b:02x}")).collect();
-        let out = "../verifier_evm/debug_data/gkr_step1_preimage.hex";
-        std::fs::write(out, &hex).expect("write step1 preimage fixture");
-        println!(
-            "[transcript] wrote {} preimage bytes to {out}",
-            preimage.len()
-        );
     }
 
-    let lookup_pow_bits = pow_bits::lookup_challenges_pow_bits(
-        SecurityLevel::Sec100.security_bits(),
+    let lookup_pow_bits = pow_bits::lookup_challenges_pow_bits::<Proth120, Proth120>(
+        prover_config.security_level.security_bits(),
         pow_bits::lookup_identity_degree(&unified_circuit),
     );
     // prover draws external challenges with pow = max(lookup_pow_bits, external_pow_bits=20)
@@ -648,6 +642,8 @@ fn capture_gkr_dim_reduce_reference() {
     use transcript::Transcript;
 
     let worker = Worker::new_with_num_threads(4);
+    // the proof's prover config: the single source of its proving geometry
+    let prover_config = evm_production_packed_prover_config(SecurityLevel::Sec100);
     let unified_circuit: GKRCircuitArtifact<Proth120> = {
         let src = std::fs::File::open(
             "../cs/compiled_circuits/unified_reduced_machine_layout_gkr_proth120.json",
@@ -677,8 +673,8 @@ fn capture_gkr_dim_reduce_reference() {
         &transcript_input,
     );
     let pow = core::cmp::max(
-        pow_bits::lookup_challenges_pow_bits(
-            SecurityLevel::Sec100.security_bits(),
+        pow_bits::lookup_challenges_pow_bits::<Proth120, Proth120>(
+            prover_config.security_level.security_bits(),
             pow_bits::lookup_identity_degree(&unified_circuit),
         ),
         external_pow_bits,
@@ -737,21 +733,6 @@ fn capture_gkr_dim_reduce_reference() {
     }
     assert_eq!(claims.len(), 10);
 
-    // Emit the output-eval blob for the EVM fixture: each field element as its
-    // 16-byte big-endian u128 (exactly how `commit_field_els`/absorb_field feeds it).
-    {
-        let mut blob: Vec<u8> = Vec::with_capacity(evals_flattened.len() * 16);
-        for e in evals_flattened.iter() {
-            blob.extend_from_slice(&e.to_u128().to_be_bytes());
-        }
-        let hex: String = blob.iter().map(|b| format!("{b:02x}")).collect();
-        std::fs::write(
-            "../verifier_evm/debug_data/gkr_step2_output_evals.hex",
-            &hex,
-        )
-        .unwrap();
-        println!("[dimreduce] wrote {} output-eval bytes", blob.len());
-    }
     println!("[dimreduce] OK: reproduced GKR-entry transcript + initial claims");
 }
 
@@ -1136,9 +1117,11 @@ fn circuit_layer_g(
 /// the recipe (which the Solidity will implement) is confirmed. Also captures the
 /// per-layer claim/challenge reference.
 #[test]
+#[ignore = "the committed 2^22 Proth120 research proof does not match the 2^21 wrap layout"]
 fn verify_dim_reduce_layers() {
     use crate::gkr::prover::transcript_utils::{
-        commit_field_els, draw_random_field_els, draw_random_field_els_with_pow,
+        commit_field_els, draw_fresh_random_field_els, draw_random_field_els,
+        draw_random_field_els_with_pow,
     };
     use crate::gkr::prover::utils::flatten_merkle_caps_iter_into;
     use crate::gkr::prover::GKRProof;
@@ -1151,6 +1134,8 @@ fn verify_dim_reduce_layers() {
 
     type E = Proth120;
     let worker = Worker::new_with_num_threads(4);
+    // the proof's prover config: the single source of its proving geometry
+    let prover_config = evm_production_packed_prover_config(SecurityLevel::Sec100);
     let unified_circuit: GKRCircuitArtifact<Proth120> = serde_json::from_reader(
         std::fs::File::open(
             "../cs/compiled_circuits/unified_reduced_machine_layout_gkr_proth120.json",
@@ -1178,8 +1163,8 @@ fn verify_dim_reduce_layers() {
     );
     let mut seed = <Keccak256Transcript as Transcript<Proth120, Proth120>>::commit_initial_u32(&ti);
     let pow = core::cmp::max(
-        pow_bits::lookup_challenges_pow_bits(
-            SecurityLevel::Sec100.security_bits(),
+        pow_bits::lookup_challenges_pow_bits::<Proth120, Proth120>(
+            prover_config.security_level.security_bits(),
             pow_bits::lookup_identity_degree(&unified_circuit),
         ),
         external_pow_bits,
@@ -1268,21 +1253,7 @@ fn verify_dim_reduce_layers() {
         .copied()
         .filter(|l| proof.sumcheck_intermediate_values[l].sumcheck_num_rounds < 22)
         .collect();
-    let mut blob: Vec<u8> = vec![]; // per layer: rounds*[c0..c3] then 10*[lsb0,lsb1], all BE16
-    let push_e = |blob: &mut Vec<u8>, e: &E| blob.extend_from_slice(&e.to_u128().to_be_bytes());
     for &layer in dim_layers.iter().rev() {
-        {
-            let siv = &proof.sumcheck_intermediate_values[&layer];
-            for c in siv.internal_round_coefficients.iter() {
-                for e in c.as_multilinear().iter() {
-                    push_e(&mut blob, e);
-                }
-            }
-            for v in siv.final_step_evaluations.values() {
-                push_e(&mut blob, &v[0]);
-                push_e(&mut blob, &v[1]);
-            }
-        }
         let siv = &proof.sumcheck_intermediate_values[&layer];
         let folding_steps = siv.sumcheck_num_rounds;
         assert_eq!(
@@ -1386,7 +1357,8 @@ fn verify_dim_reduce_layers() {
         commit_field_els::<Proth120, Proth120, Keccak256Transcript>(&mut seed, &lsb_flat);
         let two = draw_random_field_els::<Proth120, Proth120, Keccak256Transcript>(&mut seed, 2);
         let (r_last, next_batching) = (two[0], two[1]);
-        new_point.push(r_last);
+        // The input-pair selector is bit 0 in the natural LSB layout.
+        new_point.insert(0, r_last);
 
         // next-layer claims = LSB interpolated at r_last in SORTED input-address order
         // (matches the generator: `eval_buf` order; the boundary permutation applies only to g).
@@ -1435,7 +1407,6 @@ fn verify_dim_reduce_layers() {
         0
     };
     let mut layer0_merged: std::collections::BTreeMap<GKRAddress, E> = Default::default();
-    let mut circuit_blob: Vec<u8> = vec![]; // per circuit layer: coeffs then group-offset evals (BE16)
     for config_idx in (0..num_standard_layers).rev() {
         let layer = &unified_circuit.layers[config_idx];
         let siv = &proof.sumcheck_intermediate_values[&config_idx];
@@ -1473,52 +1444,6 @@ fn verify_dim_reduce_layers() {
         // input at-point evals (sorted by address) + their addresses
         let input_sorted: Vec<GKRAddress> = siv.final_step_evaluations.keys().copied().collect();
         let evals: Vec<E> = siv.final_step_evaluations.values().map(|v| v[0]).collect();
-
-        // ---- collect this layer's CALLDATA (gkr.sol stream order): the folding-round coeffs
-        // (22 rounds * [c0..c3], BE16) then the at-point evals in GROUP-OFFSET order (BE16).
-        // Cached/VirtualSetup are computed on the verifier heap, so they're NOT in calldata. ----
-        {
-            for c in siv.internal_round_coefficients.iter() {
-                for e in c.as_multilinear().iter() {
-                    circuit_blob.extend_from_slice(&e.to_u128().to_be_bytes());
-                }
-            }
-            let num_mem = unified_circuit.memory_layout.total_width;
-            let num_wit = unified_circuit.witness_layout.total_width;
-            let group_idx = |addr: &GKRAddress| -> Option<usize> {
-                match addr {
-                    GKRAddress::InnerLayer { layer, offset }
-                        if *layer == config_idx && config_idx > 0 =>
-                    {
-                        Some(*offset)
-                    }
-                    GKRAddress::BaseLayerMemory(o) if config_idx == 0 => Some(*o),
-                    GKRAddress::BaseLayerWitness(o) if config_idx == 0 => Some(num_mem + *o),
-                    GKRAddress::Setup(o) if config_idx == 0 => Some(num_mem + num_wit + *o),
-                    _ => None, // Cached / VirtualSetup: computed on heap, not in calldata
-                }
-            };
-            let mut by_idx: std::collections::BTreeMap<usize, E> = Default::default();
-            for (addr, val) in siv.final_step_evaluations.iter() {
-                if let Some(idx) = group_idx(addr) {
-                    by_idx.insert(idx, val[0]);
-                }
-            }
-            // Also serialize the caching-relation extra evals: they are InnerLayer inputs the
-            // caches depend on but that live outside final_step_evaluations, and previously left
-            // 0-fill gaps in the calldata (offsets 8..47 for layer1). The verifier reads them by
-            // group offset just like any other InnerLayer input.
-            for (addr, val) in siv.extra_evaluations_from_caching_relations.iter() {
-                if let Some(idx) = group_idx(addr) {
-                    by_idx.insert(idx, *val);
-                }
-            }
-            let n = by_idx.keys().max().map(|m| m + 1).unwrap_or(0);
-            for i in 0..n {
-                let v = by_idx.get(&i).copied().unwrap_or(E::ZERO);
-                circuit_blob.extend_from_slice(&v.to_u128().to_be_bytes());
-            }
-        }
 
         // ---- initial claim = compute_claim(prev_claims, descs) ----
         // descs in gate order; kind 0 = constraint (skip 1 batch), 1 = single out, 2 = dual out.
@@ -1609,19 +1534,14 @@ fn verify_dim_reduce_layers() {
             "circuit layer {config_idx} final-step check"
         );
 
-        // ---- absorb at-point evals (sorted order), draw next_batching ----
-        commit_field_els::<Proth120, Proth120, Keccak256Transcript>(&mut seed, &evals);
+        // Commit the at-point values and cache dependencies together before
+        // drawing the next batching challenge, matching the prover postlude.
+        let extra = &siv.extra_evaluations_from_caching_relations;
+        let mut transcript_evals = evals.clone();
+        transcript_evals.extend(extra.values().copied());
+        commit_field_els::<Proth120, Proth120, Keccak256Transcript>(&mut seed, &transcript_evals);
         let next_batching =
             draw_random_field_els::<Proth120, Proth120, Keccak256Transcript>(&mut seed, 1)[0];
-
-        // cached relations: absorb the extra evals (address-sorted), then next-layer claims =
-        // merge(at-point evals, extra evals) in address-sorted order (matches the prover, which
-        // absorbs extras AFTER drawing next_batching).
-        let extra = &siv.extra_evaluations_from_caching_relations;
-        if !extra.is_empty() {
-            let extra_vals: Vec<E> = extra.values().copied().collect();
-            commit_field_els::<Proth120, Proth120, Keccak256Transcript>(&mut seed, &extra_vals);
-        }
         let mut merged: std::collections::BTreeMap<GKRAddress, E> = Default::default();
         for (k, v) in siv.final_step_evaluations.iter() {
             merged.insert(*k, v[0]);
@@ -1699,8 +1619,7 @@ fn verify_dim_reduce_layers() {
                     CR::MemoryTuple(rel) => {
                         // Tie the cached memory-tuple poly to its memory-column at-point evals
                         // via the permutation challenges (same expression as eval_memory_expr).
-                        // NOTE: the verifier-generator SKIPS this check — see report; it is
-                        // required for the InitialGrandProductFromCaches path to be sound.
+                        // The EVM generator emits the same relation for MemoryTuple caches.
                         let lin = &entry_challenges[0..6];
                         let mem = |off: usize| claim_at(&GKRAddress::BaseLayerMemory(off));
                         let mut result = entry_challenges[6]; // permutation additive part
@@ -1807,19 +1726,19 @@ fn verify_dim_reduce_layers() {
                     .position(|a| a == addr)
                     .map(|i| claims[i])
             };
-            // range check: (Σ_{k<bits} 2^k·pt[n-1-k]) · Π_{k=bits..n} (1 - pt[n-1-k])
+            // Natural LSB order: (Σ_{k<bits} 2^k·pt[k]) · Π_{k=bits..n} (1 - pt[k])
             let range_check = |bits: usize| -> E {
                 let mut result = E::ZERO;
                 let mut prefactor = E::ONE;
                 for k in 0..bits {
-                    let mut t = pt[n - 1 - k];
+                    let mut t = pt[k];
                     t.mul_assign(&prefactor);
                     result.add_assign(&t);
                     dbl(&mut prefactor);
                 }
                 for k in bits..n {
                     let mut t = E::ONE;
-                    t.sub_assign(&pt[n - 1 - k]);
+                    t.sub_assign(&pt[k]);
                     result.mul_assign(&t);
                 }
                 result
@@ -1843,23 +1762,23 @@ fn verify_dim_reduce_layers() {
             let lo = claim_at(&GKRAddress::VirtualSetup(VSP::InitsAndTeardownsLow));
             let hi = claim_at(&GKRAddress::VirtualSetup(VSP::InitsAndTeardownsHigh));
             if lo.is_some() || hi.is_some() {
-                // low half = Σ_{k<take_count} 2^{word_bits+k}·pt[n-1-k]
+                // low half = Σ_{k<take_count} 2^{word_bits+k}·pt[k]
                 let mut low_eval = E::ZERO;
                 let mut prefactor = E::ONE;
                 for _ in 0..word_bits {
                     dbl(&mut prefactor);
                 }
                 for k in 0..take_count {
-                    let mut t = pt[n - 1 - k];
+                    let mut t = pt[k];
                     t.mul_assign(&prefactor);
                     low_eval.add_assign(&t);
                     dbl(&mut prefactor);
                 }
-                // high half = Σ_{k<n-take_count} 2^k·pt[n-1-take_count-k]
+                // high half = Σ_{k<n-take_count} 2^k·pt[take_count+k]
                 let mut high_eval = E::ZERO;
                 let mut prefactor = E::ONE;
                 for k in 0..(n - take_count) {
-                    let mut t = pt[n - 1 - take_count - k];
+                    let mut t = pt[take_count + k];
                     t.mul_assign(&prefactor);
                     high_eval.add_assign(&t);
                     dbl(&mut prefactor);
@@ -1898,9 +1817,9 @@ fn verify_dim_reduce_layers() {
     );
 
     // ===== STEP 4: GKR→WHIR handoff — packed-commitment claims merge + WHIR batching =====
-    // Mirrors prover/src/gkr/prover/mod.rs (MergedAndPackedMemoryAndWitness, lines 875-961).
+    // Mirrors prover/src/gkr/prover/mod.rs (OperationMode::SingleChunk).
     {
-        let pack_log2 = 4usize; // this proof's pack_log2
+        let pack_log2 = prover_config.pack_log2(); // this proof's pack_log2
         let base_layer_z = point.clone(); // 22-coord layer-0 folding point
         let get = |addr: GKRAddress| -> E {
             *layer0_merged.get(&addr).expect("base-layer claim present")
@@ -1915,16 +1834,19 @@ fn verify_dim_reduce_layers() {
         mem_wit.extend((0..num_wit).map(|i| get(GKRAddress::BaseLayerWitness(i))));
         let setup_claims: Vec<E> = (0..num_setup).map(|i| get(GKRAddress::Setup(i))).collect();
 
-        // draw extra_coordinates (pack_log2), then merge
-        let extra =
-            draw_random_field_els::<Proth120, Proth120, Keccak256Transcript>(&mut seed, pack_log2);
+        // draw extra_coordinates (pack_log2) FRESH (the GKR phase ended with a draw; for the
+        // Keccak transcript every draw hashes before reading, so this equals a plain draw),
+        // then merge
+        let extra = draw_fresh_random_field_els::<Proth120, Proth120, Keccak256Transcript>(
+            &mut seed, pack_log2,
+        );
         let merge = |input: &[E], extra: &[E]| -> Vec<E> {
             let pl = extra.len();
             let mut result = vec![];
             for chunk in input.chunks(1 << pl) {
                 let mut v: Vec<E> = chunk.to_vec();
                 v.resize(1 << pl, E::ZERO);
-                for r in extra.iter().rev() {
+                for r in extra {
                     let mut buf = Vec::with_capacity(v.len() / 2);
                     for pair in v.chunks(2) {
                         // canonical interpolation a + (b-a)*r
@@ -1943,23 +1865,25 @@ fn verify_dim_reduce_layers() {
         let merged_mw = merge(&mem_wit, &extra);
         let merged_setup = merge(&setup_claims, &extra);
 
-        // extended WHIR point = extra || base_layer_z (26 coords)
-        let mut whir_point = extra.clone();
-        whir_point.extend_from_slice(&base_layer_z);
+        // Packing coordinates select high index bits in the natural LSB layout.
+        let mut whir_point = base_layer_z.clone();
+        whir_point.extend_from_slice(&extra);
 
         // draw WHIR batching challenge (1 el, PoW-gated); validate nonce vs the proof
-        let pow = pow_bits::batched_proximity_check_pow_bits(
-            SecurityLevel::Sec100.security_bits(),
-            unified_circuit.trace_len.trailing_zeros() as usize,
-            5, // base_lde_factor = 1<<5 (this proof's whir schedule)
-            pow_bits::total_base_oracle_columns(&unified_circuit),
+        assert_eq!(whir_point.len(), prover_config.whir_message_size_log2());
+        let pow = pow_bits::batched_proximity_check_pow_bits::<Proth120, Proth120>(
+            prover_config.security_level.security_bits(),
+            prover_config.whir_message_size_log2(),
+            prover_config.whir_schedule.base_lde_factor_log2(),
+            // the PHYSICALLY committed (packed, merged mem+wit) columns
+            pow_bits::committed_base_oracle_columns(&unified_circuit, pack_log2, true),
         );
         let (nonce, wbc) = draw_random_field_els_with_pow::<Proth120, Proth120, Keccak256Transcript>(
             &mut seed, 1, pow, &worker,
         );
         assert_eq!(
-            nonce, proof.batched_proximity_check_pow_nonce,
-            "WHIR batching PoW nonce must match the proof — confirms the handoff transcript"
+            nonce, proof.whir_proof.batching_challenge_pow_nonce,
+            "WHIR batching PoW nonce must match the proof — confirms the transcript replay"
         );
         let whir_batching = wbc[0];
 
@@ -1988,173 +1912,7 @@ fn verify_dim_reduce_layers() {
             "[whir-handoff] batched_opening_value=0x{:032x}",
             batched.to_u128()
         );
-        // The seed WHIR starts from IS the GKR verifier's transcript state at the handoff
-        // (this test runs the full GKR verifier in simulation). Save it to a file so the WHIR
-        // fixture's preimage [seed:32] is authoritatively the GKR verifier's output — no guessing.
-        let seed_hex: String = seed.0.iter().map(|b| format!("{b:02x}")).collect();
-        std::fs::write(
-            "../verifier_evm/debug_data/gkr_whir_handoff_seed.hex",
-            &seed_hex,
-        )
-        .unwrap();
-        println!("[whir-handoff] seed after batching draw = 0x{seed_hex}  (saved to gkr_whir_handoff_seed.hex)");
-
-        // ---- serialize the WHIR verifier calldata from the REAL proof.whir_proof ----
-        // Format = whir.sol VARIANT 4 (proth120_evm_gen::run_generation): preimage
-        // [seed:32][batching:16][opening:16][z:26*16][witCap:CAP*32][setupCap:CAP*32]
-        // then the proof stream. Base oracles: BCAP0 = merged mem+wit (memory_commitment,
-        // 7 cols), BCAP1 = setup (setup_commitment, 1 col).
-        {
-            let wp = &proof.whir_proof;
-            let folds = [2usize, 4, 4, 4, 4, 4];
-            let queries = [17usize, 12, 8, 6, 5, 4];
-            let num_rounds = folds.len();
-            let be16 = |e: E| e.to_u128().to_be_bytes();
-            let dig32 = |d: &[u32; 8]| -> [u8; 32] {
-                let mut o = [0u8; 32];
-                for i in 0..8 {
-                    o[4 * i..4 * i + 4].copy_from_slice(&d[i].to_be_bytes());
-                }
-                o
-            };
-            let mut cd: Vec<u8> = vec![];
-            // preimage
-            cd.extend_from_slice(&seed.0);
-            cd.extend_from_slice(&be16(whir_batching));
-            cd.extend_from_slice(&be16(batched));
-            for e in whir_point.iter() {
-                cd.extend_from_slice(&be16(*e));
-            }
-            for d in wp.memory_commitment.commitment.cap.cap.iter() {
-                cd.extend_from_slice(&dig32(d));
-            }
-            for d in wp.setup_commitment.commitment.cap.cap.iter() {
-                cd.extend_from_slice(&dig32(d));
-            }
-            let plen = cd.len();
-            // proof stream
-            let push_leaf = |cd: &mut Vec<u8>, vals: &[E], path: &[[u32; 8]]| {
-                for v in vals.iter() {
-                    cd.extend_from_slice(&be16(*v));
-                }
-                for d in path.iter() {
-                    cd.extend_from_slice(&dig32(d));
-                }
-            };
-            let push_base = |cd: &mut Vec<u8>, vals: &[E], path: &[[u32; 8]], nc: usize| {
-                let vp = vals.len() / nc;
-                for c in 0..nc {
-                    for o in 0..vp {
-                        cd.extend_from_slice(&be16(vals[o * nc + c]));
-                    }
-                }
-                for d in path.iter() {
-                    cd.extend_from_slice(&dig32(d));
-                }
-            };
-            let mut sc = 0usize;
-            for r in 0..num_rounds {
-                for _ in 0..folds[r] {
-                    let sp = &wp.sumcheck_polys[sc];
-                    sc += 1;
-                    cd.extend_from_slice(&be16(sp[0]));
-                    cd.extend_from_slice(&be16(sp[1]));
-                    cd.extend_from_slice(&be16(sp[2]));
-                }
-                if r < num_rounds - 1 {
-                    for d in wp.intermediate_whir_oracles[r].commitment.cap.cap.iter() {
-                        cd.extend_from_slice(&dig32(d));
-                    }
-                    cd.extend_from_slice(&be16(wp.ood_samples[r]));
-                    cd.extend_from_slice(&wp.pow_nonces[r].to_be_bytes());
-                    for qq in 0..queries[r] {
-                        if r == 0 {
-                            let mq = &wp.memory_commitment.queries[qq];
-                            push_base(
-                                &mut cd,
-                                &mq.leaf_values_concatenated,
-                                &mq.path,
-                                wp.memory_commitment.num_columns,
-                            );
-                            let sq = &wp.setup_commitment.queries[qq];
-                            push_base(
-                                &mut cd,
-                                &sq.leaf_values_concatenated,
-                                &sq.path,
-                                wp.setup_commitment.num_columns,
-                            );
-                        } else {
-                            let q = &wp.intermediate_whir_oracles[r - 1].queries[qq];
-                            push_leaf(&mut cd, &q.leaf_values_concatenated, &q.path);
-                        }
-                    }
-                } else {
-                    for m in wp.final_monomials.iter() {
-                        cd.extend_from_slice(&be16(*m));
-                    }
-                    cd.extend_from_slice(&wp.pow_nonces[r].to_be_bytes());
-                    for qq in 0..queries[r] {
-                        let q = &wp.intermediate_whir_oracles[num_rounds - 2].queries[qq];
-                        push_leaf(&mut cd, &q.leaf_values_concatenated, &q.path);
-                    }
-                }
-            }
-            let hx: String = cd.iter().map(|b| format!("{b:02x}")).collect();
-            std::fs::write(
-                "../verifier_evm/debug_data/proth120_whir_calldata_from_proof.hex",
-                &hx,
-            )
-            .unwrap();
-            println!(
-                "[whir-handoff] wrote WHIR calldata from real proof: {} bytes (preimage plen={}, {} cols mem / {} setup)",
-                cd.len(), plen, wp.memory_commitment.num_columns, wp.setup_commitment.num_columns
-            );
-        }
     }
-
-    // Emit the dim-reducing proof-data blob (processing order 21..=4): per layer,
-    // folding_steps*[c0..c3] then 10*[lsb0,lsb1], all field els BE16. Consumed by the
-    // Solidity dim-reducing verifier's forge test.
-    let hex: String = blob.iter().map(|b| format!("{b:02x}")).collect();
-    let path = "../verifier_evm/debug_data/gkr_dimreduce_data.hex";
-    std::fs::write(path, &hex).unwrap();
-    println!(
-        "[dimreduce-verify] wrote {} bytes of proof data to {path}",
-        blob.len()
-    );
-
-    // ===== CALLDATA SERIALIZER: assemble the full GKR-verifier calldata =====
-    // gkr.sol stream order: preimage(520) ‖ output-evals(2560) ‖ dim-reduce blob(20160) ‖
-    // per-circuit-layer (coeffs ‖ group-offset evals). This is exactly what the ported
-    // gkr.sol reads (transcript_init ‖ gkr_init ‖ gkr_compress ‖ gkr_circuit).
-    let td = "../verifier_evm/debug_data";
-    let read_fixture = |name: &str| -> Vec<u8> {
-        let h = std::fs::read_to_string(format!("{td}/{name}")).unwrap();
-        (0..h.trim().len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&h.trim()[i..i + 2], 16).unwrap())
-            .collect()
-    };
-    let mut calldata: Vec<u8> = vec![];
-    calldata.extend_from_slice(&read_fixture("gkr_step1_preimage.hex")); // transcript preimage (916 B)
-                                                                         // external-challenge PoW nonce (8 B BE): the verifier folds keccak(seed || nonce_be8) and
-                                                                         // checks the top `pow_bits` bits are zero. Comes right after the preimage.
-    calldata.extend_from_slice(&proof.lookup_challenges_pow_nonce.to_be_bytes());
-    calldata.extend_from_slice(&read_fixture("gkr_step2_output_evals.hex")); // GKR entry outputs
-    calldata.extend_from_slice(&blob); // dim-reducing data
-    calldata.extend_from_slice(&circuit_blob); // circuit layers (coeffs + group-offset evals)
-                                               // WHIR-batching PoW nonce (8 B BE) at the calldata tail: emit_gkr_mark folds
-                                               // keccak(handoff_seed || nonce_be8), checks the top 11 bits are zero, then draws the
-                                               // WHIR batching challenge. The verifier reads it at calldatasize()-8.
-    calldata.extend_from_slice(&proof.batched_proximity_check_pow_nonce.to_be_bytes());
-    let calldata_hex: String = calldata.iter().map(|b| format!("{b:02x}")).collect();
-    std::fs::write(format!("{td}/gkr_full_calldata.hex"), &calldata_hex).unwrap();
-    println!(
-        "[calldata] wrote full GKR calldata: {} bytes (preimage 916 + nonce 8 + outputs 2560 + dimreduce {} + circuit {})",
-        calldata.len(),
-        blob.len(),
-        circuit_blob.len()
-    );
 }
 
 /// Dump the GKR proof's layer/round structure so I can port the dimension-reducing
@@ -2178,8 +1936,8 @@ fn inspect_packed_proof_structure() {
         proof.lookup_challenges_pow_nonce
     );
     println!(
-        "[proof] batched_proximity_check_pow_nonce = {}",
-        proof.batched_proximity_check_pow_nonce
+        "[proof] whir batching_challenge_pow_nonce = {}",
+        proof.whir_proof.batching_challenge_pow_nonce
     );
     println!(
         "[proof] grand_product_accumulator_computed = 0x{:032x}",
@@ -2224,8 +1982,8 @@ fn inspect_packed_proof_structure() {
         w.memory_commitment.commitment.cap.cap.len(),
         w.witness_commitment.commitment.cap.cap.len(),
         w.intermediate_whir_oracles.len(),
-        w.ood_samples.len(),
-        w.sumcheck_polys.len(),
+        w.all_ood_samples().count(),
+        w.all_sumcheck_polys().count(),
         w.final_monomials.len(),
     );
 }
@@ -2376,7 +2134,7 @@ where
     assert_eq!(max_ram_touch % 4, 0);
     let mut inits_and_teardowns = vm.ram.collect_inits_and_teardowns_sets::<F, Global>(
         worker,
-        TRACE_LEN_LOG2,
+        cycles_per_chunks.trailing_zeros() as usize,
         num_teardown_sets,
         Some(((max_ram_touch as usize) + 4) / 4),
     );

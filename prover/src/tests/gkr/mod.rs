@@ -41,6 +41,12 @@ pub(crate) fn bincode_serialize_to_file<T: serde::Serialize>(el: &T, filename: &
 pub mod orchestration;
 
 #[cfg(test)]
+mod bigint_eq_result;
+#[cfg(test)]
+mod canonical_proofs;
+#[cfg(test)]
+mod constraint_check;
+#[cfg(test)]
 mod family_circuits;
 // Also exposed under `feature = "test"`: the L1 wrap driver in
 // `prover_examples` reuses the Proth120 unified packed-proving pieces
@@ -50,7 +56,9 @@ pub mod large_field;
 #[cfg(test)]
 mod malicious_proofs;
 #[cfg(test)]
-mod unified_circuit;
+mod relative_timestamps;
+#[cfg(test)]
+mod unified_generated_witness;
 #[cfg(test)]
 mod unified_negative_tests;
 
@@ -128,6 +136,64 @@ pub(crate) fn write_cell<F: PrimeField, A: GoodAllocator, B: GoodAllocator>(
         GKRAddress::BaseLayerMemory(col) => trace.column_major_memory_trace[col][row] = value,
         other => panic!("not a base-layer address: {other:?}"),
     }
+}
+
+/// Decoder-lookup membership: on every executing row, the tuple (pc[0], pc[1], rs1, rs2,
+/// rd, imm[0], imm[1], funct3, Σ 2^i · family_bit[i]) read from the layout's
+/// `machine_state` / `decoder_input` columns must equal the decoder-table row of that PC.
+/// `check_satisfied` and `check_lookups_in_range` do not evaluate the decoder lookup.
+/// Returns the first violating row.
+#[cfg(test)]
+pub(crate) fn first_decoder_lookup_violation<F: PrimeField, A: GoodAllocator, B: GoodAllocator>(
+    circuit: &GKRCircuitArtifact<F>,
+    trace: &GKRFullWitnessTrace<F, A, B>,
+    decoder_table: &[Option<cs::gkr_circuits::decoder_trait::ExecutorFamilyDecoderData>],
+) -> Option<usize> {
+    use cs::gkr_circuits::decoder_trait::materialize_flattened_decoder_table_with_bitmask;
+
+    let table = materialize_flattened_decoder_table_with_bitmask::<F>(
+        decoder_table,
+        &circuit.decode_table_columns_mask,
+    );
+    let machine = circuit.memory_layout.machine_state.unwrap();
+    let decoder = circuit.memory_layout.decoder_input.as_ref().unwrap();
+    let side = |i: usize| {
+        if decoder.decoder_witness_is_in_memory {
+            GKRAddress::BaseLayerMemory(i)
+        } else {
+            GKRAddress::BaseLayerWitness(i)
+        }
+    };
+    let columns = [
+        GKRAddress::BaseLayerMemory(machine.initial_state.pc[0]),
+        GKRAddress::BaseLayerMemory(machine.initial_state.pc[1]),
+        GKRAddress::BaseLayerMemory(decoder.rs1_index),
+        decoder.rs2_index,
+        decoder.rd_index,
+        side(decoder.imm[0]),
+        side(decoder.imm[1]),
+        side(decoder.funct3.expect("unified decoder has funct3")),
+    ];
+    let execute = GKRAddress::BaseLayerMemory(machine.execute);
+    (0..base_trace_len(trace)).find(|&row| {
+        if read_cell(trace, execute, row) != F::ONE {
+            return false;
+        }
+        let mut tuple: Vec<F> = columns.iter().map(|a| read_cell(trace, *a, row)).collect();
+        let mut mask = F::ZERO;
+        let mut power = F::ONE;
+        for bit in decoder.circuit_family_mask_bits.iter() {
+            let mut t = read_cell(trace, *bit, row);
+            t.mul_assign(&power);
+            mask.add_assign(&t);
+            power.double();
+        }
+        tuple.push(mask);
+        let pc = tuple[0].as_u32_reduced() as usize | (tuple[1].as_u32_reduced() as usize) << 16;
+        table
+            .get(pc / 4)
+            .is_none_or(|entry| !pc.is_multiple_of(4) || entry.as_slice() != tuple.as_slice())
+    })
 }
 
 #[cfg(test)]
@@ -777,7 +843,7 @@ mod keccak_theta_rho {
 
     use ::cs::witness_placer::WitnessTypeSet;
     use ::cs::witness_placer::{
-        WitnessComputationalField, WitnessComputationalInteger, WitnessMask,
+        WitnessComputationCore, WitnessComputationalField, WitnessComputationalInteger, WitnessMask,
     };
     use ::field::baby_bear::base::BabyBearField;
     use cs::witness_placer::scalar_witness_type_set::ScalarWitnessTypeSet;
@@ -800,37 +866,6 @@ mod keccak_theta_rho {
 }
 
 #[cfg(test)]
-mod blake2_g_function {
-    use crate::gkr::witness_gen::column_major_proxy::ColumnMajorWitnessProxy;
-    use crate::gkr::witness_gen::witness_proxy::WitnessProxy;
-    use crate::tracers::oracles::transpiler_oracles::delegation::Blake2sGFunctionDelegationOracle;
-
-    use ::cs::witness_placer::WitnessTypeSet;
-    use ::cs::witness_placer::{
-        WitnessComputationCore, WitnessComputationalField, WitnessComputationalInteger,
-        WitnessComputationalU16, WitnessComputationalU32,
-    };
-    use ::field::baby_bear::base::BabyBearField;
-    use cs::witness_placer::scalar_witness_type_set::ScalarWitnessTypeSet;
-
-    include!("../../../compiled_circuits/blake2_g_function_generated_gkr.rs");
-
-    pub fn witness_eval_fn<'a, 'b>(
-        proxy: &'_ mut ColumnMajorWitnessProxy<
-            'a,
-            Blake2sGFunctionDelegationOracle<'b>,
-            BabyBearField,
-        >,
-    ) {
-        let fn_ptr = evaluate_witness_fn::<
-            ScalarWitnessTypeSet<BabyBearField, true>,
-            ColumnMajorWitnessProxy<'a, Blake2sGFunctionDelegationOracle<'b>, BabyBearField>,
-        >;
-        (fn_ptr)(proxy);
-    }
-}
-
-#[cfg(test)]
 mod unified_reduced_machine {
     use crate::gkr::witness_gen::column_major_proxy::ColumnMajorWitnessProxy;
     use crate::gkr::witness_gen::oracles::UnifiedRiscvCircuitOracle;
@@ -839,7 +874,7 @@ mod unified_reduced_machine {
     use ::cs::witness_placer::WitnessTypeSet;
     use ::cs::witness_placer::{
         WitnessComputationCore, WitnessComputationalField, WitnessComputationalInteger,
-        WitnessComputationalU16, WitnessComputationalU32, WitnessMask,
+        WitnessComputationalU16, WitnessComputationalU32, WitnessComputationalU8, WitnessMask,
     };
     use ::field::baby_bear::base::BabyBearField;
     use cs::witness_placer::scalar_witness_type_set::ScalarWitnessTypeSet;
@@ -865,12 +900,12 @@ pub mod unified_reduced_machine_proth120 {
     use ::cs::witness_placer::WitnessTypeSet;
     use ::cs::witness_placer::{
         WitnessComputationCore, WitnessComputationalField, WitnessComputationalInteger,
-        WitnessComputationalU16, WitnessComputationalU32, WitnessMask,
+        WitnessComputationalU16, WitnessComputationalU32, WitnessComputationalU8, WitnessMask,
     };
     use ::field::proth120::Proth120;
     use cs::witness_placer::scalar_witness_type_set::ScalarWitnessTypeSet;
 
-    include!("../../../compiled_circuits/unified_reduced_machine_generated_gkr_proth120.rs");
+    include!("../../../../circuit_defs/unrolled_circuits/unified_reduced_machine_proth120/generated/witness_generation_fn.rs");
 
     pub fn witness_eval_fn<'a, 'b>(
         proxy: &'_ mut ColumnMajorWitnessProxy<'a, UnifiedRiscvCircuitOracle<'b>, Proth120>,

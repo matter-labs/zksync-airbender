@@ -1,129 +1,321 @@
-//! Regenerates the on-chain verifier Solidity into `generated_contracts/` from the circuit
-//! artifact. The Foundry project scaffolding (foundry.toml + the two-tx test) is committed
-//! static; only the three verifier sources are (re)generated here.
-
+//! Regenerate the L1 wrap verifier and its ignored negative controls from the canonical bundle.
 mod common;
+use common::MERGED_VERIFIER;
 
-use common::production_prover_config;
-use cs::gkr_compiler::GKRCircuitArtifact;
-use field::Proth120;
-use prover::gkr::prover_config::example_configs::{
-    EVM_PRODUCTION_EXTERNAL_CHALLENGES_POW_BITS, EVM_PRODUCTION_PACK_LOG2,
-    EVM_PRODUCTION_TRACE_LEN_LOG2,
-};
-use std::path::Path;
-use trace_and_split::setups::program_setups::find_binary_exit_point;
+// CreateX deployCreate2 address for TestRegistry (factory/salt in deploy.sh).
+// TestRegistry intentionally does not import the generated verifier, keeping its initcode stable.
+const REGISTRY_ADDRESS: [u8; 20] = [
+    0x78, 0xd5, 0x49, 0xf2, 0xa1, 0x40, 0x92, 0x3c, 0x51, 0x7c, 0x23, 0xb0, 0x08, 0xdf, 0xfe, 0x97,
+    0x9b, 0x3c, 0x4e, 0x91,
+];
 
-// Deployment parameters for the program being verified. These are properties of the *program +
-// circuit*, NOT of any particular proof — verifier synthesis must never depend on proof/aux data.
-// `EXPECTED_FINAL_PC` is the program's terminal PC the verifier binds the statement to; the two
-// PoW difficulties are the verifier's soundness knobs. Update these when the program changes.
-const WHIR_BATCH_POW_BITS: u32 = 11;
-const EXTERNAL_POW_BITS: u32 = 20;
-// Terminal PC of `fsv_unified_recursion_layer_sec_100_l1_feeder` (special-
-// opcodes blake variant) — the merged-mode L1-feeder full-statement verifier
-// whose execution the L1 proof attests (it verifies the final BabyBear
-// recursion artifact). 0x001a3098 for the reproducible-build binaries.
-const EXPECTED_FINAL_PC: u32 = 1716376;
+/// The proof aux must match the pinned inputs (external PoW floor, exit PC, top bits).
+/// Packing comes from the prover config.
+/// Returns the final PC.
+fn check_pinned_inputs() -> u32 {
+    let (_, proof, operation_mode) = common::load();
+    let prover::gkr::prover::OperationMode::SingleChunk {
+        external_challenges_pow_bits,
+        final_pc,
+        ..
+    } = operation_mode
+    else {
+        panic!("expected single-chunk operation mode");
+    };
+    assert_eq!(
+        prover::gkr::prover_config::example_configs::l1_wrap::EXTERNAL_CHALLENGES_POW_BITS,
+        external_challenges_pow_bits,
+        "pinned external PoW floor must match proof aux"
+    );
+    assert_eq!(
+        common::final_pc(),
+        final_pc,
+        "pinned exit PC must match proof aux"
+    );
+    assert_eq!(
+        common::INITS_TEARDOWNS_TOP_BITS,
+        &proof.inits_and_teardowns_top_bits[..],
+        "pinned inits/teardowns top bits must match the proof"
+    );
+    final_pc
+}
 
-/// The registry address baked into both verifiers (they mark their committed
-/// state to it). Default = the fixed address the local anvil harness etches
-/// the registry at (`raw_tx_gas.sh`); real deployments override it via the
-/// `REGISTRY_ADDRESS` env variable (set by `deploy.sh` AFTER deploying the
-/// registry, since the address must exist before the verifiers generate).
-const DEFAULT_REGISTRY_ADDRESS: &str = "0x00000000000000000000000000000000caFe0001";
+fn generate_wrap(pc: u32) -> verifier_evm::WrapContracts {
+    let (circuit, proof, _) = common::load();
+    let config = common::prover_config();
+    check_pinned_inputs();
+    let (_, nodes) = common::setup_frontier();
+    verifier_evm::generate_wrap_verifier(
+        &circuit,
+        &config,
+        &common::format_params(),
+        pc,
+        common::INITS_TEARDOWNS_TOP_BITS,
+        &proof.whir_proof.setup_commitment.commitment.cap.cap,
+        &nodes,
+        REGISTRY_ADDRESS,
+    )
+}
 
-#[test]
-fn generate_contracts_into_dir() {
-    let json = std::fs::read_to_string(
-        "../cs/compiled_circuits/unified_reduced_machine_layout_gkr_proth120.json",
+fn generated_sources() -> Vec<(String, String)> {
+    let pc = common::final_pc();
+    let contracts = generate_wrap(pc);
+    let wrong = generate_wrap(pc ^ 1);
+    // Preserve the complete former data-contract runtime, including its leading STOP.
+    // The code tail makes its placement independent of Solidity's metadata trailer.
+    let source = &contracts.verifier_sol;
+    assert!(!source.contains("SetupFrontier"));
+    assert!(!source.contains("extcodecopy("));
+    assert!(!source.contains("extcodehash("));
+    assert!(source.contains("constructor()"));
+    assert!(source.contains("sub(codesize(), __TEMPLATE_SETUP_DATA_BYTES)"));
+    let data = hex::decode(
+        source
+            .split_once("hex\"")
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap(),
     )
     .unwrap();
-    let circuit: GKRCircuitArtifact<Proth120> = serde_json::from_str(&json).unwrap();
-
-    let registry_address =
-        std::env::var("REGISTRY_ADDRESS").unwrap_or_else(|_| DEFAULT_REGISTRY_ADDRESS.to_string());
-
-    let out = verifier_evm::generate_verifiers(
-        &circuit,
-        &production_prover_config(),
-        EVM_PRODUCTION_PACK_LOG2,
-        EXTERNAL_POW_BITS,
-        WHIR_BATCH_POW_BITS,
-        EXPECTED_FINAL_PC,
-        &registry_address,
+    assert_eq!(data.len(), 29_210);
+    use sha3::{Digest, Keccak256};
+    assert_eq!(
+        hex::encode(Keccak256::digest(&data)),
+        "7024dc38fe6be11ae2b04cf75f6210dfdaeced21bde20b3e5836c01737528b85"
     );
+    // The negative changes only the decoder's pinned PC word.
+    assert_eq!(
+        contracts.verifier_sol.lines().count(),
+        wrong.verifier_sol.lines().count()
+    );
+    let differences: Vec<_> = contracts
+        .verifier_sol
+        .lines()
+        .zip(wrong.verifier_sol.lines())
+        .filter(|(a, b)| a != b)
+        .collect();
+    assert_eq!(differences.len(), 1);
+    assert!(differences
+        .iter()
+        .all(|(a, b)| a.contains("// pinned final PC") && b.contains("// pinned final PC")));
+    assert!(source.contains("address(0x0078d549f2a140923c517c23b008dffe979b3c4e91)"));
+    assert!(!source.contains("abi.encode(registry_)"));
+    assert!(source.contains("ptr := add(SEED_PTR(), __TEMPLATE_GKR_CACHE_OFFSET)"));
+    assert!(source.contains("__TEMPLATE_GKR_CACHE_OFFSET         = 448;"));
+    assert!(source.contains("__TEMPLATE_GKR_SEED_BYTES           = 32 * 34;"));
+    let (circuit, proof, mode) = common::load();
+    let config = common::prover_config();
+    let common::pow::PowLeadingZeros {
+        external,
+        batching,
+        queries,
+        folding,
+        ood,
+    } = common::pow::leading_zeros(&circuit, &proof, &mode, &config);
+    eprintln!("PoW leading zeros: external={external}, batching={batching}, queries={queries:?}, folding={folding:?}, OOD={ood:?}");
+    let schedule = config.whir_schedule.queries_pow_bits_per_round();
+    assert!(
+        external < u64::BITS && batching < u64::BITS,
+        "negative control needs a difficulty within the calldata nonce width"
+    );
+    for (&zeros, &bits) in queries.iter().zip(&schedule) {
+        assert!(zeros >= bits, "honest proof misses query PoW");
+    }
+    let mut negative = vec![
+        ("wrong_final_pc".into(), wrong.verifier_sol),
+        (
+            "external_pow".into(),
+            raised_difficulty(source, "__TEMPLATE_EXTERNAL_POW_BITS", external + 1),
+        ),
+        (
+            "batching_pow".into(),
+            raised_difficulty(source, "__TEMPLATE_WHIR_BATCH_POW_BITS", batching + 1),
+        ),
+    ];
+    for (round, &zeros) in queries.iter().enumerate() {
+        // The raised difficulty (zeros + 1) must fit the 64-bit calldata nonce width.
+        // Cover the final default arm too.
+        assert!(
+            zeros < u64::BITS,
+            "query PoW control cannot exceed the calldata nonce width"
+        );
+        let selector = if round + 1 == queries.len() {
+            "default".to_owned()
+        } else {
+            format!("case {round}")
+        };
+        negative.push((
+            format!("query_pow_{round}"),
+            raised_query_difficulty(source, &selector, schedule[round], zeros + 1),
+        ));
+        if !folding[round].is_empty() {
+            let zeros = *folding[round].iter().max().unwrap();
+            let bits = if round == 0 {
+                config.whir_schedule.base_round.folding_pow_bits
+            } else {
+                config.whir_schedule.internal_rounds[round - 1].folding_pow_bits
+            };
+            assert!(
+                folding[round].iter().all(|&z| z >= bits),
+                "honest proof misses folding PoW"
+            );
+            assert!(
+                zeros < u64::BITS,
+                "folding PoW control cannot exceed the calldata nonce width"
+            );
+            negative.push((
+                format!("folding_pow_{round}"),
+                raised_round_difficulty(source, &selector, "fold_pow_bits", bits, zeros + 1),
+            ));
+        }
+        if let Some(Some(zeros)) = ood.get(round) {
+            // Round r commits intermediate oracle r+1; its OOD draw happens here.
+            let bits = config.whir_schedule.internal_rounds[round].ood_pow_bits;
+            assert!(*zeros >= bits, "honest proof misses OOD PoW");
+            assert!(
+                *zeros < u64::BITS,
+                "OOD PoW control cannot exceed the calldata nonce width"
+            );
+            negative.push((
+                format!("ood_pow_{round}"),
+                raised_round_difficulty(source, &selector, "ood_pow_bits", bits, zeros + 1),
+            ));
+        }
+    }
+    let mut files = Vec::new();
+    // Share the compiler settings, omitting the main project's test file permissions.
+    let foundry = include_str!("../generated_contracts/l1_wrap/merged/foundry.toml")
+        .split("fs_permissions")
+        .next()
+        .unwrap();
+    for (name, control) in negative {
+        assert_one_changed_line(source, &control);
+        files.push((format!("negative/{name}/src/GkrWhirVerifier.sol"), control));
+        files.push((format!("negative/{name}/foundry.toml"), foundry.to_owned()));
+    }
+    files.push((MERGED_VERIFIER.into(), contracts.verifier_sol));
+    files.push(("merged/MEMORY_LAYOUT.md".into(), contracts.memory_layout));
+    files
+}
 
-    let root = Path::new("generated_contracts");
-    let write = |rel: &str, content: &str| {
-        let p = root.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(&p, content).unwrap();
-        eprintln!("wrote {} ({} bytes)", p.display(), content.len());
-    };
+// Controls use the real generator's complete output, changing exactly one difficulty.
+// They intentionally cannot be produced through the production API's parameter guards.
+fn assert_one_changed_line(source: &str, control: &str) {
+    assert_eq!(source.lines().count(), control.lines().count());
+    assert_eq!(
+        source
+            .lines()
+            .zip(control.lines())
+            .filter(|(a, b)| a != b)
+            .count(),
+        1
+    );
+}
 
-    write("gkr/src/GkrVerifier.sol", &out.gkr_sol);
-    write("whir/src/WhirVerifier.sol", &out.whir_sol);
-    write("two_tx/src/GkrWhirRegistry.sol", &out.registry_sol);
+fn raised_difficulty(source: &str, name: &str, bits: u32) -> String {
+    let line = source
+        .lines()
+        .find(|line| line.contains(&format!("constant {name} ")))
+        .unwrap();
+    let (prefix, rest) = line.split_once('=').unwrap();
+    let (old, suffix) = rest.split_once(';').unwrap();
+    assert!(
+        bits > old.trim().parse::<u32>().unwrap(),
+        "control must raise PoW"
+    );
+    source.replacen(line, &format!("{prefix}= {bits};{suffix}"), 1)
+}
+
+fn raised_query_difficulty(source: &str, selector: &str, old: u32, new: u32) -> String {
+    raised_round_difficulty(source, selector, "pow_bits", old, new)
+}
+
+fn raised_round_difficulty(source: &str, selector: &str, name: &str, old: u32, new: u32) -> String {
+    let line = source
+        .lines()
+        .find(|line| line.contains(&format!("{selector} {{ fold :=")))
+        .unwrap();
+    let target = format!(" {name} := {old}");
+    assert_eq!(line.matches(&target).count(), 1);
+    source.replacen(
+        line,
+        &line.replace(&target, &format!(" {name} := {new}")),
+        1,
+    )
 }
 
 #[test]
-fn regenerate_evm_verifier_stubs() {
-    use prover::gkr::prover_config::pow_bits;
-
-    fn load_binary_section(path: &str) -> Vec<u32> {
-        let bytes = std::fs::read(path).unwrap_or_else(|_| {
-            panic!("Missing {path} — run reproducible build script first");
-        });
-        assert!(
-            bytes.len().is_multiple_of(4),
-            "binary section not word-aligned"
-        );
-        bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-            .collect()
-    }
-
-    let json = std::fs::read_to_string(
-        "../cs/compiled_circuits/unified_reduced_machine_layout_gkr_proth120.json",
-    )
-    .unwrap();
-    let circuit: GKRCircuitArtifact<Proth120> = serde_json::from_str(&json).unwrap();
-    let binary = load_binary_section("../tools/gkr_verifier/fsv_unified_recursion_layer_sec_100_l1_feeder_special_opcodes_extension.bin");
-    let exit_pc = find_binary_exit_point(&binary);
-
-    // hardcoded to be substituted by external dependency
-    let registry_address = "0x0000000000000000000000000000000000000000";
-
-    let prover_config = production_prover_config();
-    let batched_proximity_pow_bits = pow_bits::batched_proximity_check_pow_bits(
-        prover_config.security_level.security_bits(),
-        EVM_PRODUCTION_TRACE_LEN_LOG2,
-        prover_config.whir_schedule.base_lde_factor.trailing_zeros() as usize,
-        pow_bits::total_base_oracle_columns(&circuit),
-    );
-
-    let out = verifier_evm::generate_verifiers(
-        &circuit,
-        &prover_config,
-        EVM_PRODUCTION_PACK_LOG2,
-        EVM_PRODUCTION_EXTERNAL_CHALLENGES_POW_BITS,
-        batched_proximity_pow_bits,
-        exit_pc,
-        registry_address,
-    );
-
-    let root = Path::new("generated_contracts");
-    let write = |rel: &str, content: &str| {
-        let p = root.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(&p, content).unwrap();
-        eprintln!("wrote {} ({} bytes)", p.display(), content.len());
+fn generator_rejects_invalid_inputs() {
+    let (circuit, proof, _) = common::load();
+    let config = common::prover_config();
+    let (_, nodes) = common::setup_frontier();
+    let params = common::format_params();
+    let generate = |circuit: &common::Circuit,
+                    config: &prover::gkr::prover_config::ProverConfig,
+                    top: &[u32]| {
+        verifier_evm::generate_wrap_verifier(
+            circuit,
+            config,
+            &params,
+            common::final_pc(),
+            top,
+            &proof.whir_proof.setup_commitment.commitment.cap.cap,
+            &nodes,
+            REGISTRY_ADDRESS,
+        )
     };
+    let rejects = |circuit: &common::Circuit,
+                   config: &prover::gkr::prover_config::ProverConfig,
+                   top: &[u32],
+                   expected: &str| {
+        let Err(panic) = std::panic::catch_unwind(|| generate(circuit, config, top)) else {
+            panic!("generator accepted invalid inputs");
+        };
+        let message = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap();
+        assert!(message.contains(expected), "unexpected panic: {message}");
+    };
+    for top in [&[0, 0][..], &[1, 0], &[0, 256]] {
+        rejects(&circuit, &config, top, "inits/teardowns top bits");
+    }
+    let mut high = config.clone();
+    high.whir_schedule.base_round.queries_pow_bits = 64;
+    high.whir_schedule.base_round.batching_pow_bits = Some(64);
+    generate(&circuit, &high, common::INITS_TEARDOWNS_TOP_BITS);
 
-    write("gkr/src/GkrVerifierProduction.sol", &out.gkr_sol);
-    write("whir/src/WhirVerifierProduction.sol", &out.whir_sol);
+    high.whir_schedule.base_round.queries_pow_bits = 65;
+    rejects(
+        &circuit,
+        &high,
+        common::INITS_TEARDOWNS_TOP_BITS,
+        "query PoW",
+    );
+    high.whir_schedule.base_round.queries_pow_bits = 64;
+    high.whir_schedule.base_round.batching_pow_bits = Some(65);
+    rejects(
+        &circuit,
+        &high,
+        common::INITS_TEARDOWNS_TOP_BITS,
+        "WHIR batching PoW",
+    );
+}
+
+fn write(rel: &str, content: &str) {
+    let p = common::contract_path(rel);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, content).unwrap();
+    eprintln!("wrote {} ({} bytes)", p.display(), content.len());
+}
+
+#[test]
+#[ignore = "writes committed generated_contracts"]
+fn generate_contracts_into_dir() {
+    for (rel, content) in generated_sources() {
+        write(&rel, &content);
+    }
 }

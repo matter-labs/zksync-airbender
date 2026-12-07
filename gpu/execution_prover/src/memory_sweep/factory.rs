@@ -12,21 +12,26 @@ use crate::precomputations::{
     build_unrolled_circuit_precomputation, get_common_precomputations_for_all,
     CircuitPrecomputations,
 };
-use crate::upstream::{
-    GKRExternalChallenges, MerkleTreeCapVarLength, SecurityLevel, ROM_WORD_SIZE,
-};
+use crate::upstream::{GKRExternalChallenges, MerkleTreeCapVarLength, ROM_WORD_SIZE};
 use crate::A;
 use common_constants::delegation_types::keccak_f1600::{
-    keccak_f1600_bump_control, keccak_f1600_slots, KECCAK_CHI5_NUM_VARIABLE_OFFSETS,
-    KECCAK_CHI5_PRECOMPILE, KECCAK_CHI5_X11_NUM_WRITES, KECCAK_COLUMN_PARITY_NUM_VARIABLE_OFFSETS,
+    keccak_chi5_lane_read_distance, keccak_f1600_bump_control, keccak_f1600_decode_control,
+    keccak_f1600_slots, KECCAK_CHI5_NUM_VARIABLE_OFFSETS, KECCAK_CHI5_PRECOMPILE,
+    KECCAK_CHI5_X11_NUM_WRITES, KECCAK_COLUMN_PARITY_NUM_VARIABLE_OFFSETS,
     KECCAK_COLUMN_PARITY_PRECOMPILE, KECCAK_COLUMN_PARITY_X11_NUM_WRITES,
-    KECCAK_THETA_RHO_NUM_VARIABLE_OFFSETS, KECCAK_THETA_RHO_PRECOMPILE,
-    KECCAK_THETA_RHO_X11_NUM_WRITES, NUM_KECCAK_F1600_INDIRECT_READS,
+    KECCAK_F1600_INITIAL_CONTROL_VALUE, KECCAK_F1600_REGISTER_READ_DISTANCE,
+    KECCAK_THETA_RHO_LANE_READ_DISTANCE, KECCAK_THETA_RHO_NUM_VARIABLE_OFFSETS,
+    KECCAK_THETA_RHO_PARITY_READ_DISTANCES, KECCAK_THETA_RHO_PRECOMPILE,
+    KECCAK_THETA_RHO_X11_NUM_WRITES, NUM_KECCAK_F1600_CALLS, NUM_KECCAK_F1600_INDIRECT_READS,
     NUM_KECCAK_F1600_REGISTER_ACCESSES,
 };
-use common_constants::{TimestampData, TimestampScalar, INITIAL_TIMESTAMP};
+use common_constants::{
+    TimestampData, TimestampScalar, DELEGATION_EXECUTION_OFFSET, DELEGATION_INVOCATION_OFFSET,
+    INITIAL_TIMESTAMP, TIMESTAMP_STEP,
+};
 use era_cudart::memory::{CudaHostAllocFlags, HostAllocation};
 use era_cudart::result::CudaResult;
+use execution_prover::config::SoundnessMode;
 use execution_prover_model::MachineType;
 use gpu_core::primitives::field::{BF, E4};
 use gpu_trace::trace::tracing_data::{
@@ -71,14 +76,79 @@ fn keccak_sizing_row<const WORDS: usize, const LANES: usize>(
     WORDS,
     LANES,
 > {
-    let mut witness = riscv_transpiler::witness::DelegationWitness::empty();
-    witness.write_timestamp = INITIAL_TIMESTAMP;
+    let call = std::iter::successors(Some(KECCAK_F1600_INITIAL_CONTROL_VALUE), |&control| {
+        Some(keccak_f1600_bump_control(control))
+    })
+    .take(NUM_KECCAK_F1600_CALLS)
+    .position(|control| control == mode)
+    .expect("sizing mode is a canonical Keccak-f1600 call");
+    let mut witness = invoked_at(
+        riscv_transpiler::witness::DelegationWitness::empty(),
+        INITIAL_TIMESTAMP + TIMESTAMP_STEP * call as TimestampScalar,
+    );
     witness.reg_accesses[0].read_value = mode;
     witness.reg_accesses[0].write_value = keccak_f1600_bump_control(mode);
     witness.reg_accesses[1].read_value = 0x8000_0000;
     witness.reg_accesses[1].write_value = 0x8000_0000;
     let slots = keccak_f1600_slots(mode);
     witness.variables_offsets = core::array::from_fn(|i| slots[i] as u16);
+    let (precompile, iteration, _) = keccak_f1600_decode_control(mode);
+    let lane_read_distances: Option<[usize; LANES]> = match precompile {
+        KECCAK_THETA_RHO_PRECOMPILE => Some(core::array::from_fn(|slot| {
+            if slot < 5 {
+                KECCAK_THETA_RHO_LANE_READ_DISTANCE
+            } else {
+                KECCAK_THETA_RHO_PARITY_READ_DISTANCES[slot - 5][iteration]
+            }
+        })),
+        KECCAK_CHI5_PRECOMPILE => Some(core::array::from_fn(|slot| {
+            keccak_chi5_lane_read_distance(iteration, slot)
+        })),
+        _ => None,
+    };
+    if let Some(lane_read_distances) = lane_read_distances {
+        let written = witness.write_timestamp + DELEGATION_EXECUTION_OFFSET;
+        let read_timestamp = |distance: usize| {
+            TimestampData::from_scalar(written - TIMESTAMP_STEP * distance as TimestampScalar)
+        };
+        for access in &mut witness.reg_accesses {
+            access.timestamp = read_timestamp(KECCAK_F1600_REGISTER_READ_DISTANCE);
+        }
+        for (words, distance) in witness
+            .indirect_writes
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(lane_read_distances)
+        {
+            for word in words {
+                word.timestamp = read_timestamp(distance);
+            }
+        }
+    }
+    witness
+}
+
+fn invoked_at<
+    const REG_ACCESSES: usize,
+    const INDIRECT_READS: usize,
+    const INDIRECT_WRITES: usize,
+    const VARIABLE_OFFSETS: usize,
+>(
+    mut witness: riscv_transpiler::witness::DelegationWitness<
+        REG_ACCESSES,
+        INDIRECT_READS,
+        INDIRECT_WRITES,
+        VARIABLE_OFFSETS,
+    >,
+    cycle: TimestampScalar,
+) -> riscv_transpiler::witness::DelegationWitness<
+    REG_ACCESSES,
+    INDIRECT_READS,
+    INDIRECT_WRITES,
+    VARIABLE_OFFSETS,
+> {
+    witness.write_timestamp = cycle | DELEGATION_INVOCATION_OFFSET;
     witness
 }
 
@@ -94,26 +164,36 @@ fn build_tracing_data(circuit: CircuitType, rows: usize) -> CudaResult<Option<Tr
         ))))
     }
     match circuit {
+        CircuitType::Unrolled(UnrolledCircuitType::Unified22) => panic!("Unified22 is not enumerated by the all-circuit sweep; it uses the CompressionFinal profile and presets::compression policy"),
+        CircuitType::L1Wrap => panic!(
+            "L1Wrap is not enumerated by the all-circuit sweep; its policy is presets::l1_wrap"
+        ),
         CircuitType::Unrolled(UnrolledCircuitType::InitsAndTeardowns) => Ok(None),
         CircuitType::Delegation(DelegationCircuitType::BigIntWithControl) => delegation(
             DelegationCircuitType::BigIntWithControl,
             rows,
-            BigintDelegationWitness::empty(),
+            invoked_at(BigintDelegationWitness::empty(), INITIAL_TIMESTAMP),
         ),
         CircuitType::Delegation(DelegationCircuitType::Blake2WithCompression) => delegation(
             DelegationCircuitType::Blake2WithCompression,
             rows,
-            Blake2sRoundFunctionDelegationWitness::empty(),
+            invoked_at(
+                Blake2sRoundFunctionDelegationWitness::empty(),
+                INITIAL_TIMESTAMP,
+            ),
         ),
         CircuitType::Delegation(DelegationCircuitType::Blake2GFunction) => delegation(
             DelegationCircuitType::Blake2GFunction,
             rows,
-            Blake2sGFunctionDelegationWitness::empty(),
+            invoked_at(
+                Blake2sGFunctionDelegationWitness::empty(),
+                INITIAL_TIMESTAMP,
+            ),
         ),
         CircuitType::Delegation(DelegationCircuitType::KeccakSpecial5) => delegation(
             DelegationCircuitType::KeccakSpecial5,
             rows,
-            KeccakSpecial5DelegationWitness::empty(),
+            invoked_at(KeccakSpecial5DelegationWitness::empty(), INITIAL_TIMESTAMP),
         ),
         CircuitType::Delegation(DelegationCircuitType::KeccakColumnParity) => delegation(
             DelegationCircuitType::KeccakColumnParity,
@@ -175,7 +255,6 @@ fn build_tracing_data(circuit: CircuitType, rows: usize) -> CudaResult<Option<Tr
 pub(crate) struct PreparedCircuit {
     pub(crate) circuit: CircuitType,
     pub(crate) precomputations: CircuitPrecomputations,
-    pub(super) security_level: SecurityLevel,
     pub(super) inputs: SyntheticInputs,
     pub(super) memory_caps: Option<Vec<MerkleTreeCapVarLength>>,
 }
@@ -188,7 +267,7 @@ impl PreparedCircuit {
 
 pub(crate) struct SyntheticInputFactory {
     worker: Worker,
-    security_level: SecurityLevel,
+    soundness_mode: SoundnessMode,
     /// Zero ROM image and text section at `ROM_WORD_SIZE` words, the padded
     /// size `add_binary` hands to the per-binary precomputation builder.
     binary_image: Vec<u32>,
@@ -197,12 +276,12 @@ pub(crate) struct SyntheticInputFactory {
 }
 
 impl SyntheticInputFactory {
-    pub(crate) fn new(security_level: SecurityLevel) -> Self {
+    pub(crate) fn new(soundness_mode: SoundnessMode) -> Self {
         let worker = Worker::new();
-        let common = get_common_precomputations_for_all(&worker, security_level);
+        let common = get_common_precomputations_for_all(&worker, soundness_mode);
         Self {
             worker,
-            security_level,
+            soundness_mode,
             binary_image: vec![0; ROM_WORD_SIZE],
             text_section: vec![0; ROM_WORD_SIZE],
             common,
@@ -214,13 +293,16 @@ impl SyntheticInputFactory {
     /// the per-binary builder over the zero image; Blake2G retained for proof-matrix coverage.
     fn precomputations(&self, circuit: CircuitType) -> CircuitPrecomputations {
         match circuit {
+            CircuitType::Unrolled(UnrolledCircuitType::Unified22) => panic!("Unified22 is not enumerated by the all-circuit sweep; it uses the CompressionFinal profile and presets::compression policy"),
+            CircuitType::L1Wrap => panic!(
+                "L1Wrap is not enumerated by the all-circuit sweep; its policy is presets::l1_wrap"
+            ),
             CircuitType::Delegation(DelegationCircuitType::Blake2GFunction) => {
                 let setup = execution_prover::setup::build_delegation_setup(
                     DelegationCircuitType::Blake2GFunction,
                     &self.worker,
                 );
-                CircuitPrecomputations::from_canonical(circuit, setup, self.security_level)
-                    .expect("Blake2GFunction precomputations must be supported")
+                CircuitPrecomputations::from_canonical(circuit, setup, self.soundness_mode)
             }
             CircuitType::Delegation(_)
             | CircuitType::Unrolled(UnrolledCircuitType::InitsAndTeardowns) => {
@@ -237,7 +319,7 @@ impl SyntheticInputFactory {
                     &self.binary_image,
                     &self.text_section,
                     &self.worker,
-                    self.security_level,
+                    self.soundness_mode,
                 )
             }
         }
@@ -249,7 +331,6 @@ impl SyntheticInputFactory {
         Ok(PreparedCircuit {
             circuit,
             precomputations,
-            security_level: self.security_level,
             inputs,
             memory_caps: None,
         })

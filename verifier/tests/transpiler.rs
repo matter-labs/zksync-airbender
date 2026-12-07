@@ -1,25 +1,63 @@
 mod common;
 
-use common::SecurityLevel;
+use common::{SecurityLevel, SoundnessMode};
 use field::baby_bear::base::BabyBearField;
 use riscv_transpiler::abstractions::non_determinism::QuasiUARTSource;
 use riscv_transpiler::ir::simple_instruction_set::*;
 use riscv_transpiler::ir::ReducedMachineDecoderConfig;
 use riscv_transpiler::vm::*;
+use verifier_common::BlakeMode;
 
-fn run_transpiler(name: &str, level: SecurityLevel) {
-    let (nds, external_challenges) = common::load_nds(name, level);
-    println!(
-        "{} {:?}: oracle data length: {} u32 words",
-        name,
-        level,
-        nds.len()
+/// The circuit's proof fixture of `mode` on its RISC-V verifier program of
+/// `mode` (`tools/gkr_verifier/circuit_verifiers/<mode>/<circuit>.elf`); the
+/// flamegraph is `gkr_flamegraph_<circuit>_<mode>.svg`.
+fn run_transpiler(name: &str, level: SecurityLevel, mode: SoundnessMode) {
+    // the tracked per-circuit ELFs are the `blake2_with_compression` builds
+    let (nds, external_challenges) =
+        common::load_nds_in_mode(name, level, mode, BlakeMode::Compression);
+    let elf_path = common::elf_path_in_mode(name, level, mode);
+    run_transpiler_on(
+        &format!("{}_{}", name, mode.file_suffix()),
+        nds,
+        external_challenges,
+        elf_path,
     );
+}
 
-    let (bin_path, text_path, elf_path) = common::binary_paths(name, level);
+/// [`run_transpiler_on_with_output`] writing `gkr_flamegraph_<name>.svg` into
+/// the current directory (the tracked per-circuit flamegraphs).
+fn run_transpiler_on(
+    name: &str,
+    nds: Vec<u32>,
+    external_challenges: prover::definitions::GKRExternalChallenges<
+        BabyBearField,
+        field::baby_bear::ext4::BabyBearExt4,
+    >,
+    elf_path: String,
+) -> u64 {
+    let output_path = std::env::current_dir()
+        .unwrap()
+        .join(format!("gkr_flamegraph_{}.svg", name));
+    run_transpiler_on_with_output(name, nds, external_challenges, elf_path, output_path)
+}
 
-    let binary = common::load_binary_section(&bin_path);
-    let text_section = common::load_binary_section(&text_path);
+/// Run the RISC-V verifier program `elf_path` (its ROM image and symbols) on
+/// the flattened proof `nds`, asserting success and printing the exact cycle
+/// count + writing a flamegraph to `output_path`. Returns the cycle count.
+fn run_transpiler_on_with_output(
+    name: &str,
+    nds: Vec<u32>,
+    external_challenges: prover::definitions::GKRExternalChallenges<
+        BabyBearField,
+        field::baby_bear::ext4::BabyBearExt4,
+    >,
+    elf_path: String,
+    output_path: std::path::PathBuf,
+) -> u64 {
+    println!("{}: oracle data length: {} u32 words", name, nds.len());
+
+    let (binary, text_section) =
+        riscv_transpiler::elf::load_legacy_program(std::path::Path::new(&elf_path));
 
     let mut oracle_responses = vec![];
     external_challenges.flatten_into_buffer(&mut oracle_responses);
@@ -43,11 +81,9 @@ fn run_transpiler(name: &str, level: SecurityLevel) {
     let mut non_determinism = QuasiUARTSource::new_with_reads(oracle_responses);
 
     let symbols_path = std::path::PathBuf::from(&elf_path);
-    let output_path = std::env::current_dir().unwrap().join(format!(
-        "gkr_flamegraph_{}_{}.svg",
-        name,
-        level.dir_suffix()
-    ));
+    if let Some(dir) = output_path.parent() {
+        std::fs::create_dir_all(dir).unwrap();
+    }
     let mut fg_config =
         riscv_transpiler::vm::FlamegraphConfig::new(symbols_path, output_path.clone());
     fg_config.frequency_recip = 1;
@@ -116,6 +152,7 @@ fn run_transpiler(name: &str, level: SecurityLevel) {
 
     println!("{}: completed successfully in transpiler", name);
     println!("Flamegraph written to {}", output_path.display());
+    exact_cycles
 }
 
 macro_rules! generate_transpiler_tests {
@@ -124,11 +161,16 @@ macro_rules! generate_transpiler_tests {
             $(
                 #[test]
                 #[ignore = "requires RISC-V binaries from tools/gkr_verifier"]
-                fn [<$name _sec_100>]() {
-                    run_transpiler(stringify!($name), SecurityLevel::Sec100);
+                fn [<$name _pessimistic_conjecture>]() {
+                    run_transpiler(stringify!($name), SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture);
+                }
+                #[test]
+                #[ignore = "requires RISC-V binaries from tools/gkr_verifier and the ethproofs_soundcalc proof fixture"]
+                fn [<$name _ethproofs_soundcalc>]() {
+                    run_transpiler(stringify!($name), SecurityLevel::Sec100, SoundnessMode::EthproofsSoundnessCalc);
                 }
             )*
         }
     };
 }
-verifier_common::gkr_circuits!(generate_transpiler_tests);
+verifier_common::gkr_fixture_circuits!(generate_transpiler_tests);

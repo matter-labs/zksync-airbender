@@ -3,7 +3,10 @@ use full_statement_verifier::program_proof::ProgramProof;
 use setups::Setups;
 use verifier_common::fsv_binaries::FsvProgram;
 use verifier_common::gkr::flatten::flatten_gkr_proof_for_nds;
-use verifier_common::prover::definitions::MerkleTreeCap;
+use verifier_common::BlakeMode;
+
+/// The cost model is calibrated on the `blake2_with_compression` binaries.
+const CALIBRATED_BLAKE: BlakeMode = BlakeMode::Compression;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Section {
@@ -12,6 +15,7 @@ pub enum Section {
     Delegation,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub struct RegionPlan {
     pub circuit: CircuitId,
     pub section: Section,
@@ -21,6 +25,7 @@ pub struct RegionPlan {
     pub closes_at_epilogue: bool,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub struct StreamPlan {
     pub regions: Vec<RegionPlan>,
     pub inits_count_word: usize,
@@ -36,7 +41,7 @@ pub fn plan_unrolled_stream(
     let mut w = 0usize;
 
     for params in setups.values() {
-        w += MerkleTreeCap::flatten_single(&params.setup_caps).len();
+        w += params.flattened_setup_caps().len();
     }
     w += 32 * 3;
     w += 3;
@@ -51,7 +56,7 @@ pub fn plan_unrolled_stream(
             let compiled = &proof.compiled_riscv_circuits[k];
             for p in proofs {
                 proof_first_words.push(w);
-                w += flatten_gkr_proof_for_nds(p, compiled).len();
+                w += flatten_gkr_proof_for_nds(p, compiled, CALIBRATED_BLAKE).len();
             }
         }
         regions.push(RegionPlan {
@@ -74,7 +79,7 @@ pub fn plan_unrolled_stream(
             .expect("compiled inits and teardowns");
         for p in &proof.inits_and_teardown_proofs {
             proof_first_words.push(w);
-            w += flatten_gkr_proof_for_nds(p, compiled).len();
+            w += flatten_gkr_proof_for_nds(p, compiled, CALIBRATED_BLAKE).len();
         }
     }
     regions.push(RegionPlan {
@@ -94,7 +99,7 @@ pub fn plan_unrolled_stream(
             let compiled = &proof.compiled_delegation_circuits[k];
             for p in proofs {
                 proof_first_words.push(w);
-                w += flatten_gkr_proof_for_nds(p, compiled).len();
+                w += flatten_gkr_proof_for_nds(p, compiled, CALIBRATED_BLAKE).len();
             }
         }
         regions.push(RegionPlan {

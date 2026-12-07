@@ -277,16 +277,15 @@ impl<C: Counters> ReplayerVM<C> {
 #[cfg(test)]
 mod test {
     use crate::ir::FullUnsignedMachineDecoderConfig;
-    use crate::vm::test::read_binary;
+    use crate::vm::test::load_dumps;
 
     use crate::vm::*;
     use crate::witness::NonMemDestinationHolder;
     use crate::witness::*;
     use common_constants::INITIAL_TIMESTAMP;
-    use field::Mersenne31Field;
+    use field::baby_bear::base::BabyBearField;
 
     use super::*;
-    use std::path::Path;
 
     // type CountersT = DelegationsCounters;
     type CountersT = DelegationsAndFamiliesCounters;
@@ -552,8 +551,8 @@ mod test {
     #[test]
     #[serial_test::serial]
     fn test_replay_keccak_f1600() {
-        let (_, binary) = read_binary(Path::new("../examples/keccak/app.bin"));
-        let (_, text) = read_binary(Path::new("../examples/keccak/app.text"));
+        let (binary, text) =
+            load_dumps("../examples/keccak/app.bin", "../examples/keccak/app.text");
         let instructions: Vec<Instruction> =
             preprocess_bytecode::<FullUnsignedMachineDecoderConfig, true>(&text);
         let tape = SimpleTape::new(&instructions);
@@ -568,7 +567,7 @@ mod test {
         > = SimpleSnapshotter::new_with_cycle_limit(cycles_bound, state);
 
         let now = std::time::Instant::now();
-        VM::<CountersT>::run_basic_unrolled::<_, _, _, Mersenne31Field>(
+        VM::<CountersT>::run_basic_unrolled::<_, _, _, BabyBearField>(
             &mut state,
             &mut ram,
             &mut snapshotter,
@@ -596,7 +595,7 @@ mod test {
             buffers: &mut buffers[..],
         };
         let now = std::time::Instant::now();
-        ReplayerVM::<CountersT>::replay_basic_unrolled::<_, _, Mersenne31Field>(
+        ReplayerVM::<CountersT>::replay_basic_unrolled::<_, _, BabyBearField>(
             &mut state,
             &mut ram,
             &tape,

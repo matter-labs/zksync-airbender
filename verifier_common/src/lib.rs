@@ -3,7 +3,11 @@
 #[macro_export]
 macro_rules! gkr_circuits {
     ($callback:ident) => {
-        $callback! {
+        $crate::gkr_circuits! { $callback; }
+    };
+    ($($callback:ident)::+; $($prefix:tt)*) => {
+        $($callback)::+! {
+            $($prefix)*
             add_sub_lui_auipc_mop; "../circuit_defs/unrolled_circuits/add_sub_lui_auipc_mop",
             bigint_with_extended_control; "../circuit_defs/bigint_with_control",
             blake2_g_function; "../circuit_defs/blake2_g_function",
@@ -20,6 +24,24 @@ macro_rules! gkr_circuits {
             unified_reduced_machine; "../circuit_defs/unrolled_circuits/unified_reduced_machine",
             unsigned_mul_div; "../circuit_defs/unrolled_circuits/mul_div_unsigned",
         }
+    };
+}
+
+/// Circuits with canonical committed proofs. Keep legacy G-function verifier
+/// support in `gkr_circuits!`, without requiring a fixture for that circuit.
+#[macro_export]
+macro_rules! gkr_fixture_circuits {
+    ($callback:ident) => {
+        $crate::gkr_circuits! { $crate::gkr_fixture_circuits; @filter $callback [] }
+    };
+    (@filter $callback:ident [$($out:tt)*] blake2_g_function; $path:expr, $($rest:tt)*) => {
+        $crate::gkr_fixture_circuits! { @filter $callback [$($out)*] $($rest)* }
+    };
+    (@filter $callback:ident [$($out:tt)*] $name:ident; $path:expr, $($rest:tt)*) => {
+        $crate::gkr_fixture_circuits! { @filter $callback [$($out)* $name; $path,] $($rest)* }
+    };
+    (@filter $callback:ident [$($out:tt)*]) => {
+        $callback! { $($out)* }
     };
 }
 
@@ -164,6 +186,23 @@ pub mod structs;
 pub mod test_circuits;
 pub mod whir;
 
+#[cfg(feature = "multiproof_coverage")]
+pub mod multiproof_coverage;
+
+#[cfg(feature = "multiproof_coverage")]
+#[macro_export]
+macro_rules! record_merkle_multiproof_query {
+    ($round:expr) => {
+        $crate::multiproof_coverage::record($round)
+    };
+}
+
+#[cfg(not(feature = "multiproof_coverage"))]
+#[macro_export]
+macro_rules! record_merkle_multiproof_query {
+    ($round:expr) => {};
+}
+
 pub mod inline_ops;
 pub mod lazy_vec;
 pub mod no_inline_ops;
@@ -171,7 +210,31 @@ pub mod no_inline_ops;
 pub mod stats;
 
 pub use self::gkr::{GKRVerifierOutput, InitialGKRTranscript};
-pub use ::prover::definitions::{GKRExternalChallenges, USE_REDUCED_BLAKE2_ROUNDS};
+pub use ::prover::definitions::{BlakeMode, GKRExternalChallenges, USE_REDUCED_BLAKE2_ROUNDS};
+
+/// The Blake2s mode that selects the generated verifier's proof layout and the
+/// mode a host must use to flatten proofs for the same build. Normally this is
+/// the implementation selected by the target and cargo features (a RISC-V
+/// program's mode is its `BlakeMode::tag()` build feature). The host-only
+/// `test_compression` feature selects the Compression layout while hashing in Rust.
+pub const BLAKE_MODE: BlakeMode = if cfg!(all(
+    not(target_arch = "riscv32"),
+    feature = "test_compression"
+)) || cfg!(all(
+    target_arch = "riscv32",
+    feature = "blake2_with_compression"
+)) {
+    BlakeMode::Compression
+} else if cfg!(all(target_arch = "riscv32", feature = "blake2_g_function")) {
+    BlakeMode::GFunction
+} else if cfg!(all(
+    target_arch = "riscv32",
+    feature = "special_opcodes_extension"
+)) {
+    BlakeMode::BlakeSpecialOpcodes
+} else {
+    BlakeMode::Software
+};
 
 /// Wrappers for common field operations used by the verifier.
 /// We use inline operations when compiling to RISC-V to maximize performance,
@@ -277,7 +340,9 @@ pub trait ConcreteVerifierImpl<
         >,
         transcript_state: &mut ::transcript::TranscriptState,
         nd_source: &mut I,
-    ) -> Result<GKRVerifierOutput<EE, ROUNDS, ADDRS>, E::Error>;
+        claim_point: &mut lazy_vec::LazyVec<EE, ROUNDS>,
+        base_layer_claims: &mut lazy_vec::LazyVec<EE, ADDRS>,
+    ) -> Result<GKRVerifierOutput<EE>, E::Error>;
     fn verify_whir<I: NonDeterminismSource<F>, E: ErrorCreator>(
         initial_transcript: &InitialGKRTranscript<
             EE,
@@ -344,18 +409,24 @@ pub fn verify_impl<
         NUM_SETUP_COMMITS,
         PADDING_WORDS,
     >(external_challenges, nd_source);
+    // The GKR verifier builds its claim point and the base-layer claims directly in these
+    // buffers: they are too large to be returned by value.
+    let mut claim_point = lazy_vec::LazyVec::<EE, ROUNDS>::new();
+    let mut base_layer_claims = lazy_vec::LazyVec::<EE, ADDRS>::new();
     let gkr_output = V::verify_gkr::<I, E>(
         external_challenges,
         &initial_transcript_values,
         &mut ts,
         nd_source,
+        &mut claim_point,
+        &mut base_layer_claims,
     )?;
     V::verify_whir::<I, E>(
         &initial_transcript_values,
         &mut ts,
         gkr_output.whir_batching_challenge,
-        gkr_output.base_layer_claims.as_slice(),
-        &gkr_output.evaluation_point[..gkr_output.evaluation_point_len],
+        base_layer_claims.as_slice(),
+        claim_point.as_slice(),
         nd_source,
     )?;
 
