@@ -1,5 +1,6 @@
 #!/bin/sh
 # Submit one raw proof call to a deployed GkrWhirVerifier with Foundry v1.9.0.
+# Use the verifier address printed by deploy.sh for the selected registry and setup.
 # Use FOUNDRY_HARDFORK=amsterdam for simulation against an Amsterdam RPC.
 set -e
 cd "$(dirname "$0")"
@@ -14,7 +15,7 @@ RPC=${RPC:-http://127.0.0.1:8545}
 KEY=${KEY:-0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80}
 
 VERIFIER_ADDR=${1:-${VERIFIER_ADDR:-}}
-if [ -z "$VERIFIER_ADDR" ]; then
+if [ "$#" -gt 1 ] || [ -z "$VERIFIER_ADDR" ]; then
   echo "usage: $0 <mode> <verifier-address> (or set VERIFIER_ADDR)" >&2
   exit 1
 fi

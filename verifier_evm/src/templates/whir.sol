@@ -346,7 +346,7 @@ contract WhirVerifier {
             switch cap_ptr
             case 0 {
                 if iszero(lt(cap_index, shl(__TEMPLATE_FRONTIER_LEVEL, 1))) { revert(0, 0) }
-                extcodecopy(SETUP_ADDRESS, 0, add(1, mul(__TEMPLATE_DIGEST_BYTES, cap_index)), __TEMPLATE_DIGEST_BYTES)
+                extcodecopy(mload(SETUP_PTR), 0, add(1, mul(__TEMPLATE_DIGEST_BYTES, cap_index)), __TEMPLATE_DIGEST_BYTES)
                 sink2(h, and(mload(0), __TEMPLATE_DIGEST_MASK))
             }
             default { sink2(h, mload(add(cap_ptr, mul(cap_index, 32)))) }

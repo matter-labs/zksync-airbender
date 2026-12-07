@@ -1,8 +1,10 @@
 #!/bin/sh
 # Build and deploy the L1 verifier and setup through CreateX with Foundry 1.9.0,
 # solc 0.8.38 and jq. Supply the soundness mode, RPC and signer, or use the local
-# defaults. An external REGISTRY_ADDR must match the generated address and have
-# code. The production registry must approve verifier callers and check auxInput.
+# defaults. The verifier takes the registry and setup addresses and the program
+# values from setup.json at deployment.
+# An external REGISTRY_ADDR must have code. The production registry must approve
+# verifier callers and check auxInput.
 set -eu
 cd "$(dirname "$0")"
 
@@ -51,15 +53,20 @@ check_sizes() {
 
 check_occupied() {
   occupied=$(code_at "$1")
-  if [ "$occupied" != 0x ] && [ "$occupied" != "$2" ]; then
-    fail "$3 at $1 has unexpected runtime bytes"
+  if [ "$occupied" != 0x ] && [ -n "$2" ] && [ "$(cast keccak "$occupied")" != "$2" ]; then
+    fail "$3 at $1 has unexpected runtime hash"
   fi
 }
 
+matches_runtime() {
+  runtime=$(code_at "$1") || return 1
+  [ "$runtime" != 0x ] && { [ -z "$2" ] || [ "$(cast keccak "$runtime")" = "$2" ]; }
+}
+
 deploy_or_reuse() (
-  label=$1 address=$2 salt=$3 init=$4 runtime=$5
-  check_occupied "$address" "$runtime" "$label"
-  if [ "$occupied" = "$runtime" ]; then
+  label=$1 address=$2 salt=$3 init=$4 expected_hash=$5
+  check_occupied "$address" "$expected_hash" "$label"
+  if [ "$occupied" != 0x ]; then
     printf 'Reused %s at %s\n' "$label" "$address"
     exit 0
   fi
@@ -72,11 +79,11 @@ deploy_or_reuse() (
       | if length == 1 then "0x" + (.[0][-40:] | ascii_downcase) else error("expected one ContractCreation event") end
     ') || fail "Could not read the $label creation event"
     [ "$event_address" = "$address" ] || fail "$label creation event returned $event_address, expected $address"
-    [ "$(code_at "$address")" = "$runtime" ] || fail "$label at $address has unexpected runtime bytes"
+    matches_runtime "$address" "$expected_hash" || fail "$label at $address has unexpected runtime code"
     tx=$(printf '%s' "$receipt" | jq -er '.transactionHash')
     printf 'Deployed %s at %s (%s)\n' "$label" "$address" "$tx"
   else
-    [ "$(code_at "$address")" = "$runtime" ] || fail "Creation failed for $label at $address"
+    matches_runtime "$address" "$expected_hash" || fail "Creation failed for $label at $address"
     printf 'Reused %s at %s after concurrent creation\n' "$label" "$address"
   fi
 )
@@ -84,42 +91,30 @@ deploy_or_reuse() (
 cd "$MODE/merged"
 forge build src/GkrWhirVerifier.sol src/TestRegistry.sol --offline --skip-lint
 
-source=src/GkrWhirVerifier.sol
 manifest=setup.json
 registry_artifact=out/TestRegistry.sol/TestRegistry.json
 verifier_artifact=out/GkrWhirVerifier.sol/GkrWhirVerifier.json
-generated_registry=$(sed -n 's/.*constant __TEMPLATE_REGISTRY = address(0x00\([0-9a-f]\{40\}\));.*/0x\1/p' "$source")
-[ -n "$generated_registry" ] || fail "Missing generated registry constant"
-[ "$(code_at "$CREATEX")" != 0x ] || fail "Missing CreateX factory code at $CREATEX"
-jq -e --arg factory "$CREATEX" --arg salt "$SETUP_SALT" --arg registry "$generated_registry" '
-  .factory == $factory and .salt == $salt and .registry == $registry
-  and (.contract | type == "object")
-' "$manifest" >/dev/null || fail "Setup manifest factory, salt, registry or contract does not match"
+factory_code=$(code_at "$CREATEX")
+[ "$factory_code" != 0x ] || fail "Missing CreateX factory code at $CREATEX"
 
 if [ -z "$REGISTRY_ADDR" ]; then
   registry_init=$(jq -er '.bytecode.object' "$registry_artifact")
   registry_runtime=$(jq -er '.deployedBytecode.object' "$registry_artifact")
   registry=$(predict "$REGISTRY_SALT" "$registry_init")
   check_sizes TestRegistry "$registry_runtime" "$registry_init"
-  check_occupied "$registry" "$registry_runtime" TestRegistry
+  registry_hash=$(cast keccak "$registry_runtime")
+  check_occupied "$registry" "$registry_hash" TestRegistry
 else
   registry=$(printf '%s' "$REGISTRY_ADDR" | tr 'A-F' 'a-f')
+  printf '%s\n' "$registry" | grep -Eq '^0x[0-9a-f]{40}$' || fail "Invalid external registry address"
+  [ "$registry" != 0x0000000000000000000000000000000000000000 ] || fail "External registry is zero"
+  registry_code=$(code_at "$registry")
+  [ "$registry_code" != 0x ] || fail "External registry $registry has no code"
 fi
-[ "$registry" = "$generated_registry" ] ||
-  fail "Selected registry $registry differs from generated registry $generated_registry"
-if [ -n "$REGISTRY_ADDR" ]; then
-  [ "$(code_at "$registry")" != 0x ] || fail "External registry $registry has no code"
-fi
-
-verifier_init=$(jq -er '.bytecode.object' "$verifier_artifact")
-verifier_runtime=$(jq -er '.deployedBytecode.object' "$verifier_artifact")
-verifier=$(predict "$VERIFIER_SALT" "$verifier_init")
-check_sizes GkrWhirVerifier "$verifier_runtime" "$verifier_init"
-check_occupied "$verifier" "$verifier_runtime" GkrWhirVerifier
 
 entry=$(jq -ec '.contract' "$manifest")
 setup_init=$(printf '%s' "$entry" | jq -er '.initcode | select(test("^0x([0-9a-f]{2})+$"))')
-setup_address=$(printf '%s' "$entry" | jq -er '.address')
+setup_address=$(predict "$SETUP_SALT" "$setup_init")
 setup_runtime=0x$(printf '%s' "$setup_init" | cut -c 27-)
 check_sizes Setup "$setup_runtime" "$setup_init"
 length=$(hex_bytes "$setup_runtime")
@@ -129,21 +124,26 @@ length_hex=$(printf '%04x' "$length")
 case "$setup_runtime" in 0x00*) ;; *) fail "Setup does not start with STOP" ;; esac
 runtime_hash=$(cast keccak "$setup_runtime")
 init_hash=$(cast keccak "$setup_init")
-[ "$setup_address" = "$(predict "$SETUP_SALT" "$setup_init")" ] || fail "Setup has unexpected CREATE2 address"
 printf '%s' "$entry" | jq -e --argjson length "$length" --arg runtime "$runtime_hash" --arg init "$init_hash" '
   .runtime_bytes == $length and .runtime_hash == $runtime and .initcode_hash == $init
 ' >/dev/null || fail "Setup has unexpected manifest size or hashes"
-grep -Fxq "    uint256 constant SETUP_ADDRESS = 0x00${setup_address#0x};" "$source" &&
-  grep -Fxq "    uint256 constant SETUP_HASH = $runtime_hash;" "$source" ||
-  fail "Setup differs from the generated verifier literals"
-check_occupied "$setup_address" "$setup_runtime" Setup
+check_occupied "$setup_address" "$runtime_hash" Setup
+
+final_pc=$(jq -er '.final_pc' "$manifest")
+verifier_init=$(jq -er '.bytecode.object' "$verifier_artifact")
+args=$(cast abi-encode 'constructor(address,address,bytes32,uint32)' \
+  "$registry" "$setup_address" "$runtime_hash" "$final_pc")
+verifier_init=$verifier_init${args#0x}
+verifier=$(predict "$VERIFIER_SALT" "$verifier_init")
+verifier_runtime=$(jq -er '.deployedBytecode.object' "$verifier_artifact")
+check_sizes GkrWhirVerifier "$verifier_runtime" "$verifier_init"
 
 creation_sig=$(cast sig-event 'ContractCreation(address indexed newContract, bytes32 indexed salt)')
 if [ -z "$REGISTRY_ADDR" ]; then
-  deploy_or_reuse TestRegistry "$registry" "$REGISTRY_SALT" "$registry_init" "$registry_runtime"
+  deploy_or_reuse TestRegistry "$registry" "$REGISTRY_SALT" "$registry_init" "$registry_hash"
 fi
 printf 'Registry %s\n' "$registry"
-deploy_or_reuse Setup "$setup_address" "$SETUP_SALT" "$setup_init" "$setup_runtime"
+deploy_or_reuse Setup "$setup_address" "$SETUP_SALT" "$setup_init" "$runtime_hash"
 printf 'Setup %s\n' "$setup_address"
-deploy_or_reuse GkrWhirVerifier "$verifier" "$VERIFIER_SALT" "$verifier_init" "$verifier_runtime"
+deploy_or_reuse GkrWhirVerifier "$verifier" "$VERIFIER_SALT" "$verifier_init" ""
 printf 'GkrWhirVerifier %s\n' "$verifier"

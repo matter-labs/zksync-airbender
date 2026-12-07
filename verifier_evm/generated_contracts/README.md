@@ -8,23 +8,28 @@ come from the wrap's ProverConfig. The expected PC comes from the guest binary
 and must match the bundle.
 
 Each mode's `merged/` directory contains the verifier, `setup.json` and the
-Foundry project. The manifest contains the single setup data contract, its
-exact initcode and runtime hash, and the factory, raw setup salt and registry
-used for generation. Both modes use a level-9 frontier. The setup data
-contract holds STOP, 512 physical frontier nodes, the setup cap image and
-the GKR term table in that order. The verifier checks the
-runtime hash on each call before copying setup bytes. `MEMORY_LAYOUT.md`
-gives the exact ranges and copy destinations. The compiler artifact's
-`.deployedBytecode.object` gives the complete verifier runtime, including
-Solidity metadata. [Setup commitment audit procedure](../ARCHITECTURE.md#setup-commitments)
+Foundry project. The verifier source uses the circuit, prover config and setup
+frontier level, with the inits/teardowns top bits set by the circuit geometry and
+the wrap guest's 16 MiB address space. The manifest records the frontier level,
+the program's final PC and the setup data contract's initcode, initcode hash,
+runtime length and runtime hash.
+
+Both modes use a level-9 frontier. The setup data contract holds STOP, 512
+physical frontier nodes, the setup cap image and the GKR term table in that
+order. The hash covers all those bytes. Compare it with the generator's output
+for the intended program. The constructor takes the registry and setup
+addresses, runtime hash and final PC. The verifier checks the setup
+hash at construction and before copying setup bytes on each call.
+`MEMORY_LAYOUT.md` gives the exact ranges and copy destinations.
+[Setup commitment audit procedure](../ARCHITECTURE.md#setup-commitments)
 
 The generator derives lookup PoW from the prover config's security level and
 base soundness, the circuit, and the Keccak transcript sampler. The generator
 takes the maximum of the lookup PoW and the wrap's 20-bit external floor. The
 lookup requirement is 8 bits for the pessimistic wrap and 14 bits for the
 Ethproofs wrap, so both verifiers check one shared 20-bit PoW. Configured PoW
-difficulties must fit the 64-bit calldata nonce width. The generator also
-requires strictly increasing top bits.
+difficulties must fit the 64-bit calldata nonce width. The generator requires
+one byte-sized top-bits value per teardown set, in strictly increasing order.
 
 The pessimistic wrap uses folds `[1,4,4,4,5]`, query PoW `[27,25,30,30,30]`,
 folding PoW `[10,10,9,10,10]`, and 14 bits of batching PoW. Each intermediate
@@ -46,14 +51,16 @@ sh verifier_evm/generated_contracts/run_merged.sh
 
 The runner compiles with the Osaka target, via IR and optimizer runs 1. It
 runs both proof suites on Osaka and Amsterdam using the same bytecode. The
-tests deploy the setup contract with CREATE2, check its bytes and the
-verifier's runtime, and enforce Osaka size limits for every creation. Setup
-mutation tests cover missing code, a flipped byte in the frontier, cap image
-and table, and a byte insertion after STOP. Each negative verifier uses the same
-setup as the positive verifier and changes one line. The controls cover a
-different final PC, a one-byte shift in the frontier read, and PoW gates with
-raised difficulty derived by replaying the committed proof. The suites also
-check decoder and WHIR mutations, the 64-byte return, and registry behavior.
+tests deploy the setup contract with CREATE, check its bytes and the
+verifier's runtime with its immutable references zeroed, and enforce Osaka size
+limits for every creation. The controls cover invalid constructor arguments,
+missing and altered setup code, and a successful proof with setup deployed at
+another address through CREATE. The committed proof also fails with a changed
+final PC or a constructor hash that matches altered frontier, cap or table
+bytes. Negative verifier sources change one line to shift the
+frontier read or raise a PoW difficulty derived by replaying the committed
+proof. The suites also check decoder and WHIR mutations, the 64-byte return,
+and registry behavior.
 
 CI runs the Rust tests, producers and both fork suites, then checks the
 generated files for drift. [Proof and setup frontier generation](../../fixtures/README.md)
@@ -70,22 +77,26 @@ Run these commands from this directory:
 ./send_proof.sh <mode> <verifier-address>
 ```
 
-`deploy.sh` builds the production artifacts, checks CreateX and the selected
-registry against the generated deployment, recomputes the setup hashes and
-CREATE2 address, and checks occupied accounts and Osaka size limits before
-broadcasting. It deploys the default TestRegistry if needed, then the setup
-data contract and the no-argument verifier, one zero-value transaction per
-missing account. It checks the creation event and compares the deployed
-runtime bytes with the manifest or compiler artifact. Rerunning the command
-reuses byte-identical deployments and completes missing creations.
+`deploy.sh` uses CreateX to deploy the default TestRegistry, setup data contract
+and verifier, with one zero-value transaction per missing account. The script
+recomputes the setup hashes and CREATE2 address and checks occupied accounts
+and Osaka size limits before broadcasting. It appends the ABI-encoded
+`(registry, setup, setupHash, finalPc)` arguments to the verifier creation
+bytecode. All four affect the predicted CREATE2 address. The script
+checks the address in each creation event and checks registry and setup runtime
+hashes. It reuses a verifier when code exists at the predicted address.
 
-The committed projects pin TestRegistry at
+The default TestRegistry deploys to
 `0x78D549f2A140923c517c23b008DFfE979B3c4E91`. Its independent source keeps
-the CREATE2 initcode stable. For an external registry, generate the verifier
-and manifest with its address and set `REGISTRY_ADDR` to that address.
+the CREATE2 initcode stable. Set `REGISTRY_ADDR` to use an external registry
+with the same generated verifier and manifest.
 The external registry must already have code and implement
-`IVerificationRegistry`. It must authorize verifier callers and compare
-`auxInput` with the expected recursion chain hash.
+`IVerificationRegistry`. Before approval, compare the verifier's creation
+bytecode with the compiled artifact and decode all four constructor arguments.
+Check both addresses against the intended deployments and the setup hash and
+final PC against the manifest generated for the intended program. Verify
+the setup code hash at the selected address. The registry must authorize
+verifier callers and compare `auxInput` with the expected recursion chain hash.
 
 `send_proof.sh` reads `single_tx_calldata.hex` from disk and sends one raw
 call. The verifier reports and returns the same 64 bytes, the final registers
@@ -95,25 +106,25 @@ continue to verify at the same addresses on Glamsterdam. Set
 
 ## Local receipt measurements
 
-Anvil 1.9.0 used a stand-in CreateX factory with the same CREATE2 salt guard.
-Each proof made the first registry mark on its fork. The Amsterdam proof
-node loaded the Osaka state saved after deployment.
+Fresh Anvil 1.9.0 nodes on Osaka and Amsterdam used the mainnet CreateX runtime.
+Each proof made the first mark in its registry. Verifier initcode sizes include
+the 128 bytes of ABI-encoded constructor arguments.
 
 | Mode | Setup address | Verifier address |
 | --- | --- | --- |
-| `pessimistic_conjecture` | `0xe3aaeb1ad09aa8dea232a3fc5e64bfc158e5b700` | `0x21ea32b7b2ac856bf41d810fd0376a25f31877e1` |
-| `ethproofs_soundcalc` | `0x935e862d8aa57dbf43827366c9219423e155139c` | `0x25f6c29b858059e481e41275cc3d708bdab26fce` |
+| `pessimistic_conjecture` | `0xe3aaeb1ad09aa8dea232a3fc5e64bfc158e5b700` | `0x98dbc29a3c5855a2ac42f87e2429758dab1a8ce6` |
+| `ethproofs_soundcalc` | `0x935e862d8aa57dbf43827366c9219423e155139c` | `0x7f96bc716bdfb0f49563245b3a765e55ae0593aa` |
 
 | Mode | Verifier runtime / initcode (B) | Setup runtime / initcode (B) | Calldata (B) | First proof gas (Osaka) | First proof gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `pessimistic_conjecture` | 20,287 / 20,313 | 16,410 / 16,422 | 64,726 | 3,289,012 | 4,157,464 |
-| `ethproofs_soundcalc` | 20,289 / 20,315 | 16,666 / 16,678 | 109,268 | 5,417,993 | 7,008,152 |
+| `pessimistic_conjecture` | 20,287 / 20,719 | 16,410 / 16,422 | 64,726 | 3,289,095 | 4,157,464 |
+| `ethproofs_soundcalc` | 20,289 / 20,721 | 16,666 / 16,678 | 109,268 | 5,418,107 | 7,008,152 |
 
 | Mode | Setup creation gas (Osaka) | Verifier creation gas (Osaka) | Setup creation gas (Amsterdam) | Verifier creation gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: |
-| `pessimistic_conjecture` | 3,603,918 | 4,447,455 | 25,589,896 | 31,590,569 |
-| `ethproofs_soundcalc` | 3,658,782 | 4,448,463 | 25,985,288 | 31,594,243 |
+| `pessimistic_conjecture` | 3,605,430 | 4,457,652 | 25,591,508 | 31,601,366 |
+| `ethproofs_soundcalc` | 3,660,295 | 4,458,312 | 25,986,901 | 31,604,692 |
 
-Separate fresh deployments used 176,814 gas for TestRegistry
-on Osaka and 1,074,002 gas on Amsterdam. The Amsterdam proof
+TestRegistry creation used 178,311 gas on Osaka and 1,075,599 gas
+on Amsterdam. The Amsterdam proof
 receipts matched their calldata floors.

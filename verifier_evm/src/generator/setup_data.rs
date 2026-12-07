@@ -35,11 +35,7 @@ pub(super) fn build_setup_data(
     frontier: &[[u32; 8]],
     cap_image: &[u8],
     table: &[u8],
-    factory: [u8; 20],
-    salt: [u8; 32],
 ) -> (SetupDataLayout, SetupDataContract) {
-    assert_ne!(factory, [0; 20], "zero CreateX factory");
-    assert_eq!(salt[..21], [0; 21], "unsupported CreateX salt");
     let layout = SetupDataLayout::new(frontier.len(), cap_image.len(), table.len());
     let mut runtime = Vec::with_capacity(layout.table_offset + table.len());
     runtime.push(0);
@@ -57,13 +53,7 @@ pub(super) fn build_setup_data(
     ]
     .concat();
     assert!(initcode.len() <= MAX_INITCODE_BYTES);
-    let mut preimage = Keccak256::new();
-    preimage.update([0xff]);
-    preimage.update(factory);
-    preimage.update(Keccak256::digest(salt));
-    preimage.update(Keccak256::digest(&initcode));
     let contract = SetupDataContract {
-        address: preimage.finalize()[12..].try_into().unwrap(),
         runtime_hash: Keccak256::digest(runtime).into(),
         initcode,
     };
@@ -74,15 +64,12 @@ pub(super) fn build_setup_data(
 mod tests {
     use super::*;
 
-    const FACTORY: [u8; 20] = [0x11; 20];
-    const SALT: [u8; 32] = [0; 32];
-
     #[test]
     fn setup_data_fits_frontier_and_fixed_sections() {
         let cap = [0x44; 1024];
         let table = [0x55; 3353];
         let frontier: Vec<_> = (1..=512).map(|i| [i, 0, 0, 0, 0, 0, 0, 0]).collect();
-        let (layout, contract) = build_setup_data(&frontier, &cap, &table, FACTORY, SALT);
+        let (layout, contract) = build_setup_data(&frontier, &cap, &table);
         let runtime = contract.runtime();
         assert_eq!(runtime[0], 0);
         assert_eq!(layout.cap_offset, 1 + frontier.len() * DIGEST_BYTES);
@@ -100,7 +87,7 @@ mod tests {
         let frontier = [[0; 8]; 512];
         let cap = [0x44; 1024];
         let table = [0x55; MAX_RUNTIME_BYTES - 1 - 512 * DIGEST_BYTES - 1024];
-        let (_, contract) = build_setup_data(&frontier, &cap, &table, FACTORY, SALT);
+        let (_, contract) = build_setup_data(&frontier, &cap, &table);
         assert_eq!(contract.runtime().len(), MAX_RUNTIME_BYTES);
     }
 
@@ -109,28 +96,24 @@ mod tests {
     fn setup_data_rejects_one_byte_over_limit() {
         let cap = [0x44; 1024];
         let table = [0x55; MAX_RUNTIME_BYTES - 512 * DIGEST_BYTES - 1024];
-        build_setup_data(&[[0; 8]; 512], &cap, &table, FACTORY, SALT);
+        build_setup_data(&[[0; 8]; 512], &cap, &table);
     }
 
     #[test]
     #[should_panic(expected = "setup data contract exceeds Osaka runtime size limit")]
     fn setup_data_rejects_oversized_frontier() {
-        build_setup_data(&[[0; 8]; 1024], &[], &[], FACTORY, SALT);
+        build_setup_data(&[[0; 8]; 1024], &[], &[]);
     }
 
     #[test]
     fn setup_data_known_vector() {
-        let (_, contract) = build_setup_data(&[[0; 8]], &[], &[], FACTORY, SALT);
+        let (_, contract) = build_setup_data(&[[0; 8]], &[], &[]);
         let mut initcode = hex::decode("61001a600c5f3961001a5ff3").unwrap();
         initcode.extend([0; 26]);
         assert_eq!(contract.initcode, initcode);
         assert_eq!(
             hex::encode(contract.runtime_hash),
             "a533db48442c1c18882149f8a3b768b48288edf57aecf5122aa8b9170d52dcb2"
-        );
-        assert_eq!(
-            hex::encode(contract.address),
-            "2e0bb20511a138371ae25b36ced7a9aef0867ac8"
         );
     }
 
@@ -143,15 +126,5 @@ mod tests {
             SetupDataLayout::new(1, MAX_RUNTIME_BYTES - DIGEST_BYTES, 0)
         })
         .is_err());
-        assert!(
-            std::panic::catch_unwind(|| build_setup_data(&[[0; 8]], &[], &[], [0; 20], SALT))
-                .is_err()
-        );
-        let mut salt = SALT;
-        salt[20] = 1;
-        assert!(
-            std::panic::catch_unwind(|| build_setup_data(&[[0; 8]], &[], &[], FACTORY, salt))
-                .is_err()
-        );
     }
 }

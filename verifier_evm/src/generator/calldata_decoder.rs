@@ -25,9 +25,6 @@ const GKR_OUTPUTS: usize = 10;
 pub(crate) struct GkrDecoder {
     pub yul: String,
     pub preimage: PreimageLayout,
-    /// The pinned setup cap as the decoded GKR image holds it (32 bytes per digest, LE u32
-    /// words); the decoder copies it from the setup data contract.
-    pub setup_cap_image: Vec<u8>,
     /// Length of the decoded GKR image.
     pub image_bytes: usize,
     /// Length of the calldata's GKR section (the WHIR stream starts here).
@@ -119,7 +116,7 @@ pub(crate) fn calldata_reads_to_image_reads(src: &str) -> String {
     out
 }
 
-/// The decoder for `circuit` under `params`: `decode_calldata()` checks the GKR section's length
+/// The decoder for `circuit` under `params`: `decode_calldata(pcWord)` checks the GKR section's length
 /// and every run's zero padding and writes the decoded GKR image at [`IMAGE_PTR`]: the preimage,
 /// the nonces and every run's lanes; a factored-round run leaves only its bit offset in its
 /// single image slot. gkr_init checks output lanes; gkr_dr_final checks LSB lines;
@@ -127,8 +124,6 @@ pub(crate) fn calldata_reads_to_image_reads(src: &str) -> String {
 pub(crate) fn gkr_decoder(
     circuit: &GKRCircuitArtifact<Proth120>,
     params: &Geometry,
-    final_pc: u32,
-    setup_cap: &[[u32; 8]],
     top_bits: &[u32],
 ) -> GkrDecoder {
     let num_top_bits = top_bits.len();
@@ -138,7 +133,6 @@ pub(crate) fn gkr_decoder(
     );
     let cap = params.cap();
     let db = DIGEST_BYTES;
-    assert_eq!(setup_cap.len(), cap, "setup cap size");
     let t = params.trace_log2;
     let e = params.explicit_output_log2;
     let num_mem = circuit.memory_layout.total_width;
@@ -233,12 +227,6 @@ pub(crate) fn gkr_decoder(
         layers = widths.len(),
     );
 
-    let setup_cap_image: Vec<u8> = setup_cap
-        .iter()
-        .flat_map(|d| d.iter().flat_map(|w| w.to_le_bytes()))
-        .collect();
-    assert_eq!(setup_cap_image.len() as u128, preimage.cap_bytes.value);
-    let pc_le = u32::from_le_bytes(final_pc.to_be_bytes());
     let ts_off = 4 * NUM_REGISTERS;
     let top_off = ts_off + ts_run_len(NUM_REGISTERS + 1);
     let cap_off = top_off;
@@ -335,10 +323,10 @@ pub(crate) fn gkr_decoder(
             r := or(shr(16, and(r, 0xffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000)),
                     shl(16, and(r, 0x0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff)))
         }}
-        function decode_calldata() {{
+        function decode_calldata(pcWord) {{
             // Build the transcript preimage hashed by transcript_init, field by field.
             // Registers (value, ts_low, ts_high) are 4-byte LE u32s at byte offsets 0/4/8.
-            // shl(224, pc) left-aligns its 32 bits (256-32=224); setup cap comes from the setup data contract.
+            // The constructor left-aligns the LE final PC; setup cap comes from the setup data contract.
             for {{ let i := 0 }} lt(i, NUM_REGISTERS) {{ i := add(i, 1) }} {{
                 let dst := add({IMAGE_PTR}, mul(PREIMAGE_REGISTER_STRIDE, i))
                 calldatacopy(dst, mul(4, i), 4)
@@ -348,7 +336,7 @@ pub(crate) fn gkr_decoder(
             }}
             {{
                 let lo, hi := cd_timestamp(NUM_REGISTERS)
-                mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_FINAL_PC_OFFSET), shl(224, {pc_le:#x})) // pinned final PC
+                mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_FINAL_PC_OFFSET), pcWord)
                 mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_TIMESTAMP_LOW_OFFSET), limb19_le(lo))
                 mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_TIMESTAMP_HIGH_OFFSET), limb19_le(hi))
             }}
@@ -356,8 +344,7 @@ pub(crate) fn gkr_decoder(
             if and(byte(0, calldataload({ts_last})), {ts_pad_mask:#x}) {{ revert(0, 0) }}
             // pinned inits/teardowns top bits (the setup cap below overwrites the rest of the word)
             mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), 0x{top_word})
-            // pinned setup cap
-            extcodecopy(SETUP_ADDRESS, add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES)
+            extcodecopy(mload(SETUP_PTR), add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_DATA_CAP_OFFSET, __TEMPLATE_DATA_CAP_BYTES)
             // memory cap at calldata byte {cap_off}: {cap} digests of {db} bytes, as preimage LE words and as the WHIR
             // half's BE base-oracle cap
             for {{ let i := 0 }} lt(i, {cap}) {{ i := add(i, 1) }} {{
@@ -373,7 +360,6 @@ pub(crate) fn gkr_decoder(
     GkrDecoder {
         yul,
         preimage,
-        setup_cap_image,
         image_bytes,
         calldata_bytes,
     }

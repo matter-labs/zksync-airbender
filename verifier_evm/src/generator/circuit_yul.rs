@@ -425,7 +425,7 @@ fn emit_layer0_quad_table(
         }
     }
     // 2. copy the packed records from the setup data contract.
-    out.push_str("            extcodecopy(SETUP_ADDRESS, GKR_QTABLE_PTR(), __TEMPLATE_DATA_QTABLE_OFFSET, __TEMPLATE_DATA_QTABLE_BYTES)\n");
+    out.push_str("            extcodecopy(mload(SETUP_PTR), GKR_QTABLE_PTR(), __TEMPLATE_DATA_QTABLE_OFFSET, __TEMPLATE_DATA_QTABLE_BYTES)\n");
     // 3. bucket loops — modulus loaded once from the P constant into a local (cheap DUP in the
     //    shallow loop, no per-op PUSH16), calldata + gateval bases hoisted.
     out.push_str(
@@ -2111,8 +2111,8 @@ pub fn emit_circuit_yul_with_stats(
                         >(circuit.trace_len);
                         let memory_alpha2 = Dual("α²".to_string(), Yul::memory_alpha(1));
                         // The set-window is `top_bits[set_idx] << high_bits_shift`, NOT `set_idx << shift`.
-                        // `top_bits` (the RAM-set base chunk indices) are deployment parameters pinned
-                        // in the verifier as the `__TEMPLATE_INITS_TEARDOWNS_TOP_BITS_{c}` constants;
+                        // `top_bits` (the RAM-set base chunk indices) are compiled into the
+                        // verifier as the `__TEMPLATE_INITS_TEARDOWNS_TOP_BITS_{c}` constants;
                         // transcript_init requires the prover's preimage values to equal them, so the
                         // gate can use the constants directly.
                         set_idxes.map(|c| {

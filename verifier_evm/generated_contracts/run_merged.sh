@@ -1,8 +1,9 @@
 #!/bin/sh
 # Build the generated verifiers and run their proof controls on Osaka and Amsterdam.
 # Run both Rust producers first. Requires Foundry 1.9.0, solc 0.8.38 and jq.
-# Tests install TestRegistry locally. Production registries must approve verifier
-# callers and check auxInput against the expected recursion chain.
+# Tests deploy the setup and TestRegistry locally and give the verifier their
+# addresses and the manifest's program values. Production registries must approve
+# callers and check auxInput.
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 if [ "$#" -ne 0 ]; then
@@ -19,7 +20,7 @@ check_config() {
 
 artifact_hashes() {
   objects=$(for p do
-    jq -cer '[.bytecode.object, .deployedBytecode.object]' "$p/out/GkrWhirVerifier.sol/GkrWhirVerifier.json" || exit 1
+    jq -cer '[.bytecode.object, .deployedBytecode.object, .deployedBytecode.immutableReferences]' "$p/out/GkrWhirVerifier.sol/GkrWhirVerifier.json" || exit 1
   done) || return 1
   printf '%s\n' "$objects" | sha256sum
 }
@@ -27,7 +28,7 @@ artifact_hashes() {
 for mode in pessimistic_conjecture ethproofs_soundcalc; do
   (
     cd "$SCRIPT_DIR/$mode"
-    set -- merged negative/wrong_final_pc negative/shifted_setup negative/external_pow negative/batching_pow \
+    set -- merged negative/shifted_setup negative/external_pow negative/batching_pow \
       negative/query_pow_* negative/folding_pow_* negative/ood_pow_*
     for p do
       ( cd "$p" && check_config osaka && FOUNDRY_HARDFORK=osaka forge build --skip-lint )
@@ -47,6 +48,6 @@ for mode in pessimistic_conjecture ethproofs_soundcalc; do
       )
       test "$(artifact_hashes "$@")" = "$expected"
     done
-    printf '%s bytecode hashes (creation and runtime): %s\n' "$mode" "${expected%% *}"
+    printf '%s artifact hash (creation, runtime template, immutable references): %s\n' "$mode" "${expected%% *}"
   )
 done

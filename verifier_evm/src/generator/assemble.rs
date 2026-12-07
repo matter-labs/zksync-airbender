@@ -7,9 +7,9 @@
 //! for — widths, output counts, cap size, preimage offsets, the whole heap map — is referenced
 //! by its `__TEMPLATE_*` NAME in the Solidity/Yul and gets its literal value from this file
 //! (inline assembly can only consume literal constants, so the literal lives in the
-//! declaration alone). The program's terminal PC and inits/teardowns top bits are
-//! deployment parameters. PoW difficulties are derived from the circuit and prover config,
-//! with the L1 wrap's external-challenge floor.
+//! declaration alone). The constructor takes the final PC and setup runtime hash.
+//! Inits/teardowns top bits are compiled in. PoW difficulties are derived from the
+//! circuit and prover config, with the L1 wrap's external-challenge floor.
 //!
 //! The WHIR *proving-config* (fold/query/PoW schedule, base rate, merkle cap) is not encoded in
 //! the circuit artifact; it is supplied by the caller as the same `ProverConfig` the prover used,
@@ -276,32 +276,15 @@ fn hex_bytes(data: &[u8]) -> String {
     data.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-struct WrapRender<'a> {
-    decoder: calldata_decoder::GkrDecoder,
-    frontier: &'a [[u32; 8]],
-    frontier_level: usize,
-    frontier_skip: usize,
-    createx_factory: [u8; 20],
-    setup_salt: [u8; 32],
-}
-
 /// Generate the single-transaction verifier and the setup data contract it reads.
-/// The registry address is compiled into the verifier. The data contract address is derived
-/// from the CreateX factory, raw salt and generated initcode.
-#[allow(clippy::too_many_arguments)]
 pub fn generate_wrap_verifier(
     circuit: &GKRCircuitArtifact<Proth120>,
     prover_config: &ProverConfig,
     params: &FormatParams,
-    final_pc: u32,
     inits_teardowns_top_bits: &[u32],
     setup_cap: &[[u32; 8]],
     setup_frontier: &[[u32; 8]],
-    registry_address: [u8; 20],
-    createx_factory: [u8; 20],
-    setup_salt: [u8; 32],
 ) -> WrapContracts {
-    assert_ne!(registry_address, [0; 20], "registry is zero");
     let params = &Geometry::from_config(prover_config, params);
     assert_eq!(setup_cap.len(), params.cap(), "setup cap size");
     assert_eq!(
@@ -316,36 +299,45 @@ pub fn generate_wrap_verifier(
         setup_cap,
         "the setup frontier does not reduce to the setup cap"
     );
-    let wrap = WrapRender {
-        decoder: calldata_decoder::gkr_decoder(
-            circuit,
-            params,
-            final_pc,
-            setup_cap,
-            inits_teardowns_top_bits,
-        ),
-        frontier: setup_frontier,
-        frontier_level: params.setup_frontier_level,
-        frontier_skip: params.setup_frontier_skip(),
-        createx_factory,
-        setup_salt,
-    };
-    render(
+    let setup_cap_image: Vec<_> = setup_cap
+        .iter()
+        .flatten()
+        .flat_map(|w| w.to_le_bytes())
+        .collect();
+    let (circuit_yul, stats) = emit_circuit_yul_with_stats(circuit);
+    let (setup_layout, setup_contract) =
+        build_setup_data(setup_frontier, &setup_cap_image, &stats.qtable);
+    let (verifier_sol, mut memory_layout) = render(
         circuit,
         prover_config,
+        params,
         inits_teardowns_top_bits,
-        &wrap,
-        registry_address,
-    )
+        &circuit_yul,
+        &stats,
+        &setup_layout,
+    );
+    write_setup_layout(
+        &mut memory_layout,
+        &setup_layout,
+        &setup_contract,
+        setup_frontier.len(),
+    );
+    WrapContracts {
+        verifier_sol,
+        setup_contract,
+        memory_layout,
+    }
 }
 
 fn render(
     circuit: &GKRCircuitArtifact<Proth120>,
     prover_config: &ProverConfig,
+    params: &Geometry,
     inits_teardowns_top_bits: &[u32],
-    wrap: &WrapRender<'_>,
-    registry_address: [u8; 20],
-) -> WrapContracts {
+    circuit_yul: &str,
+    stats: &CircuitYulStats,
+    setup_layout: &SetupDataLayout,
+) -> (String, String) {
     // Every proving-geometry parameter comes from the prover config: the packing
     // factor, the message size and the WHIR batching PoW difficulty (which the
     // prover derives from the config + the circuit exactly like this).
@@ -467,7 +459,8 @@ fn render(
     let handoff_fold_offset = Lit::words((pack_log2 + d.merged_mw + d.setup_merged) as u128);
 
     // Transcript preimage layout: registers ‖ final_pc/ts ‖ top_bits ‖ setup_cap ‖ memory_cap.
-    let preimage = &wrap.decoder.preimage;
+    let decoder = calldata_decoder::gkr_decoder(circuit, params, inits_teardowns_top_bits);
+    let preimage = &decoder.preimage;
     assert_eq!(
         preimage.top_bits.value as usize,
         super::PREIMAGE_TOP_BITS_BYTE_OFFSET
@@ -491,8 +484,7 @@ fn render(
         );
     }
 
-    // 1. GKR verifier: inline circuit.yul, then substitute circuit-derived and deployment constants.
-    let (circuit_yul, stats) = emit_circuit_yul_with_stats(circuit);
+    // 1. GKR verifier: inline circuit.yul, then substitute the generated constants.
     let mut gkr = String::with_capacity(GKR_TEMPLATE.len() + circuit_yul.len());
     let mut inlined = false;
     for line in GKR_TEMPLATE.lines() {
@@ -507,40 +499,23 @@ fn render(
     }
     assert!(inlined, "gkr.sol template missing inline marker");
 
-    let (setup_layout, setup_contract) = build_setup_data(
-        wrap.frontier,
-        &wrap.decoder.setup_cap_image,
-        &stats.qtable,
-        wrap.createx_factory,
-        wrap.setup_salt,
-    );
     let mut assigned = BTreeSet::new();
-    gkr = set_const(
-        &gkr,
-        "SETUP_ADDRESS",
-        format!("0x00{}", hex_bytes(&setup_contract.address)),
-        &mut assigned,
-    );
-    gkr = set_const(
-        &gkr,
-        "SETUP_HASH",
-        format!("0x{}", hex_bytes(&setup_contract.runtime_hash)),
-        &mut assigned,
-    );
 
-    // 2. Allocate both heaps above the spill-safe P_PTR and CIRCUIT_PTR slots.
+    // 2. Allocate both heaps above the spill-safe fixed slots.
     let min_free = read_const(GKR_TEMPLATE, "MINIMUM_FREE_HEAP_PTR");
     assert_eq!(read_const(GKR_TEMPLATE, "P_PTR"), min_free);
     assert_eq!(read_const(GKR_TEMPLATE, "CIRCUIT_PTR"), min_free + 32);
-    let mut heap = HeapAlloc::new(min_free + 64);
-    let seed = SeedLayout::from(&stats);
+    let setup_ptr = read_const(GKR_TEMPLATE, "SETUP_PTR");
+    assert_eq!(setup_ptr, min_free + 64);
+    let mut heap = HeapAlloc::new(setup_ptr + 32);
+    let seed = SeedLayout::from(stats);
     let gkr_regions = gkr_heap_regions(
         &d,
-        &stats,
+        stats,
         &init_bytes,
         output_evals.value as usize,
         pack,
-        wrap.decoder.image_bytes,
+        decoder.image_bytes,
     );
     let marker = "    // __GKR_LAYER_CLAIMS_CONSTANTS__";
     assert_eq!(gkr.matches(marker).count(), 1);
@@ -556,12 +531,6 @@ fn render(
             &mut assigned,
         );
     }
-    gkr = set_const(
-        &gkr,
-        "__TEMPLATE_REGISTRY",
-        format!("address(0x00{})", hex_bytes(&registry_address)),
-        &mut assigned,
-    );
     gkr = set_const(
         &gkr,
         "__TEMPLATE_GKR_CACHE_OFFSET",
@@ -584,7 +553,7 @@ fn render(
             );
         }
         let expected_body = match previous {
-            None => "add(MINIMUM_FREE_HEAP_PTR, 64)".to_string(),
+            None => "add(SETUP_PTR, 32)".to_string(),
             Some((prev_name, prev_accessor)) => {
                 format!("add({prev_accessor}(), __TEMPLATE_GKR_{prev_name}_BYTES)")
             }
@@ -736,7 +705,6 @@ fn render(
     // preimage readers add IMAGE_PTR() in the template), the decoder is the only GKR calldata
     // reader, and the WHIR stream starts after the calldata's GKR section.
     let gkr = {
-        let f = wrap;
         let gkr = calldata_decoder::calldata_reads_to_image_reads(&gkr);
         let marker = "        // __CALLDATA_DECODER__\n";
         assert_eq!(
@@ -745,8 +713,8 @@ fn render(
             "gkr.sol misses the calldata decoder marker"
         );
         assert_eq!(gkr.matches("__WHIR_START__").count(), 1);
-        gkr.replace(marker, &f.decoder.yul)
-            .replace("__WHIR_START__", &f.decoder.calldata_bytes.to_string())
+        gkr.replace(marker, &decoder.yul)
+            .replace("__WHIR_START__", &decoder.calldata_bytes.to_string())
     };
 
     // 3. WHIR half: inject the per-round fold/query/PoW schedule generated from `wc`, then
@@ -800,13 +768,13 @@ fn render(
         ("__TEMPLATE_DIGEST_BYTES", DIGEST_BYTES),
         (
             "__TEMPLATE_DATA_CAP_BYTES",
-            wrap.decoder.setup_cap_image.len(),
+            preimage.cap_bytes.value as usize,
         ),
         ("__TEMPLATE_DATA_QTABLE_BYTES", stats.qtable.len()),
         ("__TEMPLATE_DATA_CAP_OFFSET", setup_layout.cap_offset),
         ("__TEMPLATE_DATA_QTABLE_OFFSET", setup_layout.table_offset),
-        ("__TEMPLATE_FRONTIER_LEVEL", wrap.frontier_level),
-        ("__TEMPLATE_FRONTIER_SKIP", wrap.frontier_skip),
+        ("__TEMPLATE_FRONTIER_LEVEL", params.setup_frontier_level),
+        ("__TEMPLATE_FRONTIER_SKIP", params.setup_frontier_skip()),
     ] {
         whir = set_const(&whir, name, value, &mut assigned);
     }
@@ -905,20 +873,10 @@ fn render(
             }
         }
     }
-    let mut memory_layout = memory_layout(&heap, min_free, &seed, &stats, d.rounds, output_log2);
+    let mut memory_layout = memory_layout(&heap, min_free, &seed, stats, d.rounds, output_log2);
     let image = heap.regions.iter().find(|r| r.name == "IMAGE").unwrap();
     memory_layout.push_str(&preimage.markdown(image.start));
-    write_setup_layout(
-        &mut memory_layout,
-        &setup_layout,
-        &setup_contract,
-        wrap.frontier.len(),
-    );
-    WrapContracts {
-        verifier_sol: out,
-        setup_contract,
-        memory_layout,
-    }
+    (out, memory_layout)
 }
 
 /// SEED owns the transcript seed, every seed-relative absorb, then the circuit cache.
@@ -968,6 +926,7 @@ fn memory_layout(
     for (i, name, purpose) in [
         (0, "P_PTR", "Field modulus"),
         (1, "CIRCUIT_PTR", "Circuit-layer image cursor"),
+        (2, "SETUP_PTR", "Setup address for the Yul readers"),
     ] {
         let start = min_free + 32 * i;
         writeln!(
@@ -1009,15 +968,14 @@ fn write_setup_layout(
     contract: &SetupDataContract,
     frontier_nodes: usize,
 ) {
-    writeln!(out, "\n## Setup data contract\n\nThe verifier checks the setup runtime with `EXTCODEHASH` before reading it. The compiler artifact `out/GkrWhirVerifier.sol/GkrWhirVerifier.json` supplies the complete verifier runtime, including metadata, in `.deployedBytecode.object`.").unwrap();
+    writeln!(out, "\n## Setup data contract\n\nThe verifier checks the supplied setup runtime hash with `EXTCODEHASH` in the constructor and before reading setup data on each call. The hash covers the full runtime, including the frontier, cap and GKR term table.").unwrap();
     writeln!(out, "\nFor physical `cap_index` after the Merkle loop, the byte offset is `1 + {DIGEST_BYTES} * cap_index`. The frontier digest is the {DIGEST_BYTES}-byte prefix of its eight big-endian u32 words. The copy writes to memory offset 0, where a masked word load recovers the digest.").unwrap();
     writeln!(out, "\nThe setup cap image encodes each digest as eight little-endian u32 words. The verifier copies the cap image at offset {} to `IMAGE_PTR() + __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET` and the GKR term table at offset {} to `GKR_QTABLE_PTR()`.", layout.cap_offset, layout.table_offset).unwrap();
-    out.push_str("\n| Address | Runtime hash | Initcode hash | Runtime bytes | Initcode bytes | Physical nodes | STOP | Frontier | Cap | Table |\n| --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |\n");
+    out.push_str("\n| Runtime hash | Initcode hash | Runtime bytes | Initcode bytes | Physical nodes | STOP | Frontier | Cap | Table |\n| --- | --- | ---: | ---: | --- | --- | --- | --- | --- |\n");
     let runtime_end = contract.runtime().len();
     let cap_offset = layout.cap_offset;
     let table_offset = layout.table_offset;
-    writeln!(out, "| `0x{}` | `0x{}` | `0x{}` | {runtime_end} | {} | [0, {frontier_nodes}) | [0, 1) | [1, {cap_offset}) | [{cap_offset}, {table_offset}) | [{table_offset}, {runtime_end}) |",
-        hex_bytes(&contract.address),
+    writeln!(out, "| `0x{}` | `0x{}` | {runtime_end} | {} | [0, {frontier_nodes}) | [0, 1) | [1, {cap_offset}) | [{cap_offset}, {table_offset}) | [{table_offset}, {runtime_end}) |",
         hex_bytes(&contract.runtime_hash),
         hex_bytes(&Keccak256::digest(&contract.initcode)),
         contract.initcode.len(),

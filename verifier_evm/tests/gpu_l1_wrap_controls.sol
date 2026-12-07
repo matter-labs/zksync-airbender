@@ -8,7 +8,8 @@ contract GpuL1WrapControls is MergedBase {
     address verifier;
 
     function setUp() public {
-        vm.etch(_installSetup(), type(TestRegistry).runtimeCode);
+        _installSetup();
+        registry = new TestRegistry();
         verifier = _deploy(VERIFIER_ARTIFACT);
     }
 

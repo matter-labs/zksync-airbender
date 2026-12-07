@@ -237,13 +237,9 @@ fn alternate_case(case: WrapCase) {
         &setup.circuit,
         &config,
         &params,
-        final_pc,
         &bundle.proof.inits_and_teardowns_top_bits,
         &cap,
         &frontier,
-        common::REGISTRY_ADDRESS,
-        common::CREATEX_FACTORY,
-        common::SETUP_SALT,
     );
     if matches!(case, WrapCase::ConstantDomainZeroPow) {
         let domain_log2 = config.whir_message_size_log2() + config.base_lde_factor_log2();
@@ -292,7 +288,11 @@ fn alternate_case(case: WrapCase) {
     .unwrap();
     fs::write(
         project.join("setup.json"),
-        common::setup_manifest(params.setup_frontier_level, &contracts.setup_contract),
+        common::setup_manifest(
+            params.setup_frontier_level,
+            &contracts.setup_contract,
+            proof_pc,
+        ),
     )
     .unwrap();
     fs::write(

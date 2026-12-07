@@ -134,7 +134,6 @@ pub struct WrapContracts {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SetupDataContract {
-    pub address: [u8; 20],
     pub initcode: Vec<u8>,
     pub runtime_hash: [u8; 32],
 }

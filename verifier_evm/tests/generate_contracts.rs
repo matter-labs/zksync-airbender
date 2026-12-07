@@ -1,13 +1,11 @@
 //! Regenerate the L1 wrap verifier and its ignored negative controls from the canonical bundle.
 mod common;
-use common::{CREATEX_FACTORY, MERGED_VERIFIER, REGISTRY_ADDRESS, SETUP_SALT};
+use common::MERGED_VERIFIER;
 use prover::definitions::SoundnessMode;
 use sha3::{Digest, Keccak256};
 
-/// The proof aux must match the pinned inputs (external PoW floor, exit PC, top bits).
-/// Packing comes from the prover config.
-/// Returns the final PC.
-fn check_pinned_inputs(
+/// Read the bundle's final PC and check the wrap inputs, including the compiled top bits.
+fn checked_final_pc(
     mode: SoundnessMode,
     proof: &common::Proof,
     operation_mode: &prover::gkr::prover::OperationMode,
@@ -28,7 +26,7 @@ fn check_pinned_inputs(
     assert_eq!(
         common::final_pc(mode),
         *final_pc,
-        "pinned exit PC must match proof aux"
+        "wrap program exit PC must match proof aux"
     );
     assert_eq!(
         common::INITS_TEARDOWNS_TOP_BITS,
@@ -41,45 +39,23 @@ fn check_pinned_inputs(
 fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     let (circuit, proof, operation_mode) = common::load(mode);
     let config = common::prover_config(mode);
-    let pc = check_pinned_inputs(mode, &proof, &operation_mode);
+    let pc = checked_final_pc(mode, &proof, &operation_mode);
     let (level, nodes) = common::setup_frontier(mode);
     let params = verifier_evm::encoding::FormatParams {
         setup_frontier_level: level,
     };
-    let generate = |pc| {
-        verifier_evm::generate_wrap_verifier(
-            &circuit,
-            &config,
-            &params,
-            pc,
-            common::INITS_TEARDOWNS_TOP_BITS,
-            &proof.whir_proof.setup_commitment.commitment.cap.cap,
-            &nodes,
-            REGISTRY_ADDRESS,
-            CREATEX_FACTORY,
-            SETUP_SALT,
-        )
-    };
-    let contracts = generate(pc);
-    let wrong = generate(pc ^ 1);
-    assert_eq!(contracts.setup_contract, wrong.setup_contract);
+    let contracts = verifier_evm::generate_wrap_verifier(
+        &circuit,
+        &config,
+        &params,
+        common::INITS_TEARDOWNS_TOP_BITS,
+        &proof.whir_proof.setup_commitment.commitment.cap.cap,
+        &nodes,
+    );
     let source = &contracts.verifier_sol;
-    let (length, runtime_hash, address) = match mode {
-        SoundnessMode::PessimisticConjecture => (
-            16_410,
-            "472fae200436f46ef61c0639942254a120424d59ac293dd323824aa9ac722fed",
-            "e3aaeb1ad09aa8dea232a3fc5e64bfc158e5b700",
-        ),
-        SoundnessMode::EthproofsSoundnessCalc => (
-            16_666,
-            "ad8ed6c0df059aa4706acd69c7b17aee4c8ae9efac001db3dfc3e8baaf0140bd",
-            "935e862d8aa57dbf43827366c9219423e155139c",
-        ),
-    };
     let contract = &contracts.setup_contract;
     let runtime = contract.runtime();
-    assert_eq!(runtime.len(), length);
-    assert_eq!(contract.initcode.len(), length + 12);
+    assert_eq!(contract.initcode.len(), runtime.len() + 12);
     assert!(runtime.len() <= 24_576 && contract.initcode.len() <= 49_152);
     assert_eq!(runtime[0], 0);
     let frontier_end = 1 + nodes.len() * common::DIGEST_BYTES;
@@ -102,36 +78,14 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     assert_eq!(&runtime[frontier_end..table_start], cap_image);
     assert_eq!(runtime.len() - table_start, 3353);
 
-    assert_eq!(hex::encode(Keccak256::digest(runtime)), runtime_hash);
-    assert_eq!(hex::encode(contract.runtime_hash), runtime_hash);
-    assert_eq!(hex::encode(contract.address), address);
-    let manifest = common::setup_manifest(level, contract);
+    assert_eq!(Keccak256::digest(runtime)[..], contract.runtime_hash);
+    let manifest = common::setup_manifest(level, contract, pc);
     let manifest_json: serde_json::Value = serde_json::from_str(&manifest).unwrap();
-    let initcode_hash = Keccak256::digest(&contract.initcode);
+    assert_eq!(manifest_json["final_pc"], pc);
     assert_eq!(
         manifest_json["contract"]["initcode_hash"],
-        format!("0x{}", hex::encode(initcode_hash))
+        format!("0x{}", hex::encode(Keccak256::digest(&contract.initcode)))
     );
-    let guarded_salt = Keccak256::digest(SETUP_SALT);
-    let preimage = [&[0xff][..], &CREATEX_FACTORY, &guarded_salt, &initcode_hash].concat();
-    assert_eq!(&Keccak256::digest(preimage)[12..], &contract.address);
-    // The negative changes only the decoder's pinned PC word.
-    assert_eq!(
-        contracts.verifier_sol.lines().count(),
-        wrong.verifier_sol.lines().count()
-    );
-    let differences: Vec<_> = contracts
-        .verifier_sol
-        .lines()
-        .zip(wrong.verifier_sol.lines())
-        .filter(|(a, b)| a != b)
-        .collect();
-    assert_eq!(differences.len(), 1);
-    assert!(differences
-        .iter()
-        .all(|(a, b)| a.contains("// pinned final PC") && b.contains("// pinned final PC")));
-    assert!(source.contains("address(0x0078d549f2a140923c517c23b008dffe979b3c4e91)"));
-    assert!(!source.contains("abi.encode(registry_)"));
     assert!(source.contains("ptr := add(SEED_PTR(), __TEMPLATE_GKR_CACHE_OFFSET)"));
     assert!(source.contains("__TEMPLATE_GKR_CACHE_OFFSET         = 448;"));
     assert!(source.contains("__TEMPLATE_GKR_SEED_BYTES           = 32 * 34;"));
@@ -153,7 +107,7 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     }
     let frontier_copy = source
         .lines()
-        .find(|line| line.contains("extcodecopy(SETUP_ADDRESS, 0,"))
+        .find(|line| line.contains("extcodecopy(mload(SETUP_PTR), 0,"))
         .unwrap();
     assert_eq!(frontier_copy.matches("add(1, mul(").count(), 1);
     let shifted_setup = source.replacen(
@@ -162,7 +116,6 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
         1,
     );
     let mut negative = vec![
-        ("wrong_final_pc".into(), wrong.verifier_sol),
         ("shifted_setup".into(), shifted_setup),
         (
             "external_pow".into(),
@@ -318,6 +271,39 @@ fn raised_round_difficulty(source: &str, selector: &str, name: &str, old: u32, n
 }
 
 #[test]
+fn verifier_source_is_independent_of_program_values() {
+    let mode = SoundnessMode::PessimisticConjecture;
+    let (circuit, proof, _) = common::load(mode);
+    let config = common::prover_config(mode);
+    let params = common::format_params(mode);
+    let (_, mut frontier) = common::setup_frontier(mode);
+    let cap = &proof.whir_proof.setup_commitment.commitment.cap.cap;
+    let generate = |cap: &[[u32; 8]], frontier: &[[u32; 8]]| {
+        verifier_evm::generate_wrap_verifier(
+            &circuit,
+            &config,
+            &params,
+            common::INITS_TEARDOWNS_TOP_BITS,
+            cap,
+            frontier,
+        )
+    };
+    let original = generate(cap, &frontier);
+
+    frontier[0][0] ^= 1;
+    let reduce_levels = (frontier.len().ilog2() - cap.len().ilog2()) as usize;
+    let other_cap = verifier_evm::encoding::merkle_reduce(&frontier, reduce_levels);
+    assert_ne!(&other_cap, cap);
+    let other = generate(&other_cap, &frontier);
+
+    assert_ne!(
+        original.setup_contract.runtime_hash,
+        other.setup_contract.runtime_hash
+    );
+    assert_eq!(original.verifier_sol, other.verifier_sol);
+}
+
+#[test]
 fn generator_rejects_invalid_inputs() {
     use prover::gkr::prover_config::ProverConfig;
 
@@ -328,18 +314,7 @@ fn generator_rejects_invalid_inputs() {
     let params = common::format_params(mode);
     let cap = &proof.whir_proof.setup_commitment.commitment.cap.cap;
     let generate = |config: &ProverConfig, top: &[u32], cap: &[[u32; 8]], nodes: &[[u32; 8]]| {
-        verifier_evm::generate_wrap_verifier(
-            &circuit,
-            config,
-            &params,
-            common::final_pc(mode),
-            top,
-            cap,
-            nodes,
-            REGISTRY_ADDRESS,
-            CREATEX_FACTORY,
-            SETUP_SALT,
-        )
+        verifier_evm::generate_wrap_verifier(&circuit, config, &params, top, cap, nodes)
     };
     let rejects = |config: &ProverConfig,
                    top: &[u32],
