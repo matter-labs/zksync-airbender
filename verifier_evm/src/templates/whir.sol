@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: UNLICENSED
-pragma solidity =0.8.38;
+// SPDX-License-Identifier: MIT OR Apache-2.0
+pragma solidity >=0.8.28 <0.9.0;
 
 // =============================================================================
 // WHIR polynomial-commitment opening verifier — the WHIR half of GkrWhirVerifier
