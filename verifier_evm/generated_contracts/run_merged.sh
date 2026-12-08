@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build the generated verifiers and run their proof controls on Osaka and Amsterdam.
-# Run both Rust producers first. Requires Foundry 1.9.0, solc 0.8.38 and jq.
+# Run both Rust producers first. Requires Foundry 1.9.0, solc 0.8.38, jq and sha256sum.
+# After both suites pass it rewrites each merged/verifier.json (publish_verifier.sh).
 # Tests deploy the setup and TestRegistry locally and give the verifier their
 # addresses and the manifest's program values. Production registries must approve
 # callers and check auxInput.
@@ -15,6 +16,7 @@ check_config() {
   FOUNDRY_HARDFORK=$1 forge config --json | jq -e --arg fork "$1" '
     (.hardfork | ascii_downcase) == $fork and .evm_version == "osaka" and .via_ir and .optimizer
     and .optimizer_runs == 1 and .solc == "0.8.38" and .code_size_limit == null
+    and .cbor_metadata == false and .bytecode_hash == "none"
   ' >/dev/null
 }
 
@@ -57,6 +59,7 @@ for mode in pessimistic_conjecture ethproofs_soundcalc; do
       )
       test "$(artifact_hashes "$@")" = "$expected"
     done
+    sh "$SCRIPT_DIR/publish_verifier.sh" merged
     printf '%s artifact hash (creation, runtime template, immutable references): %s\n' "$mode" "${expected%% *}"
   )
 done
