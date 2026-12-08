@@ -49,3 +49,14 @@ selected setup address has that runtime hash. `deploy.sh` chooses CreateX, so th
 verifier's CREATE2 address depends on all four constructor arguments. The
 registry must authorize the verifier by `msg.sender` and check `auxInput`
 against the intended recursion chain.
+
+`auxInput` is the hash of the programs of the chain; the state of the chain is in
+the registers that follow it (x26..x29: three proof counters, then the
+milestones, see `full_statement_verifier::recursion_chain`). The verifier checks
+that state itself, before the rest of the proof: the milestones must be one of the
+two values that `ChainMilestones::permitted_on_l1` lists for the soundness mode
+the verifier was generated for, the counter of the compression proofs (x28) must
+equal `compression_proofs_on_l1` of that mode, and the chain must have at most
+`MAX_RECURSION_LAYERS_ON_L1` recursion layers (the proofs of verifier programs:
+one per milestone bit plus the three counters). The state is not reported to the
+registry.

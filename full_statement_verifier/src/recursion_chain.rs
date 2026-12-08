@@ -1,4 +1,5 @@
 use verifier_common::non_determinism_source::U32WordNonDeterminismSource;
+use verifier_common::prover::definitions::SoundnessMode;
 use verifier_common::transcript::Blake2sBufferingTranscript;
 
 pub fn compute_end_params<'a, const REDUCED_ROUNDS: bool>(
@@ -145,6 +146,31 @@ impl ChainMilestones {
         self as u32
     }
 
+    /// The states of the chains that reach the L1 wrap of a soundness mode, by the diagram in
+    /// `lib.rs`: the last tracked proof is the one of the final compression step at `[6]` for
+    /// the pessimistic conjecture, and a compression proof at `[5]` for ethproofs soundcalc,
+    /// that has no final step. Each mode has two states, of a chain without unrolled layers
+    /// and of a chain with them, and the L1 verifier of the mode accepts nothing else.
+    #[must_use]
+    pub const fn permitted_on_l1(
+        soundness_mode: SoundnessMode,
+    ) -> &'static [Self; NUM_MILESTONES_PERMITTED_ON_L1] {
+        match soundness_mode {
+            SoundnessMode::PessimisticConjecture => {
+                &[Self::FinalCompression, Self::UnrolledThenFinalCompression]
+            }
+            SoundnessMode::EthproofsSoundnessCalc => {
+                &[Self::Compression, Self::UnrolledThenCompression]
+            }
+        }
+    }
+
+    /// Proofs at the single-proof positions: one for every recorded position.
+    #[must_use]
+    pub const fn num_proofs(self) -> u32 {
+        (self as u32).count_ones()
+    }
+
     const fn has(self, milestone: u32) -> bool {
         self as u32 & milestone != 0
     }
@@ -203,6 +229,94 @@ pub enum ChainAdvanceError {
 /// milestones.
 pub const RECURSION_CHAIN_REGISTER_WORDS: usize = RECURSION_CHAIN_COUNTERS + 1;
 const REGISTER_WORD_MILESTONES: usize = RECURSION_CHAIN_COUNTERS;
+
+/// The first register of the state of a chain in the final state of a verifier program: the
+/// state follows the 16 output words, that start at x10 and end with the hash of the chain.
+pub const RECURSION_CHAIN_STATE_FIRST_REGISTER: usize = 10 + 16;
+/// The register of the milestones: x29.
+pub const RECURSION_CHAIN_MILESTONES_REGISTER: usize =
+    RECURSION_CHAIN_STATE_FIRST_REGISTER + REGISTER_WORD_MILESTONES;
+/// The register of the counter of the compression proofs at `[5]`: x28.
+pub const RECURSION_CHAIN_COMPRESSION_COUNTER_REGISTER: usize =
+    RECURSION_CHAIN_STATE_FIRST_REGISTER + COUNTER_COMPRESSION;
+
+/// Proofs of the compression program at `[5]` in a chain that reaches the L1 wrap of a
+/// soundness mode, by the diagram in `lib.rs`: one before the final step of the pessimistic
+/// conjecture, two for ethproofs soundcalc.
+///
+/// The milestones of ethproofs soundcalc do not tell this number: they are the same from the
+/// first compression proof at `[4]` on. The ones of the pessimistic conjecture do, as the
+/// final step is only recorded over exactly one proof at `[5]`.
+#[must_use]
+pub const fn compression_proofs_on_l1(soundness_mode: SoundnessMode) -> u32 {
+    match soundness_mode {
+        SoundnessMode::PessimisticConjecture => COMPRESSION_PROOFS_BEFORE_FINAL_STEP,
+        SoundnessMode::EthproofsSoundnessCalc => MAX_COMPRESSION_PROOFS,
+    }
+}
+
+/// Number of states that [`ChainMilestones::permitted_on_l1`] lists for a soundness mode.
+pub const NUM_MILESTONES_PERMITTED_ON_L1: usize = 2;
+
+/// The most recursion layers of a chain that the L1 verifier accepts. A layer is a proof of a
+/// verifier program, so these are the proofs at all the positions of the chain: neither the
+/// proof of the base program nor the L1 wrap is counted. The chains of the pipeline are far
+/// below this bound, that is a first assumption and not a property of the proof system.
+pub const MAX_RECURSION_LAYERS_ON_L1: u32 = 16;
+
+/// Why the L1 verifier of a soundness mode rejects the state of a chain, see
+/// [`check_chain_state_on_l1`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum L1ChainStateError {
+    /// The milestones are not the ones of a chain that reaches the L1 wrap of the mode.
+    MilestonesNotPermitted,
+    /// The chain does not have the [`compression_proofs_on_l1`] of the mode at `[5]`.
+    WrongNumberOfCompressionProofs,
+    /// The chain has more than [`MAX_RECURSION_LAYERS_ON_L1`] recursion layers.
+    TooManyRecursionLayers,
+}
+
+/// The check of the L1 verifier of a soundness mode over the state of the chain that the proof
+/// of the L1 wrap ends with (registers x26-x29): the milestones are one of
+/// [`ChainMilestones::permitted_on_l1`], the chain has [`compression_proofs_on_l1`] proofs at
+/// `[5]`, and at most [`MAX_RECURSION_LAYERS_ON_L1`] recursion layers. Returns the number of
+/// the layers.
+///
+/// The generated EVM verifier performs the same check. The state itself is trusted to be one
+/// that [`RecursionChain::advance`] produces, as the L1 wrap guest computed it.
+pub const fn check_chain_state_on_l1(
+    soundness_mode: SoundnessMode,
+    state: &[u32; RECURSION_CHAIN_REGISTER_WORDS],
+) -> Result<u32, L1ChainStateError> {
+    let permitted = ChainMilestones::permitted_on_l1(soundness_mode);
+    let mut milestones = None;
+    let mut i = 0;
+    while i < permitted.len() {
+        if permitted[i].to_register_value() == state[REGISTER_WORD_MILESTONES] {
+            milestones = Some(permitted[i]);
+        }
+        i += 1;
+    }
+    let Some(milestones) = milestones else {
+        return Err(L1ChainStateError::MilestonesNotPermitted);
+    };
+    if state[COUNTER_COMPRESSION] != compression_proofs_on_l1(soundness_mode) {
+        return Err(L1ChainStateError::WrongNumberOfCompressionProofs);
+    }
+
+    // the counters are any u32 values here, so sum them without an overflow
+    let mut layers = milestones.num_proofs() as u64;
+    let mut i = 0;
+    while i < RECURSION_CHAIN_COUNTERS {
+        layers += state[i] as u64;
+        i += 1;
+    }
+    if layers > MAX_RECURSION_LAYERS_ON_L1 as u64 {
+        return Err(L1ChainStateError::TooManyRecursionLayers);
+    }
+
+    Ok(layers as u32)
+}
 
 /// The single-proof positions with their milestones, and the repeatable ones with their
 /// counters: together they are all the positions.
@@ -661,6 +775,94 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn chain_states_on_l1() {
+        use SoundnessMode::{EthproofsSoundnessCalc, PessimisticConjecture};
+
+        for unrolled_layers in 0..4 {
+            for unified_rounds in 1..4 {
+                for final_step in [true, false] {
+                    let programs = diagram_chain(unrolled_layers, unified_rounds, final_step);
+                    let (_, state) = walk(&programs).record();
+                    // a chain with the final step is the one of the pessimistic conjecture,
+                    // and only the verifier of its own mode accepts a chain
+                    let (own, other) = if final_step {
+                        (PessimisticConjecture, EthproofsSoundnessCalc)
+                    } else {
+                        (EthproofsSoundnessCalc, PessimisticConjecture)
+                    };
+                    assert_eq!(
+                        check_chain_state_on_l1(own, &state),
+                        Ok(programs.len() as u32)
+                    );
+                    assert_eq!(
+                        check_chain_state_on_l1(other, &state),
+                        Err(L1ChainStateError::MilestonesNotPermitted)
+                    );
+                }
+            }
+        }
+
+        // no chain that stops before the L1 wrap of its mode is accepted
+        for (mode, final_step) in [
+            (PessimisticConjecture, true),
+            (EthproofsSoundnessCalc, false),
+        ] {
+            let programs = diagram_chain(3, 2, final_step);
+            for length in 0..programs.len() {
+                let (_, state) = walk(&programs[..length]).record();
+                assert!(check_chain_state_on_l1(mode, &state).is_err());
+            }
+        }
+        // for ethproofs soundcalc only the counter tells the chains that stop in compression
+        // from the full one: after [4], and after the first of the two proofs at [5]
+        let programs = diagram_chain(0, 1, false);
+        for missing in [1, 2] {
+            let (_, state) = walk(&programs[..programs.len() - missing]).record();
+            assert_eq!(
+                state[REGISTER_WORD_MILESTONES],
+                ChainMilestones::Compression.to_register_value()
+            );
+            assert_eq!(
+                check_chain_state_on_l1(EthproofsSoundnessCalc, &state),
+                Err(L1ChainStateError::WrongNumberOfCompressionProofs)
+            );
+        }
+
+        // the permitted states of the two modes do not intersect
+        for milestones in ChainMilestones::permitted_on_l1(PessimisticConjecture) {
+            assert!(!ChainMilestones::permitted_on_l1(EthproofsSoundnessCalc).contains(milestones));
+        }
+
+        // the depth is the proofs at all the positions: here 4 of the milestones and the
+        // counters of [1], [3] and [5]
+        let milestones = ChainMilestones::UnrolledThenFinalCompression.to_register_value();
+        let at_the_bound = [3, MAX_RECURSION_LAYERS_ON_L1 - 4 - 3 - 1, 1, milestones];
+        assert_eq!(
+            check_chain_state_on_l1(PessimisticConjecture, &at_the_bound),
+            Ok(MAX_RECURSION_LAYERS_ON_L1)
+        );
+        for counter in 0..RECURSION_CHAIN_COUNTERS {
+            // the counter of [5] is pinned, the other ones only add to the depth
+            let expected = if counter == COUNTER_COMPRESSION {
+                L1ChainStateError::WrongNumberOfCompressionProofs
+            } else {
+                L1ChainStateError::TooManyRecursionLayers
+            };
+            let mut above = at_the_bound;
+            above[counter] += 1;
+            assert_eq!(
+                check_chain_state_on_l1(PessimisticConjecture, &above),
+                Err(expected)
+            );
+            above[counter] = u32::MAX;
+            assert_eq!(
+                check_chain_state_on_l1(PessimisticConjecture, &above),
+                Err(expected)
+            );
         }
     }
 

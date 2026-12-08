@@ -236,6 +236,7 @@ fn alternate_case(case: WrapCase) {
     let contracts = verifier_evm::generate_wrap_verifier(
         &setup.circuit,
         &config,
+        mode,
         &params,
         &bundle.proof.inits_and_teardowns_top_bits,
         &cap,

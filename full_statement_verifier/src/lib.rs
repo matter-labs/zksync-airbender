@@ -166,6 +166,11 @@ pub use verifier_common::MEMORY_DELEGATION_POW_BITS;
 //
 // A chain can also stop earlier: after the unrolled layers, after [3] or after the last
 // compression proof. Then the last program is recorded by whoever verifies its proof.
+//
+// The L1 verifier of a soundness mode accepts only the milestones of the rows above
+// (`ChainMilestones::permitted_on_l1`) with their number of proofs at [5]
+// (`recursion_chain::compression_proofs_on_l1`), and at most `MAX_RECURSION_LAYERS_ON_L1`
+// proofs over all the positions (`recursion_chain::check_chain_state_on_l1`).
 
 // The positions themselves, and the sizes of the tracker, are constants of `recursion_chain`:
 // nothing outside of the tracker names a position, a statement only tells it the kind of the
