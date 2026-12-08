@@ -99,7 +99,7 @@ root.
 
 Each mode has Standard CLI artifacts and `compression` and `l1` artifacts
 under `chains/<mode>/`. The CLI supports the L1 wrap target in both modes.
-The fixtures use the tracked `examples/basic_fibonacci/app.bin` and have `program_cycles = 97`.
+The fixtures use the tracked `examples/basic_fibonacci/app.bin` and have `program_cycles = 102`.
 The recipe verifies its outputs and rejects absolute paths inside
 `Variable at ...` labels.
 The optional `l1` bundle is serialized only when present, so the eight standard
