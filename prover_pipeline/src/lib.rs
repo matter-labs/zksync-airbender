@@ -45,7 +45,7 @@ use full_statement_verifier::host_utils::{
     FsvRecursionChain,
 };
 use full_statement_verifier::program_proof::ProgramProof;
-use full_statement_verifier::recursion_chain::VerifiedProof;
+use full_statement_verifier::recursion_chain::{VerifiedProof, RECURSION_CHAIN_REGISTER_WORDS};
 pub use l1_wrap::L1Bundle;
 use l1_wrap::{
     advance_l1_wrap, validate_artifact_envelope, validate_compression_proof, L1_WRAP_KIND,
@@ -475,9 +475,7 @@ fn record_chain_layer(
         })
 }
 
-/// The recursion chain of a layer history, every layer recorded once. Its end parameters, and
-/// so its hash, are those of the chain that the pipeline builds; its counters are not, because
-/// the history lists the repeated rounds of a program once.
+/// Reconstruct the chain for a layer history, which collapses standard unified rounds to one entry.
 fn rebuild_chain(layers: &[ChainLayer]) -> Result<FsvRecursionChain, String> {
     let (first, rest) = layers
         .split_first()
@@ -1591,17 +1589,33 @@ fn verify_against_chain(
         ),
     }
     .map_err(|error| format!("NativeVerificationFailed: {error}"))?;
-    ensure_recursion_chain_binds_program(&output, &expected_chain.record().0)?;
-    // The state of the chain (counters and milestones) is authenticated by the proof alone:
-    // how many times a program ran is not derivable from the trusted inputs, so the artifact's
-    // claim is checked against the proof.
-    if chain_state != artifact.chain.record().1 {
+    let (expected_digest, expected_state) = expected_chain.record();
+    ensure_recursion_chain_binds_program(&output, &expected_digest)?;
+    ensure_recursion_chain_state(&artifact.chain, expected_state, chain_state)?;
+    Ok(output)
+}
+
+fn ensure_recursion_chain_state(
+    artifact_chain: &FsvRecursionChain,
+    mut expected_state: [u32; RECURSION_CHAIN_REGISTER_WORDS],
+    chain_state: [u32; RECURSION_CHAIN_REGISTER_WORDS],
+) -> Result<(), String> {
+    if chain_state != artifact_chain.record().1 {
         return Err(
             "recursion chain state proven by the proof does not match the artifact chain"
                 .to_string(),
         );
     }
-    Ok(output)
+    let unified_rounds = &mut expected_state[1];
+    if *unified_rounds != 0 {
+        *unified_rounds = chain_state[1].max(*unified_rounds);
+    }
+    if chain_state != expected_state {
+        return Err(format!(
+            "RecursionChainHistoryMismatch: proven state {chain_state:?} does not match the artifact history {expected_state:?}"
+        ));
+    }
+    Ok(())
 }
 
 // ==============================================================================
@@ -2242,6 +2256,80 @@ mod recursion_binding_tests {
         // And it still verifies against the program it was actually
         // generated for.
         assert!(ensure_recursion_chain_binds_program(&proven_output, &chain_q).is_ok());
+    }
+
+    fn rebuild_test_history(
+        target: ProofTarget,
+        mode: SoundnessMode,
+        unrolled_layers: usize,
+    ) -> FsvRecursionChain {
+        let fixed_layers = match target {
+            ProofTarget::Base | ProofTarget::RecursionUnrolled => 1,
+            ProofTarget::RecursionUnified => 3,
+            ProofTarget::Compression | ProofTarget::L1 => 6,
+        };
+        let tag = BlakeMode::Compression.tag();
+        let history = expected_chain_end_params(
+            target,
+            mode,
+            fixed_layers + unrolled_layers,
+            tag,
+            tag,
+            tag,
+            &mut |_| Ok([1; 8]),
+        )
+        .unwrap();
+        rebuild_chain(&history).unwrap()
+    }
+
+    #[test]
+    fn accepts_chain_state_for_artifact_history() {
+        use ProofTarget::*;
+
+        for &mode in SoundnessMode::ALL {
+            let base = rebuild_test_history(Base, mode, 0);
+            assert_eq!(
+                ensure_recursion_chain_state(&base, base.record().1, [0; 4]),
+                Ok(())
+            );
+
+            for unrolled_layers in [0, 1, 4] {
+                for target in [RecursionUnrolled, RecursionUnified, Compression, L1] {
+                    let history = rebuild_test_history(target, mode, unrolled_layers);
+                    let (_, state) = history.record();
+                    assert_eq!(ensure_recursion_chain_state(&history, state, state), Ok(()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn accepts_collapsed_standard_unified_rounds_in_artifact_history() {
+        let history = rebuild_test_history(
+            ProofTarget::RecursionUnified,
+            SoundnessMode::PessimisticConjecture,
+            1,
+        );
+        let mut artifact_chain = history;
+        artifact_chain.advance(VerifiedProof::UnifiedWithDelegation, &[1; 8]);
+        assert_eq!(
+            ensure_recursion_chain_state(&artifact_chain, history.record().1, [0, 2, 0, 3]),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn rejects_chain_state_for_mismatching_artifact_history() {
+        let mode = SoundnessMode::PessimisticConjecture;
+        let target = ProofTarget::RecursionUnified;
+        let artifact_chain = rebuild_test_history(target, mode, 2);
+        let mismatching_history = rebuild_test_history(target, mode, 4);
+        let (digest, state) = artifact_chain.record();
+        assert_eq!(digest, mismatching_history.record().0);
+        let err =
+            ensure_recursion_chain_state(&artifact_chain, mismatching_history.record().1, state)
+                .expect_err("artifact history must match the proven chain state");
+        assert!(err.starts_with("RecursionChainHistoryMismatch:"));
     }
 
     /// The chain reconstruction follows the verifier's rule: the first proof of a kind goes
