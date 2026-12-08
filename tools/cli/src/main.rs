@@ -52,7 +52,8 @@ struct InputConfig {
 
 #[derive(Clone, Debug, Parser)]
 struct BackendSettings {
-    /// Cycle limit for the proved program; unlimited when absent.
+    /// Cycle limit for the proved program. Proving fails if execution stops before the
+    /// program's exit point. Execution is unlimited when the flag is absent.
     #[arg(long)]
     cycles_bound: Option<u32>,
     #[arg(long, value_enum, default_value = "1gib")]
@@ -348,6 +349,7 @@ fn make_prover_config(
         replay_threads: settings.replay_threads,
         #[cfg(feature = "gpu")]
         gpu_memory_preset: settings.gpu_memory_preset.into(),
+        ..ProgramProverConfig::default()
     }
 }
 
