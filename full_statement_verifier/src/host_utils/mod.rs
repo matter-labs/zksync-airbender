@@ -7,7 +7,9 @@ mod recursion_guest_tests;
 #[cfg(test)]
 mod reduced_isa_gate;
 
-pub use fsv::{canonical_fsv_dir, fsv_digest, load_fsv_exact, FsvDigest, VerifiedFsvProgram};
+pub use fsv::{
+    canonical_fsv_dir, fsv_digest, fsv_elf, load_fsv, load_fsv_exact, FsvDigest, VerifiedFsvProgram,
+};
 
 use crate::program_proof::ProgramProof;
 #[cfg(feature = "verifiers")]

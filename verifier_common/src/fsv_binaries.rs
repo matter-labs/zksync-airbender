@@ -1,5 +1,8 @@
 //! Exact registry of full-statement verifier guests under
 //! `tools/gkr_verifier/full_statement_verifiers/`.
+//!
+//! With the `embedded_fsv` feature every registered ELF is also compiled into the binary
+//! ([`FsvDescriptor::embedded_elf`]), so a binary needs no checkout at run time.
 
 use crate::prover::common_constants::{RomGeometry, L1_WRAP_ROM, REGULAR_ROM};
 use crate::prover::definitions::USE_REDUCED_BLAKE2_ROUNDS;
@@ -75,11 +78,30 @@ impl FsvDescriptor {
     /// Path relative to the FSV root. Panics if this descriptor has no built guest.
     #[must_use]
     pub fn relative_path(&self) -> &'static str {
+        FSV_REGISTRY[self.registry_index()].relative_path
+    }
+
+    /// The ELF compiled into this binary: `Some` exactly when built with the `embedded_fsv`
+    /// feature. Panics if this descriptor has no built guest.
+    #[cfg(feature = "embedded_fsv")]
+    #[must_use]
+    pub fn embedded_elf(&self) -> Option<&'static [u8]> {
+        Some(EMBEDDED_FSV[self.registry_index()])
+    }
+
+    /// The ELF compiled into this binary: `Some` exactly when built with the `embedded_fsv`
+    /// feature.
+    #[cfg(not(feature = "embedded_fsv"))]
+    #[must_use]
+    pub fn embedded_elf(&self) -> Option<&'static [u8]> {
+        None
+    }
+
+    fn registry_index(&self) -> usize {
         FSV_REGISTRY
             .iter()
-            .find(|entry| entry.descriptor == *self)
+            .position(|entry| entry.descriptor == *self)
             .unwrap_or_else(|| panic!("no full-statement verifier is built for {self:?}"))
-            .relative_path
     }
 }
 
@@ -108,99 +130,115 @@ const fn entry(
     }
 }
 
-/// Every built guest, grouped by soundness mode.
-pub const FSV_REGISTRY: &[FsvRegistryEntry] = {
-    use BlakeMode::{BlakeSpecialOpcodes, Compression};
-    use FsvProfile::{L1Wrap, Standard};
-    use FsvProgram::*;
-    use SoundnessMode::{EthproofsSoundnessCalc, PessimisticConjecture};
-    &[
-        entry(
-            PessimisticConjecture,
-            UnrolledBaseLayer,
-            Standard,
-            Compression,
-            "pessimistic_conjecture/fsv_unrolled_base_layer_sec_100_blake2_with_compression.elf",
-        ),
-        entry(
-            PessimisticConjecture,
-            UnrolledRecursionLayer,
-            Standard,
-            Compression,
-            "pessimistic_conjecture/fsv_unrolled_recursion_layer_sec_100_blake2_with_compression.elf",
-        ),
-        entry(
-            PessimisticConjecture,
-            UnifiedRecursionLayer,
-            Standard,
-            Compression,
-            "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_blake2_with_compression.elf",
-        ),
-        entry(
-            PessimisticConjecture,
-            UnifiedRecursionLayer,
-            Standard,
-            BlakeSpecialOpcodes,
-            "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_special_opcodes_extension.elf",
-        ),
-        entry(
-            PessimisticConjecture,
-            UnifiedRecursionLayer,
-            FsvProfile::Compression,
-            BlakeSpecialOpcodes,
-            "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_compression_special_opcodes_extension.elf",
-        ),
-        entry(
-            PessimisticConjecture,
-            UnifiedRecursionLayer,
-            L1Wrap,
-            BlakeSpecialOpcodes,
-            "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_compression_final_wrap_special_opcodes_extension.elf",
-        ),
-        entry(
-            EthproofsSoundnessCalc,
-            UnrolledBaseLayer,
-            Standard,
-            Compression,
-            "ethproofs_soundcalc/fsv_unrolled_base_layer_sec_100_blake2_with_compression.elf",
-        ),
-        entry(
-            EthproofsSoundnessCalc,
-            UnrolledRecursionLayer,
-            Standard,
-            Compression,
-            "ethproofs_soundcalc/fsv_unrolled_recursion_layer_sec_100_blake2_with_compression.elf",
-        ),
-        entry(
-            EthproofsSoundnessCalc,
-            UnifiedRecursionLayer,
-            Standard,
-            Compression,
-            "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_blake2_with_compression.elf",
-        ),
-        entry(
-            EthproofsSoundnessCalc,
-            UnifiedRecursionLayer,
-            Standard,
-            BlakeSpecialOpcodes,
-            "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_special_opcodes_extension.elf",
-        ),
-        entry(
-            EthproofsSoundnessCalc,
-            UnifiedRecursionLayer,
-            FsvProfile::Compression,
-            BlakeSpecialOpcodes,
-            "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression_special_opcodes_extension.elf",
-        ),
-        entry(
-            EthproofsSoundnessCalc,
-            UnifiedRecursionLayer,
-            L1Wrap,
-            BlakeSpecialOpcodes,
-            "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression_wrap_special_opcodes_extension.elf",
-        ),
-    ]
-};
+/// Declares [`FSV_REGISTRY`] and, with `embedded_fsv`, the ELF of each entry, so every
+/// registered guest is embedded.
+macro_rules! fsv_registry {
+    ($(entry($mode:expr, $program:expr, $profile:expr, $blake:expr, $path:literal $(,)?)),* $(,)?) => {
+        /// Every built guest, grouped by soundness mode.
+        pub const FSV_REGISTRY: &[FsvRegistryEntry] = {
+            use BlakeMode::{BlakeSpecialOpcodes, Compression};
+            use FsvProfile::{L1Wrap, Standard};
+            use FsvProgram::*;
+            use SoundnessMode::{EthproofsSoundnessCalc, PessimisticConjecture};
+            &[$(entry($mode, $program, $profile, $blake, $path)),*]
+        };
+
+        /// The ELF of each [`FSV_REGISTRY`] entry, index for index.
+        #[cfg(feature = "embedded_fsv")]
+        static EMBEDDED_FSV: [&[u8]; FSV_REGISTRY.len()] = [$(include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../tools/gkr_verifier/full_statement_verifiers/",
+            $path
+        ))),*];
+    };
+}
+
+fsv_registry! {
+    entry(
+        PessimisticConjecture,
+        UnrolledBaseLayer,
+        Standard,
+        Compression,
+        "pessimistic_conjecture/fsv_unrolled_base_layer_sec_100_blake2_with_compression.elf",
+    ),
+    entry(
+        PessimisticConjecture,
+        UnrolledRecursionLayer,
+        Standard,
+        Compression,
+        "pessimistic_conjecture/fsv_unrolled_recursion_layer_sec_100_blake2_with_compression.elf",
+    ),
+    entry(
+        PessimisticConjecture,
+        UnifiedRecursionLayer,
+        Standard,
+        Compression,
+        "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_blake2_with_compression.elf",
+    ),
+    entry(
+        PessimisticConjecture,
+        UnifiedRecursionLayer,
+        Standard,
+        BlakeSpecialOpcodes,
+        "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_special_opcodes_extension.elf",
+    ),
+    entry(
+        PessimisticConjecture,
+        UnifiedRecursionLayer,
+        FsvProfile::Compression,
+        BlakeSpecialOpcodes,
+        "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_compression_special_opcodes_extension.elf",
+    ),
+    entry(
+        PessimisticConjecture,
+        UnifiedRecursionLayer,
+        L1Wrap,
+        BlakeSpecialOpcodes,
+        "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_compression_final_wrap_special_opcodes_extension.elf",
+    ),
+    entry(
+        EthproofsSoundnessCalc,
+        UnrolledBaseLayer,
+        Standard,
+        Compression,
+        "ethproofs_soundcalc/fsv_unrolled_base_layer_sec_100_blake2_with_compression.elf",
+    ),
+    entry(
+        EthproofsSoundnessCalc,
+        UnrolledRecursionLayer,
+        Standard,
+        Compression,
+        "ethproofs_soundcalc/fsv_unrolled_recursion_layer_sec_100_blake2_with_compression.elf",
+    ),
+    entry(
+        EthproofsSoundnessCalc,
+        UnifiedRecursionLayer,
+        Standard,
+        Compression,
+        "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_blake2_with_compression.elf",
+    ),
+    entry(
+        EthproofsSoundnessCalc,
+        UnifiedRecursionLayer,
+        Standard,
+        BlakeSpecialOpcodes,
+        "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_special_opcodes_extension.elf",
+    ),
+    entry(
+        EthproofsSoundnessCalc,
+        UnifiedRecursionLayer,
+        FsvProfile::Compression,
+        BlakeSpecialOpcodes,
+        "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression_special_opcodes_extension.elf",
+    ),
+    entry(
+        EthproofsSoundnessCalc,
+        UnifiedRecursionLayer,
+        L1Wrap,
+        BlakeSpecialOpcodes,
+        "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression_wrap_special_opcodes_extension.elf",
+    ),
+}
 
 #[cfg(test)]
 mod tests {
@@ -212,5 +250,25 @@ mod tests {
             assert_eq!(BlakeMode::parse(mode.tag()), Some(*mode));
         }
         assert_eq!(BlakeMode::parse("nonsense"), None);
+    }
+
+    #[test]
+    fn embedded_elves_match_the_checkout() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tools/gkr_verifier/full_statement_verifiers");
+        for entry in FSV_REGISTRY {
+            let embedded = entry.descriptor.embedded_elf();
+            if cfg!(feature = "embedded_fsv") {
+                let on_disk = std::fs::read(root.join(entry.relative_path)).unwrap();
+                assert!(
+                    embedded == Some(on_disk.as_slice()),
+                    "{:?}: the embedded ELF differs from {}",
+                    entry.descriptor,
+                    entry.relative_path
+                );
+            } else {
+                assert!(embedded.is_none());
+            }
+        }
     }
 }

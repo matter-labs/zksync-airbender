@@ -80,11 +80,8 @@ fn export_setup_frontier(mode: SoundnessMode) {
     let setup_commitment = &bundle.proof.whir_proof.setup_commitment;
 
     let rom = ::prover::common_constants::rom::L1_WRAP_ROM;
-    let (mut binary, mut text) = load_fsv_exact(
-        fsv_dir(),
-        &FsvDescriptor::compression(mode, FsvProfile::L1Wrap),
-    )
-    .into_words();
+    let (mut binary, mut text) =
+        load_fsv(&FsvDescriptor::compression(mode, FsvProfile::L1Wrap)).into_words();
     setups::pad_bytecode_for_proving_with_rom(&mut binary, rom);
     setups::pad_bytecode_for_proving_with_rom(&mut text, rom);
     let worker = Worker::new();
@@ -252,15 +249,12 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
                 ),
                 ChainProgram::Fsv(_, _, _, SetupMachine::Compression(_)) => return Ok(end_params),
                 ChainProgram::Fsv(program, profile, blake, machine) => {
-                    let guest = load_fsv_exact(
-                        fsv_dir(),
-                        &FsvDescriptor {
-                            soundness_mode: trusted.soundness_mode,
-                            program,
-                            profile,
-                            blake,
-                        },
-                    );
+                    let guest = load_fsv(&FsvDescriptor {
+                        soundness_mode: trusted.soundness_mode,
+                        program,
+                        profile,
+                        blake,
+                    });
                     (
                         fsv_digest(guest.bin(), guest.text()).0,
                         machine,

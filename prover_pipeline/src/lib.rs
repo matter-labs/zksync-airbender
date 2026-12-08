@@ -18,6 +18,14 @@
 //!   → bridge (the unrolled verifier proved in UNIFIED machine mode)
 //!   → final (fsv_unified_recursion_layer, unified mode), repeated until the
 //!     proof converges to one unified + one delegation proof
+//!
+//! The fsv verifier programs (`tools/gkr_verifier/full_statement_verifiers`) are read at
+//! run time from `FSV_DIR`, else from the source checkout this crate was built from, which
+//! does not exist on another machine (CI artifacts, Docker images, a cleaned cargo cache).
+//! The `embedded_fsv` feature compiles all of them (both soundness modes, ~51 MB) into the
+//! binary instead; `FSV_DIR` is then ignored, so a binary never pairs with programs of
+//! another revision. Cargo tracks the embedded files, so rebuilding a program and
+//! recompiling picks it up.
 
 mod artifact;
 mod guests;
@@ -31,7 +39,7 @@ use execution_prover::{BinaryHandle, ProofProfile};
 mod l1_wrap;
 use execution_prover_model::circuit_type::{CircuitType, UnrolledCircuitType};
 use full_statement_verifier::host_utils::{
-    build_unified_stream, build_unrolled_stream, compute_end_params, fsv_digest, load_fsv_exact,
+    build_unified_stream, build_unrolled_stream, compute_end_params, fsv_digest, load_fsv,
     native_verify_unified_compression_in_mode, native_verify_unified_in_mode,
     native_verify_unrolled_in_mode, recursion_unrolled_layers, unified_switch_cycles,
     FsvRecursionChain,
@@ -50,7 +58,6 @@ use std::alloc::Global;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 use std::path::Path;
-use std::path::PathBuf;
 use std::time::Instant;
 use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProfile, FsvProgram};
 
@@ -480,16 +487,6 @@ fn rebuild_chain(layers: &[ChainLayer]) -> Result<FsvRecursionChain, String> {
         record_chain_layer(&mut chain, layer.machine, &layer.end_params)?;
     }
     Ok(chain)
-}
-
-/// Directory holding the `fsv_*` verifier programs. Overridable via `FSV_DIR`;
-/// defaults to the in-repo `tools/gkr_verifier/full_statement_verifiers` (this
-/// is a dev tool — the default assumes the binary runs near its source checkout).
-fn fsv_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("FSV_DIR") {
-        return PathBuf::from(dir);
-    }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tools/gkr_verifier/full_statement_verifiers")
 }
 
 /// The first compression layer verifies the final Standard unified
@@ -1454,15 +1451,12 @@ impl TrustedParams {
         let (hash, machine) = match program {
             ChainProgram::User => (self.program_hash, SetupMachine::UnrolledFullUnsigned),
             ChainProgram::Fsv(program, profile, blake, machine) => {
-                let guest = load_fsv_exact(
-                    fsv_dir(),
-                    &FsvDescriptor {
-                        soundness_mode: self.soundness_mode,
-                        program,
-                        profile,
-                        blake,
-                    },
-                );
+                let guest = load_fsv(&FsvDescriptor {
+                    soundness_mode: self.soundness_mode,
+                    program,
+                    profile,
+                    blake,
+                });
                 (fsv_digest(guest.bin(), guest.text()).0, machine)
             }
         };
@@ -1873,7 +1867,6 @@ fn recomputed_end_params<'a>(
     worker: &'a worker::Worker,
     soundness_mode: prover::definitions::SoundnessMode,
 ) -> impl FnMut(ChainProgram) -> Result<[u32; 8], String> + 'a {
-    let fsv_dir = fsv_dir();
     move |program| match program {
         ChainProgram::User => trusted_end_params_in_mode(
             &loaded.bin_u32,
@@ -1887,7 +1880,7 @@ fn recomputed_end_params<'a>(
                 profile,
                 ..FsvDescriptor::new(soundness_mode, program, blake)
             };
-            let guest = load_fsv_exact(&fsv_dir, &descriptor);
+            let guest = load_fsv(&descriptor);
             trusted_end_params_in_mode(
                 guest.bin(),
                 guest.text(),

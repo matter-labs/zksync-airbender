@@ -1,12 +1,8 @@
 //! Selected guests and the inputs whose executions recursion proves.
 
-use super::{
-    compression_stage, fsv_dir, CompressionProfile, CompressionRole, ProofTarget, SetupMachine,
-};
+use super::{compression_stage, CompressionProfile, CompressionRole, ProofTarget, SetupMachine};
 use full_statement_verifier::host_utils::cost_model::estimate_verifier_cycles_for;
-use full_statement_verifier::host_utils::{
-    fsv_stream, load_fsv_exact, FsvDigest, VerifiedFsvProgram,
-};
+use full_statement_verifier::host_utils::{fsv_stream, load_fsv, FsvDigest, VerifiedFsvProgram};
 use full_statement_verifier::program_proof::ProgramProof;
 use prover::definitions::SoundnessMode;
 use setups::Setups;
@@ -31,20 +27,16 @@ pub(super) struct FsvPrograms {
 
 impl FsvPrograms {
     pub(super) fn load(target: ProofTarget, soundness_mode: SoundnessMode) -> Self {
-        let dir = fsv_dir();
         let recursion = target != ProofTarget::Base;
         let unified = target >= ProofTarget::RecursionUnified;
         let compression = target >= ProofTarget::Compression;
         let mut exit_pcs = HashMap::new();
         let mut load = |needed: bool, program, profile, blake| {
             needed.then(|| {
-                let guest = load_fsv_exact(
-                    &dir,
-                    &FsvDescriptor {
-                        profile,
-                        ..FsvDescriptor::new(soundness_mode, program, blake)
-                    },
-                );
+                let guest = load_fsv(&FsvDescriptor {
+                    profile,
+                    ..FsvDescriptor::new(soundness_mode, program, blake)
+                });
                 exit_pcs
                     .entry(guest.digest())
                     .or_insert_with(|| setups::program_setups::find_binary_exit_point(guest.bin()));
