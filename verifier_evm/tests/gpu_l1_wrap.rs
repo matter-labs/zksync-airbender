@@ -301,6 +301,11 @@ fn alternate_case(case: WrapCase) {
     )
     .unwrap();
     fs::write(
+        project.join("src/IVerificationRegistry.sol"),
+        contracts.registry_interface_sol,
+    )
+    .unwrap();
+    fs::write(
         project.join("src/TestRegistry.sol"),
         include_str!("forge/TestRegistry.sol"),
     )

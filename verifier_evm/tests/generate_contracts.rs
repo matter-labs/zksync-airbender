@@ -190,9 +190,17 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
         assert_one_changed_line(source, &control);
         files.push((format!("negative/{name}/src/GkrWhirVerifier.sol"), control));
         files.push((format!("negative/{name}/foundry.toml"), foundry.to_owned()));
+        files.push((
+            format!("negative/{name}/src/IVerificationRegistry.sol"),
+            contracts.registry_interface_sol.clone(),
+        ));
     }
     files.push(("merged/setup.json".into(), manifest));
     files.push((MERGED_VERIFIER.into(), contracts.verifier_sol));
+    files.push((
+        "merged/src/IVerificationRegistry.sol".into(),
+        contracts.registry_interface_sol,
+    ));
     files.push(("merged/MEMORY_LAYOUT.md".into(), contracts.memory_layout));
     let data_path = format!("../../../debug_data/{}", mode.file_suffix());
     let folds = config.whir_schedule.fold_steps();

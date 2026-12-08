@@ -125,8 +125,10 @@ impl Lit {
 /// The single-transaction wrap verifier and its setup data contract.
 #[derive(Clone, Debug)]
 pub struct WrapContracts {
-    /// The merged `GkrWhirVerifier` source.
+    /// The merged `GkrWhirVerifier` source. It imports `./IVerificationRegistry.sol`.
     pub verifier_sol: String,
+    /// The `IVerificationRegistry` source, written next to the verifier source.
+    pub registry_interface_sol: String,
     pub setup_contract: SetupDataContract,
     /// Generated memory and setup data layout.
     pub memory_layout: String,

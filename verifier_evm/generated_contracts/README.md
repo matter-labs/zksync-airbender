@@ -7,7 +7,8 @@ of `fixtures/chains/<mode>/l1.json.zlib`, where `<mode>` is
 come from the wrap's ProverConfig. The expected PC comes from the guest binary
 and must match the bundle.
 
-Each mode's `merged/` directory contains the verifier source, `setup.json`, the
+Each mode's `merged/` directory contains the verifier source, the
+`src/IVerificationRegistry.sol` interface it imports, `setup.json`, the
 compiled verifier in `verifier.json` and the Foundry project. The verifier source uses the circuit, prover config and setup
 frontier level, with the inits/teardowns top bits set by the circuit geometry and
 the wrap guest's 16 MiB address space. The manifest records the frontier level,
@@ -79,13 +80,14 @@ source, such as era-contracts, deploy from it:
   `constructor_inputs`. `setup` is the setup data contract deployed from
   `setup.json`'s `contract.initcode`. `setupHash` is its `contract.runtime_hash`
   and `finalPc` is `final_pc`.
-- `runtime_code_immutables_zeroed` is the deployed runtime with the four
-  32-byte immutables at `immutable_references` set to zero. To check a
-  deployment, zero those ranges in its code and compare the keccak256 with
+- `runtime_code_immutables_zeroed` is the deployed runtime with its four
+  32-byte immutables set to zero. `immutable_references` gives each
+  immutable's name and offset. To check a deployment, zero those ranges in its
+  code and compare the keccak256 with
   `runtime_code_immutables_zeroed_keccak256`.
 - `creation_code_keccak256` is the keccak256 of `creation_code`.
-- `source` and `setup` give each file's path relative to `merged/` and its
-  sha256.
+- `source`, `interface` and `setup` give each file's path relative to
+  `merged/` and its sha256.
 - `compiler` gives the build settings.
 
 To reproduce the bytecode, compile `src/GkrWhirVerifier.sol` with solc 0.8.38
@@ -95,6 +97,13 @@ using these settings: EVM version `osaka`, `viaIR` on, the optimizer on with
 metadata, the bytecode depends only on the source text and these settings.
 The source pins `pragma solidity =0.8.38;`, the compiler the suites test. Via
 IR is required: the legacy pipeline fails with stack-too-deep.
+
+The verifier calls `markVerified` on its registry. That interface is in its own
+file, `src/IVerificationRegistry.sol`, with the pragma `>=0.8.20 <0.9.0`.
+Registries should vendor this file unchanged, check it against
+`interface.sha256`, and implement it explicitly
+(`contract Registry is IVerificationRegistry`). The compiler then checks the
+`markVerified(bytes32,bytes32)` signature the verifier calls.
 
 ## Deploy on Osaka and verify on either fork
 

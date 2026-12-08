@@ -19,13 +19,22 @@ runtime=$(jq -er '.deployedBytecode.object | select(startswith("0x") and length 
 creation_keccak=$(cast keccak "$creation")
 runtime_keccak=$(cast keccak "$runtime")
 source_sha=$(sha256sum src/GkrWhirVerifier.sol | cut -d ' ' -f 1)
+interface_sha=$(sha256sum src/IVerificationRegistry.sol | cut -d ' ' -f 1)
 setup_sha=$(sha256sum setup.json | cut -d ' ' -f 1)
+# Name the immutables by declaration order, which is also their AST id order. The AST
+# ids themselves depend on which other files the build compiles, so they are not published.
+names=$(sed -n 's/^    [A-Za-z0-9_]* immutable \([A-Za-z0-9_]*\);$/\1/p' src/GkrWhirVerifier.sol | jq -R . | jq -sc .)
 jq -e \
-  --arg source_sha "$source_sha" --arg setup_sha "$setup_sha" \
-  --arg creation_keccak "$creation_keccak" --arg runtime_keccak "$runtime_keccak" '
-  {
+  --arg source_sha "$source_sha" --arg interface_sha "$interface_sha" --arg setup_sha "$setup_sha" \
+  --arg creation_keccak "$creation_keccak" --arg runtime_keccak "$runtime_keccak" \
+  --argjson names "$names" '
+  .deployedBytecode.immutableReferences as $refs
+  | ($refs | keys | map(tonumber) | sort) as $ids
+  | if ($ids | length) != ($names | length) then error("immutable names do not match references") else . end
+  | {
     contract: "GkrWhirVerifier",
     source: { path: "src/GkrWhirVerifier.sol", sha256: $source_sha },
+    interface: { path: "src/IVerificationRegistry.sol", sha256: $interface_sha },
     setup: { path: "setup.json", sha256: $setup_sha },
     compiler: {
       solc_version: "0.8.38", evm_version: "osaka", via_ir: true, optimizer: true,
@@ -37,8 +46,8 @@ jq -e \
     runtime_code_immutables_zeroed: .deployedBytecode.object,
     runtime_code_immutables_zeroed_keccak256: $runtime_keccak,
     immutable_references: [
-      .deployedBytecode.immutableReferences | to_entries[] | (.key | tonumber) as $id
-      | .value[] | { ast_id: $id, start, length }
+      $refs | to_entries[] | (.key | tonumber) as $id | $names[$ids | index($id)] as $name
+      | .value[] | { name: $name, start, length }
     ] | sort_by(.start)
   }
 ' "$artifact" >verifier.json.tmp

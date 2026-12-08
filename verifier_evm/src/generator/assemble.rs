@@ -34,6 +34,7 @@ use std::fmt::Write;
 
 const GKR_TEMPLATE: &str = include_str!("../templates/gkr.sol");
 const WHIR_TEMPLATE: &str = include_str!("../templates/whir.sol");
+const REGISTRY_INTERFACE: &str = include_str!("../templates/IVerificationRegistry.sol");
 
 /// Marker in `gkr.sol` where the generated `circuit.yul` is spliced.
 const INLINE_MARKER: &str = "// __INLINE_CIRCUIT_YUL__";
@@ -318,6 +319,7 @@ pub fn generate_wrap_verifier(
     );
     WrapContracts {
         verifier_sol,
+        registry_interface_sol: REGISTRY_INTERFACE.to_owned(),
         setup_contract,
         memory_layout,
     }
