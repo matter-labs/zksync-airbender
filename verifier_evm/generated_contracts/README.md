@@ -7,8 +7,8 @@ of `fixtures/chains/<mode>/l1.json.zlib`, where `<mode>` is
 come from the wrap's ProverConfig. The expected PC comes from the guest binary
 and must match the bundle.
 
-Each mode's `merged/` directory contains the verifier, `setup.json` and the
-Foundry project. The verifier source uses the circuit, prover config and setup
+Each mode's `merged/` directory contains the verifier source, `setup.json`, the
+compiled verifier in `verifier.json` and the Foundry project. The verifier source uses the circuit, prover config and setup
 frontier level, with the inits/teardowns top bits set by the circuit geometry and
 the wrap guest's 16 MiB address space. The manifest records the frontier level,
 the program's final PC and the setup data contract's initcode, initcode hash,
@@ -49,7 +49,8 @@ cargo test -p verifier_evm --release --test flatten_calldata -- --ignored
 sh verifier_evm/generated_contracts/run_merged.sh
 ```
 
-The runner compiles with the Osaka target, via IR and optimizer runs 1. It
+The runner compiles with the Osaka target, via IR, optimizer runs 1 and no CBOR
+metadata. It
 runs both proof suites on Osaka and Amsterdam using the same bytecode. The
 tests deploy the setup contract with CREATE, check its bytes and the
 verifier's runtime with its immutable references zeroed, and enforce Osaka size
@@ -64,6 +65,37 @@ and registry behavior.
 
 CI runs the Rust tests, producers and both fork suites, then checks the
 generated files for drift. [Proof and setup frontier generation](../../fixtures/README.md)
+
+## Published verifier bytecode
+
+After both fork suites pass, `run_merged.sh` calls `publish_verifier.sh` to
+write `merged/verifier.json` from the build it tested. The CI drift check
+covers this file. Consumers that pin bytecode instead of compiling the
+source, such as era-contracts, deploy from it:
+
+- `creation_code` is the verifier initcode without constructor arguments.
+  Deploy `creation_code` followed by
+  `abi.encode(registry, setup, setupHash, finalPc)`, with the types in
+  `constructor_inputs`. `setup` is the setup data contract deployed from
+  `setup.json`'s `contract.initcode`. `setupHash` is its `contract.runtime_hash`
+  and `finalPc` is `final_pc`.
+- `runtime_code_immutables_zeroed` is the deployed runtime with the four
+  32-byte immutables at `immutable_references` set to zero. To check a
+  deployment, zero those ranges in its code and compare the keccak256 with
+  `runtime_code_immutables_zeroed_keccak256`.
+- `creation_code_keccak256` is the keccak256 of `creation_code`.
+- `source` and `setup` give each file's path relative to `merged/` and its
+  sha256.
+- `compiler` gives the build settings.
+
+To reproduce the bytecode, compile `src/GkrWhirVerifier.sol` with solc 0.8.38
+using these settings: EVM version `osaka`, `viaIR` on, the optimizer on with
+1 run, `appendCBOR` false and `bytecodeHash` `none`. Plain solc
+`--standard-json` output matches the Forge build byte for byte. Without
+metadata, the bytecode depends only on the source text and these settings.
+The source pragma `>=0.8.28 <0.9.0` also accepts older compilers, but other
+versions or settings give different bytecode. Via IR is required: the legacy
+pipeline fails with stack-too-deep.
 
 ## Deploy on Osaka and verify on either fork
 
@@ -111,13 +143,17 @@ the 128 bytes of ABI-encoded constructor arguments.
 
 | Mode | Verifier runtime / initcode (B) | Setup runtime / initcode (B) | Calldata (B) | First proof gas (Osaka) | First proof gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `pessimistic_conjecture` | 20,287 / 20,719 | 16,410 / 16,422 | 64,726 | 3,289,095 | 4,157,464 |
-| `ethproofs_soundcalc` | 20,289 / 20,721 | 16,666 / 16,678 | 109,268 | 5,418,107 | 7,008,152 |
+| `pessimistic_conjecture` | 20,233 / 20,665 | 16,410 / 16,422 | 64,726 | 3,289,095 | 4,157,464 |
+| `ethproofs_soundcalc` | 20,235 / 20,667 | 16,666 / 16,678 | 109,268 | 5,418,107 | 7,008,152 |
 
 | Mode | Setup creation gas (Osaka) | Verifier creation gas (Osaka) | Setup creation gas (Amsterdam) | Verifier creation gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: |
 | `pessimistic_conjecture` | 3,605,430 | 4,457,664 | 25,591,508 | 31,601,378 |
 | `ethproofs_soundcalc` | 3,660,295 | 4,458,312 | 25,986,901 | 31,604,692 |
+
+The verifier creation gas was measured before the build dropped its 54-byte
+metadata tail (an `INVALID` byte and the CBOR metadata). Creation now costs
+slightly less. The proof gas does not depend on the tail.
 
 TestRegistry creation used 178,311 gas on Osaka and 1,075,599 gas
 on Amsterdam. The Amsterdam proof
