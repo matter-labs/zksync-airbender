@@ -51,7 +51,9 @@ fn main() {
         .stack_size(1 << 27)
         .spawn(move || {
             let expected = selection.verify(&mut nds.iter().copied());
-            assert_eq!(expected.0[8..16], artifact.chain_hash);
+            let (digest, state) = artifact.chain.record();
+            assert_eq!(expected.0[8..16], digest, "artifact chain digest mismatch");
+            assert_eq!(expected.1, state, "artifact chain state mismatch");
             let (recorded_output, statement) = selection.record(nds.iter().copied());
             assert_eq!(recorded_output, expected);
             assert_eq!(selection.verify_mocked(statement.iter().copied()), expected);

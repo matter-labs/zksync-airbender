@@ -1,11 +1,9 @@
 use super::{L1Bundle, ProofCounts, ProofTarget, ProofTimingsMs, SecurityLevel, SoundnessMode};
+pub use full_statement_verifier::host_utils::fixture_artifact::ARTIFACT_SCHEMA_VERSION;
 use full_statement_verifier::host_utils::FsvRecursionChain;
 use full_statement_verifier::program_proof::ProgramProof;
 use serde::{Deserialize, Serialize};
 use setups::Setups;
-
-/// The current proof artifact schema.
-pub const ARTIFACT_SCHEMA_VERSION: u32 = 6;
 
 /// JSON proof artifact, schema v6. `proof` + `setups` are enough to verify natively; `chain_end_params` is the ordered list of layer
 /// `end_params` from base onward, and `chain` the recursion chain state after
