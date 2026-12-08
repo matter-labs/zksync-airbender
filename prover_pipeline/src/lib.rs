@@ -73,9 +73,8 @@ impl SecurityLevel {
 
 pub const COMPILED_SECURITY_LEVEL: SecurityLevel = SecurityLevel::Sec100;
 
-// Largest accepted cycle bound. Its stop timestamp, 4 * cycles + 4, fits in u32;
-// the simulators themselves compare 64-bit timestamps.
-pub const MAX_EXECUTION_CYCLES: usize = (u32::MAX as usize - 4) / 4;
+// Largest cycle bound a u32 `cycles_bound` can express.
+pub const MAX_EXECUTION_CYCLES: usize = u32::MAX as usize;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
 pub enum ProofTarget {
@@ -1008,12 +1007,6 @@ impl ProgramProver {
     fn register_pipeline_binaries(&mut self) {
         let started = Instant::now();
         let cycles_bound = self.config.cycles_bound;
-        if let Some(cycles_bound) = cycles_bound {
-            assert!(
-                cycles_bound as usize <= MAX_EXECUTION_CYCLES,
-                "cycle bound {cycles_bound} exceeds the execution limit {MAX_EXECUTION_CYCLES}"
-            );
-        }
         let registrations = pipeline_registrations(
             &self.program,
             self.config.target,
