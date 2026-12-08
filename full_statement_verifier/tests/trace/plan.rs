@@ -1,5 +1,6 @@
 use full_statement_verifier::host_utils::cost_model::{riscv_order, CircuitId, DELEGATION_TYPES};
 use full_statement_verifier::program_proof::ProgramProof;
+use full_statement_verifier::recursion_chain::RECURSION_CHAIN_PREIMAGE_U32_WORDS;
 use setups::Setups;
 use verifier_common::fsv_binaries::FsvProgram;
 use verifier_common::gkr::flatten::flatten_gkr_proof_for_nds;
@@ -115,7 +116,7 @@ pub fn plan_unrolled_stream(
     let pow_word = w;
     w += 2;
     if proof.recursion_chain_preimage.is_some() {
-        w += 16;
+        w += RECURSION_CHAIN_PREIMAGE_U32_WORDS;
     }
 
     for i in 0..regions.len() {
