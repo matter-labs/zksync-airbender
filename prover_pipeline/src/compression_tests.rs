@@ -36,9 +36,10 @@ pub(super) fn empty_gkr_proof<
 }
 
 pub(super) fn program() -> LoadedProgram {
+    let keccak = keccak256(&[]);
     LoadedProgram {
-        bin_bytes: vec![],
-        text_bytes: vec![],
+        bin_keccak: keccak,
+        text_keccak: keccak,
         bin_u32: vec![0x0000_0013],
         text_u32: vec![0x0000_0013],
     }

@@ -4,10 +4,13 @@ use super::{
     compression_stage, fsv_dir, CompressionProfile, CompressionRole, ProofTarget, SetupMachine,
 };
 use full_statement_verifier::host_utils::cost_model::estimate_verifier_cycles_for;
-use full_statement_verifier::host_utils::{fsv_stream, load_fsv_exact, VerifiedFsvProgram};
+use full_statement_verifier::host_utils::{
+    fsv_stream, load_fsv_exact, FsvDigest, VerifiedFsvProgram,
+};
 use full_statement_verifier::program_proof::ProgramProof;
 use prover::definitions::SoundnessMode;
 use setups::Setups;
+use std::collections::HashMap;
 use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProfile, FsvProgram};
 
 /// Loaded once, before backend initialization. Unused guests remain absent.
@@ -23,6 +26,7 @@ pub(super) struct FsvPrograms {
     compression_step: Option<VerifiedFsvProgram>,
     /// The mode's last compression statement linked for the L1 wrap ROM.
     pub(super) compression_wrap: Option<VerifiedFsvProgram>,
+    exit_pcs: HashMap<FsvDigest, u32>,
 }
 
 impl FsvPrograms {
@@ -31,15 +35,20 @@ impl FsvPrograms {
         let recursion = target != ProofTarget::Base;
         let unified = target >= ProofTarget::RecursionUnified;
         let compression = target >= ProofTarget::Compression;
-        let load = |needed: bool, program, profile, blake| {
+        let mut exit_pcs = HashMap::new();
+        let mut load = |needed: bool, program, profile, blake| {
             needed.then(|| {
-                load_fsv_exact(
+                let guest = load_fsv_exact(
                     &dir,
                     &FsvDescriptor {
                         profile,
                         ..FsvDescriptor::new(soundness_mode, program, blake)
                     },
-                )
+                );
+                exit_pcs
+                    .entry(guest.digest())
+                    .or_insert_with(|| setups::program_setups::find_binary_exit_point(guest.bin()));
+                guest
             })
         };
         let standard = FsvProfile::Standard;
@@ -94,6 +103,7 @@ impl FsvPrograms {
                 FsvProfile::L1Wrap,
                 BlakeMode::BlakeSpecialOpcodes,
             ),
+            exit_pcs,
         }
     }
 
@@ -114,6 +124,26 @@ impl FsvPrograms {
         profile: FsvProfile,
         machine: SetupMachine,
     ) -> (&[u32], &[u32]) {
+        let guest = self.chain_program(program, profile, machine);
+        (guest.bin(), guest.text())
+    }
+
+    pub(super) fn words_with_exit_pc(
+        &self,
+        program: FsvProgram,
+        profile: FsvProfile,
+        machine: SetupMachine,
+    ) -> (&[u32], &[u32], u32) {
+        let guest = self.chain_program(program, profile, machine);
+        (guest.bin(), guest.text(), self.exit_pcs[&guest.digest()])
+    }
+
+    fn chain_program(
+        &self,
+        program: FsvProgram,
+        profile: FsvProfile,
+        machine: SetupMachine,
+    ) -> &VerifiedFsvProgram {
         let compression = match (program, profile, machine) {
             (
                 FsvProgram::UnifiedRecursionLayer,
@@ -125,16 +155,12 @@ impl FsvPrograms {
                 FsvProfile::Compression,
                 SetupMachine::Compression(_),
             ) => &self.compression_step,
-            (_, FsvProfile::Standard, _) => {
-                let guest = self.get(program, machine);
-                return (guest.bin(), guest.text());
-            }
+            (_, FsvProfile::Standard, _) => return self.get(program, machine),
             other => unreachable!("unsupported pipeline guest {other:?}"),
         };
-        let guest = compression
+        compression
             .as_ref()
-            .expect("compression guest was not loaded for this target");
-        (guest.bin(), guest.text())
+            .expect("compression guest was not loaded for this target")
     }
 
     pub(super) fn get(&self, program: FsvProgram, machine: SetupMachine) -> &VerifiedFsvProgram {

@@ -81,6 +81,7 @@ fn malformed_l1_envelopes_fail_verify_and_continuation_before_loading_programs()
         let mut session = ProgramProver {
             source: unused_source(),
             program: program(),
+            exit_pc: 0,
             config: ProgramProverConfig {
                 target: checkpoint.target,
                 ..Default::default()

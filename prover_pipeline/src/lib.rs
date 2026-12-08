@@ -963,6 +963,7 @@ fn unified_recursion_has_converged(proof: &ProgramProof) -> bool {
 pub struct ProgramProver {
     source: ProgramSource,
     program: LoadedProgram,
+    exit_pc: u32,
     config: ProgramProverConfig,
     backend: BackendImpl,
     fsv: FsvPrograms,
@@ -970,9 +971,10 @@ pub struct ProgramProver {
 
 impl ProgramProver {
     pub fn new(source: ProgramSource, config: ProgramProverConfig) -> Result<Self, String> {
-        let fsv = FsvPrograms::load(config.target, config.soundness_mode);
         // Resolve source errors before creating the backend's worker pools and buffers.
         let program = load_program(&source)?;
+        let exit_pc = setups::program_setups::find_binary_exit_point(&program.bin_u32);
+        let fsv = FsvPrograms::load(config.target, config.soundness_mode);
         let backend = match config.backend {
             ProverBackend::Cpu => BackendImpl::Cpu(PipelineBackend::new(&config)),
             ProverBackend::Gpu => {
@@ -995,6 +997,7 @@ impl ProgramProver {
         let mut prover = Self {
             source,
             program,
+            exit_pc,
             fsv,
             config,
             backend,
@@ -1046,15 +1049,19 @@ impl ProgramProver {
             BlakeMode::Compression.tag(),
             BlakeMode::Compression.tag(),
             &mut |program| {
-                let (kind, machine, profile, (bin, text)) = match program {
+                let (kind, machine, profile, (bin, text, exit_pc)) = match program {
                     ChainProgram::User => (
                         ExecutionKind::Unrolled,
                         MachineType::FullUnsigned,
                         ProofProfile::Standard,
-                        (loaded.bin_u32.as_slice(), loaded.text_u32.as_slice()),
+                        (
+                            loaded.bin_u32.as_slice(),
+                            loaded.text_u32.as_slice(),
+                            self.exit_pc,
+                        ),
                     ),
                     ChainProgram::Fsv(program, fsv_profile, _, setup_machine) => {
-                        let (bin, text) = fsv.words(program, fsv_profile, setup_machine);
+                        let words = fsv.words_with_exit_pc(program, fsv_profile, setup_machine);
                         let (kind, profile) = match setup_machine {
                             SetupMachine::Unified => {
                                 (ExecutionKind::Unified, ProofProfile::Standard)
@@ -1065,11 +1072,11 @@ impl ProgramProver {
                             }
                             _ => (ExecutionKind::Unrolled, ProofProfile::Standard),
                         };
-                        (kind, MachineType::Reduced, profile, (bin, text))
+                        (kind, MachineType::Reduced, profile, words)
                     }
                 };
                 let setups = backend.setups(kind, machine, bin, text, profile);
-                let end_params = compute_end_params(&setups, find_binary_exit_point(bin)?);
+                let end_params = compute_end_params(&setups, exit_pc);
                 final_setups = Some(setups);
                 Ok(end_params)
             },
@@ -1102,7 +1109,7 @@ impl ProgramProver {
         let base_ms = elapsed_ms(start);
         let program_cycles = proof.executed_cycles();
         validate_base_exit_pc(
-            &self.program.bin_u32,
+            self.exit_pc,
             proof.final_pc,
             program_cycles,
             self.config.cycles_bound,
@@ -1214,8 +1221,8 @@ fn finalize_artifact(
         batch_id,
         cycles: state.proof.executed_cycles(),
         program_cycles: state.program_cycles,
-        program_bin_keccak: keccak256(&loaded.bin_bytes),
-        program_text_keccak: keccak256(&loaded.text_bytes),
+        program_bin_keccak: loaded.bin_keccak,
+        program_text_keccak: loaded.text_keccak,
         timings_ms: state.timings,
         proof_counts: ProofCounts::from_proof(&state.proof),
         chain_end_params: state.chain_end_params,
@@ -1577,16 +1584,11 @@ fn find_binary_exit_point(binary: &[u32]) -> Result<u32, String> {
 }
 
 fn validate_base_exit_pc(
-    binary: &[u32],
+    exit_pc: u32,
     final_pc: u32,
     program_cycles: u64,
     cycles_bound: Option<u32>,
 ) -> Result<(), String> {
-    let exit_pc = find_binary_exit_point(binary).map_err(|error| {
-        format!(
-            "base run ended at PC {final_pc:#x} after {program_cycles} cycles (cycle bound {cycles_bound:?}), expected exit PC unavailable ({error})"
-        )
-    })?;
     if final_pc != exit_pc {
         return Err(format!(
             "base run ended at PC {final_pc:#x} after {program_cycles} cycles (cycle bound {cycles_bound:?}), expected exit PC {exit_pc:#x}"
@@ -1965,8 +1967,8 @@ fn validate_continuation_targets(current: ProofTarget, target: ProofTarget) -> R
 // ==============================================================================
 
 struct LoadedProgram {
-    bin_bytes: Vec<u8>,
-    text_bytes: Vec<u8>,
+    bin_keccak: [u8; 32],
+    text_keccak: [u8; 32],
     /// Unpadded words as loaded from disk (backends pad as needed).
     bin_u32: Vec<u32>,
     text_u32: Vec<u32>,
@@ -1983,8 +1985,8 @@ fn load_program(source: &ProgramSource) -> Result<LoadedProgram, String> {
         .expect("legacy mode produces the flattened image")
         .to_vec();
     Ok(LoadedProgram {
-        bin_bytes: image.objcopy_binary().unwrap(),
-        text_bytes: image.text_bytes(),
+        bin_keccak: keccak256(&image.objcopy_binary().unwrap()),
+        text_keccak: keccak256(&image.text_bytes()),
         bin_u32,
         text_u32: image.text,
     })
@@ -2023,12 +2025,12 @@ fn validate_program_hashes(
     source: &ProgramSource,
     artifact: &ProofArtifact,
 ) -> Result<(), String> {
-    if keccak256(&loaded.bin_bytes) != artifact.program_bin_keccak {
+    if loaded.bin_keccak != artifact.program_bin_keccak {
         return Err(format!(
             "proof artifact program_bin_keccak does not match the flat image of {source}"
         ));
     }
-    if keccak256(&loaded.text_bytes) != artifact.program_text_keccak {
+    if loaded.text_keccak != artifact.program_text_keccak {
         return Err(format!(
             "proof artifact program_text_keccak does not match the text section of {source}"
         ));
@@ -2192,20 +2194,14 @@ mod recursion_binding_tests {
 
     #[test]
     fn base_run_must_end_at_the_exit_point() {
-        let mut binary = vec![0x0000_0013u32; 10];
-        binary.extend_from_slice(riscv_common::EXIT_SEQUENCE);
-        let exit_pc = ((binary.len() - 1) * 4) as u32;
+        let exit_pc = 0x40;
 
-        assert_eq!(validate_base_exit_pc(&binary, exit_pc, 42, None), Ok(()));
+        assert_eq!(validate_base_exit_pc(exit_pc, exit_pc, 42, None), Ok(()));
         assert_eq!(
-            validate_base_exit_pc(&binary, 4, 10, Some(10)).unwrap_err(),
+            validate_base_exit_pc(exit_pc, 4, 10, Some(10)).unwrap_err(),
             format!(
                 "base run ended at PC 0x4 after 10 cycles (cycle bound Some(10)), expected exit PC {exit_pc:#x}"
             )
-        );
-        assert_eq!(
-            validate_base_exit_pc(&[0u32; 32], 4, 42, None).unwrap_err(),
-            "base run ended at PC 0x4 after 42 cycles (cycle bound None), expected exit PC unavailable (binary has no unique exit sequence)"
         );
     }
 
@@ -2251,6 +2247,35 @@ mod configuration_tests {
 mod program_source_tests {
     use super::*;
 
+    #[test]
+    #[should_panic(expected = "expected exactly one exit-sequence occurrence, found 0")]
+    fn program_prover_rejects_program_without_an_exit_point() {
+        use std::{fs, io::Write, path::PathBuf};
+
+        struct ProgramFile(PathBuf);
+        impl Drop for ProgramFile {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+            }
+        }
+
+        let path = std::env::temp_dir().join(format!(
+            "prover_pipeline_no_exit_{}.bin",
+            std::process::id()
+        ));
+        let mut file = fs::File::create_new(&path).unwrap();
+        let program = ProgramFile(path);
+        file.write_all(&0x0000_0013u32.to_le_bytes()).unwrap();
+        drop(file);
+        let source = ProgramSource::legacy_binaries(&program.0, &program.0);
+        let config = ProgramProverConfig {
+            target: ProofTarget::Base,
+            backend: ProverBackend::Cpu,
+            ..ProgramProverConfig::default()
+        };
+        let _prover = ProgramProver::new(source, config).unwrap();
+    }
+
     /// Both program forms feed the same bytes to the backends and to the artifact hashes: the
     /// dumps verbatim, the ELF through its objcopy-equivalent image and text section.
     #[test]
@@ -2259,25 +2284,30 @@ mod program_source_tests {
 
         let bin = root.join("examples/hashed_fibonacci/app_blake2_with_compression.bin");
         let dumps = load_program(&ProgramSource::legacy_binaries_from_bin(&bin)).unwrap();
-        assert_eq!(dumps.bin_bytes, std::fs::read(&bin).unwrap());
-        assert_eq!(
-            dumps.text_bytes,
-            std::fs::read(bin.with_extension("text")).unwrap()
-        );
-        assert_eq!(dumps.bin_u32.len() * 4, dumps.bin_bytes.len());
-        assert_eq!(dumps.text_u32.len() * 4, dumps.text_bytes.len());
+        let bin_bytes = std::fs::read(&bin).unwrap();
+        let text_bytes = std::fs::read(bin.with_extension("text")).unwrap();
+        assert_eq!(dumps.bin_keccak, keccak256(&bin_bytes));
+        assert_eq!(dumps.text_keccak, keccak256(&text_bytes));
+        assert_eq!(dumps.bin_u32.len() * 4, bin_bytes.len());
+        assert_eq!(dumps.text_u32.len() * 4, text_bytes.len());
 
         let elf = root.join(
             "tools/gkr_verifier/circuit_verifiers/pessimistic_conjecture/add_sub_lui_auipc_mop.elf",
         );
-        let loaded = load_program(&ProgramSource::elf(&elf)).unwrap();
-        let (bin_u32, text_u32) = ProgramSource::elf(&elf).load_unpadded();
+        let source = ProgramSource::elf(&elf);
+        let loaded = load_program(&source).unwrap();
+        let (bin_u32, text_u32) = source.load_unpadded();
         assert_eq!(loaded.bin_u32, bin_u32);
         assert_eq!(loaded.text_u32, text_u32);
         assert!(!text_u32.is_empty());
         assert!(loaded.bin_u32.starts_with(&loaded.text_u32));
-        assert_eq!(loaded.bin_u32.len() * 4, loaded.bin_bytes.len());
-        assert_eq!(loaded.text_u32.len() * 4, loaded.text_bytes.len());
-        assert_ne!(keccak256(&loaded.bin_bytes), keccak256(&loaded.text_bytes));
+        let image = source.read().unwrap();
+        let bin_bytes = image.objcopy_binary().unwrap();
+        let text_bytes = image.text_bytes();
+        assert_eq!(loaded.bin_keccak, keccak256(&bin_bytes));
+        assert_eq!(loaded.text_keccak, keccak256(&text_bytes));
+        assert_eq!(loaded.bin_u32.len() * 4, bin_bytes.len());
+        assert_eq!(loaded.text_u32.len() * 4, text_bytes.len());
+        assert_ne!(loaded.bin_keccak, loaded.text_keccak);
     }
 }
