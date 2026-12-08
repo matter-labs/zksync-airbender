@@ -93,9 +93,8 @@ using these settings: EVM version `osaka`, `viaIR` on, the optimizer on with
 1 run, `appendCBOR` false and `bytecodeHash` `none`. Plain solc
 `--standard-json` output matches the Forge build byte for byte. Without
 metadata, the bytecode depends only on the source text and these settings.
-The source pragma `>=0.8.28 <0.9.0` also accepts older compilers, but other
-versions or settings give different bytecode. Via IR is required: the legacy
-pipeline fails with stack-too-deep.
+The source pins `pragma solidity =0.8.38;`, the compiler the suites test. Via
+IR is required: the legacy pipeline fails with stack-too-deep.
 
 ## Deploy on Osaka and verify on either fork
 

@@ -2,7 +2,7 @@
   "contract": "GkrWhirVerifier",
   "source": {
     "path": "src/GkrWhirVerifier.sol",
-    "sha256": "bed35e382d1b8e8df3e997a27b424732c009232c281f22b9a99e604b65a6996a"
+    "sha256": "b266d0625be2fccdef5e7bfd1c70a7b59a03842efade78c3bd6fef4b71968231"
   },
   "setup": {
     "path": "setup.json",
