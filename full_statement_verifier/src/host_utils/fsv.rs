@@ -2,6 +2,7 @@
 
 use riscv_transpiler::elf::{read_elf_with_rom, ElfReadMode};
 use sha3::{Digest, Keccak256};
+use std::borrow::Cow;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use verifier_common::fsv_binaries::FsvDescriptor;
@@ -34,6 +35,21 @@ pub fn fsv_digest(bin: &[u32], text: &[u32]) -> FsvDigest {
 #[must_use]
 pub fn canonical_fsv_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tools/gkr_verifier/full_statement_verifiers")
+}
+
+/// The ELF of `descriptor`. With the `verifier_common/embedded_fsv` feature, the copy compiled
+/// into this binary and nothing else: `FSV_DIR` is ignored, so the binary never pairs with
+/// guests of another revision. Otherwise the file under `FSV_DIR` if set, else under
+/// [`canonical_fsv_dir`], which exists only next to the checkout the binary was built from.
+#[must_use]
+pub fn fsv_elf(descriptor: &FsvDescriptor) -> Cow<'static, [u8]> {
+    match descriptor.embedded_elf() {
+        Some(elf) => Cow::Borrowed(elf),
+        None => Cow::Owned(read_guest(
+            descriptor,
+            &fsv_dir().join(descriptor.relative_path()),
+        )),
+    }
 }
 
 /// A decoded guest loaded from its exact registry path.
@@ -93,10 +109,16 @@ struct DecodedGuest {
     text_bytes: usize,
 }
 
-const REBUILD: &str = "run `tools/gkr_verifier/dump_recursive_verifiers.sh`";
+const REBUILD: &str = "run `tools/gkr_verifier/dump_recursive_verifiers.sh`; a binary run \
+                       away from its checkout needs `FSV_DIR` or the `embedded_fsv` feature";
 
-fn decode_guest(descriptor: &FsvDescriptor, path: &Path) -> DecodedGuest {
-    let bytes = std::fs::read(path).unwrap_or_else(|error| {
+/// The FSV root of a build without embedded guests.
+fn fsv_dir() -> PathBuf {
+    std::env::var("FSV_DIR").map_or_else(|_| canonical_fsv_dir(), PathBuf::from)
+}
+
+fn read_guest(descriptor: &FsvDescriptor, path: &Path) -> Vec<u8> {
+    std::fs::read(path).unwrap_or_else(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             panic!(
                 "missing full-statement verifier {descriptor:?} at {}; {REBUILD}",
@@ -107,13 +129,15 @@ fn decode_guest(descriptor: &FsvDescriptor, path: &Path) -> DecodedGuest {
             "cannot read full-statement verifier {descriptor:?} at {}: {error}",
             path.display()
         )
-    });
-    let image = read_elf_with_rom(&bytes, ElfReadMode::Legacy, descriptor.profile.rom())
+    })
+}
+
+fn decode_guest(descriptor: &FsvDescriptor, bytes: &[u8]) -> DecodedGuest {
+    let image = read_elf_with_rom(bytes, ElfReadMode::Legacy, descriptor.profile.rom())
         .unwrap_or_else(|error| {
             panic!(
-                "full-statement verifier {descriptor:?} at {} is not a loadable guest: \
-             {error}",
-                path.display()
+                "full-statement verifier {descriptor:?} ({}) is not a loadable guest: {error}",
+                descriptor.relative_path()
             )
         });
     let text = image.padded_text_words();
@@ -127,10 +151,20 @@ fn decode_guest(descriptor: &FsvDescriptor, path: &Path) -> DecodedGuest {
     }
 }
 
-/// Decode the ELF at the descriptor's registry path under `dir`.
+/// Decode the guest of `descriptor` from [`fsv_elf`]: what proving and verification run.
+#[must_use]
+pub fn load_fsv(descriptor: &FsvDescriptor) -> VerifiedFsvProgram {
+    verified_guest(descriptor, &fsv_elf(descriptor))
+}
+
+/// Decode the ELF at the descriptor's registry path under `dir`, whatever the build embeds.
 pub fn load_fsv_exact(dir: impl AsRef<Path>, descriptor: &FsvDescriptor) -> VerifiedFsvProgram {
     let path = dir.as_ref().join(descriptor.relative_path());
-    let guest = decode_guest(descriptor, &path);
+    verified_guest(descriptor, &read_guest(descriptor, &path))
+}
+
+fn verified_guest(descriptor: &FsvDescriptor, bytes: &[u8]) -> VerifiedFsvProgram {
+    let guest = decode_guest(descriptor, bytes);
     VerifiedFsvProgram {
         descriptor: *descriptor,
         digest: fsv_digest(&guest.bin, &guest.text),
@@ -172,6 +206,23 @@ mod tests {
                     Err(riscv_transpiler::elf::ElfReadError::Layout(_))
                 ),
                 "{mode:?} wrap guest must reject the regular ROM geometry"
+            );
+        }
+    }
+
+    #[test]
+    fn load_fsv_matches_the_checkout() {
+        use verifier_common::fsv_binaries::FSV_REGISTRY;
+        let embedded = FSV_REGISTRY[0].descriptor.embedded_elf().is_some();
+        if !embedded && std::env::var_os("FSV_DIR").is_some() {
+            return;
+        }
+        for entry in FSV_REGISTRY {
+            let descriptor = entry.descriptor;
+            assert_eq!(
+                load_fsv(&descriptor).digest(),
+                load_fsv_exact(canonical_fsv_dir(), &descriptor).digest(),
+                "{descriptor:?}"
             );
         }
     }
