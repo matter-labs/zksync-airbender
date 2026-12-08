@@ -191,7 +191,8 @@ fn unified_recursion_layer_transpiler_accepts_valid_proof() {
             assert!(finished);
             // registers 10-25 are the output, registers 26-29 the recursion chain state
             let actual_output: [u32; 16] = std::array::from_fn(|i| state.registers[10 + i].value);
-            let actual_counters: [u32; full_statement_verifier::recursion_chain::RECURSION_CHAIN_REGISTER_WORDS] =
+            let actual_counters: [u32;
+                full_statement_verifier::recursion_chain::RECURSION_CHAIN_REGISTER_WORDS] =
                 std::array::from_fn(|i| state.registers[26 + i].value);
             assert_eq!((actual_output, actual_counters), expected_output);
             let cycles = (state.timestamp - common_constants::INITIAL_TIMESTAMP)

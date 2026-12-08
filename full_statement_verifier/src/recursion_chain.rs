@@ -585,10 +585,13 @@ mod tests {
         let mut programs = vec![];
         if unrolled_layers > 0 {
             programs.push(UNROLLED_BASE);
-            programs.extend(core::iter::repeat(UNROLLED_RECURSION).take(unrolled_layers - 1));
+            programs.extend(core::iter::repeat_n(
+                UNROLLED_RECURSION,
+                unrolled_layers - 1,
+            ));
         }
         programs.push(BRIDGE);
-        programs.extend(core::iter::repeat(UNIFIED_RECURSION).take(unified_rounds));
+        programs.extend(core::iter::repeat_n(UNIFIED_RECURSION, unified_rounds));
         programs.push(FIRST_COMPRESSION);
         programs.push(COMPRESSION);
         programs.push(if final_step {

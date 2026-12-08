@@ -276,7 +276,6 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     // Now we only need to reason about "which program do we execute", and "did it finish successfully or not".
 
     let mut output = [0u32; 16];
-    let mut output_counters = [0u32; RECURSION_CHAIN_REGISTER_WORDS];
     // in any case we carry registers 10-17 to the next layer - those are the output of the base program
     for i in 0..8 {
         output[i] = registers_buffer[(10 + i) * 3];
@@ -299,7 +298,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
 
     // `end_params_output` now fully describes an ending PC + setups (and setups include program binary)
 
-    if BASE_LAYER {
+    let output_counters = if BASE_LAYER {
         // base layer: we REQUIRE that the remaining 8 registers are 0 in our convention,
         // and we START a fresh recursion chain (no preimage needed).
         let mut all_zeroes = true;
@@ -316,7 +315,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
         for i in 8..16 {
             output[i] = recursion_chain_output[i - 8];
         }
-        output_counters = counters;
+        counters
     } else {
         // recursion layer: we require that the upper 8 registers are a hash output that encodes
         // our chain of executed programs, and the next registers are the state of that chain
@@ -354,8 +353,8 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
         for i in 8..16 {
             output[i] = recursion_chain_output[i - 8];
         }
-        output_counters = counters;
-    }
+        counters
+    };
 
     Ok((output, output_counters))
 }

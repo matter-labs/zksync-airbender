@@ -1626,10 +1626,11 @@ fn verify_against_chain(
 // CLAIM of the pipeline shape: they select among trusted binaries and trusted
 // derivations, so lying about them makes the comparison fail.
 
-/// The reduced-machine exit sequence every provable program ends with.
-/// Statically derive the program's exit PC (thin fallible wrapper over
-/// `setups::program_setups::find_binary_exit_point`, which panics on a
-/// malformed binary).
+/// Statically derive the program's exit PC: the loop that ends the exit tail
+/// (`riscv_common::EXIT_TAIL_SEQUENCE`), which base programs and recursion
+/// guests share since every exit function of `riscv_common` ends with it.
+/// Thin fallible wrapper over `setups::program_setups::find_binary_exit_point`,
+/// which panics on a binary without exactly one such tail.
 fn find_binary_exit_point(binary: &[u32]) -> Result<u32, String> {
     std::panic::catch_unwind(|| setups::program_setups::find_binary_exit_point(binary))
         .map_err(|_| "binary has no unique exit sequence".to_string())

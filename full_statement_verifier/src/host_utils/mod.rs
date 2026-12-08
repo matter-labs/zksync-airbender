@@ -10,9 +10,9 @@ mod reduced_isa_gate;
 pub use fsv::{canonical_fsv_dir, fsv_digest, load_fsv_exact, FsvDigest, VerifiedFsvProgram};
 
 use crate::program_proof::ProgramProof;
-use crate::recursion_chain::{self, RecursionChain};
 #[cfg(feature = "verifiers")]
 use crate::recursion_chain::RECURSION_CHAIN_REGISTER_WORDS;
+use crate::recursion_chain::{self, RecursionChain};
 use setups::Setups;
 use std::path::Path;
 use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProgram};

@@ -209,7 +209,6 @@ macro_rules! unified_statement_body {
         // Now we only need to reason about "which program do we execute", and "did it finish successfully or not".
 
         let mut output = [0u32; 16];
-        let mut output_counters = [0u32; RECURSION_CHAIN_REGISTER_WORDS];
         // in any case we carry registers 10-17 to the next layer - those are the output of the base program
         for i in 0..8 {
             output[i] = registers_buffer[(10 + i) * 3];
@@ -230,7 +229,7 @@ macro_rules! unified_statement_body {
 
         // `end_params_output` now fully describes an ending PC + setup (and setup includes program binary)
 
-        if $base_layer {
+        let output_counters = if $base_layer {
             // base layer: we REQUIRE that the remaining 8 registers are 0 in our convention,
             // and we START a fresh recursion chain (no preimage needed).
             let mut all_zeroes = true;
@@ -247,7 +246,7 @@ macro_rules! unified_statement_body {
             for i in 8..16 {
                 output[i] = recursion_chain_output[i - 8];
             }
-            output_counters = counters;
+            counters
         } else {
             // recursion layer: we require that the upper 8 registers are a hash output that encodes
             // our chain of executed programs, and the next registers are the state of that chain
@@ -285,8 +284,8 @@ macro_rules! unified_statement_body {
             for i in 8..16 {
                 output[i] = recursion_chain_output[i - 8];
             }
-            output_counters = counters;
-        }
+            counters
+        };
 
         Ok((output, output_counters))
     }};

@@ -74,16 +74,16 @@ pub use verifier_common::MEMORY_DELEGATION_POW_BITS;
 // AND how such program is being pre-processed - in the unrolled or unified manner
 // (on which machine the verifier actually runs):
 // - base program - it can be preprocessed as either unrolled or unified, but it's not tracked
-// 
+//
 // - recursive verifier, that verifies unrolled proofs, and that verifies the verifier of base program.
 // - recursive verifier, that verifies unrolled proofs, and that verifies itself.
 // Such verifiers always uses Blake precompile also, and can be preprocessed into unrolled or unified machine,
 // but it is mutually exclusive with some other options
-// 
+//
 // Then there is recursive verifier, that verifies uninifed proofs.
 // Such verifiers can use Blake precompiles or not, and we have to list them explicitly.
 // All of them are only expected to be preprocessed into unified machines
-// 
+//
 // - recursive verifier, that verified uninifed proofs, and that verifies the verifier of base program, has Blake precompiles in input, and uses Blake precompile
 // - recursive verifier, that verifies uninifed proofs, and that verifies itself, has Blake precompiles in input, and uses Blake precompile
 // - recursive verifier, that verifies uninifed proofs, and that verifies itself, has Blake precompiles in input, and uses software Blake
