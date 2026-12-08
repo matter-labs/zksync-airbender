@@ -666,8 +666,10 @@ pub(crate) mod test {
     #[test]
     #[serial_test::serial]
     fn test_simple_fibonacci() {
-        let (binary, text) =
-            load_dumps("examples/fibonacci/app.bin", "examples/fibonacci/app.text");
+        let (binary, text) = load_dumps(
+            "../examples/basic_fibonacci/app.bin",
+            "../examples/basic_fibonacci/app.text",
+        );
         let instructions: Vec<Instruction> =
             preprocess_bytecode::<FullUnsignedMachineDecoderConfig, true>(&text);
         let tape = SimpleTape::new(&instructions);
