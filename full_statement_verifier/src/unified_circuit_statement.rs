@@ -19,6 +19,7 @@ macro_rules! unified_statement_body {
         $verifier:ident,
         $nd:ident,
         $base_layer:expr,
+        $verified_proof:expr,
         $shift:expr,
         $cycles:expr,
         $transcript:ident,
@@ -208,6 +209,7 @@ macro_rules! unified_statement_body {
         // Now we only need to reason about "which program do we execute", and "did it finish successfully or not".
 
         let mut output = [0u32; 16];
+        let mut output_counters = [0u32; RECURSION_CHAIN_REGISTER_WORDS];
         // in any case we carry registers 10-17 to the next layer - those are the output of the base program
         for i in 0..8 {
             output[i] = registers_buffer[(10 + i) * 3];
@@ -238,68 +240,55 @@ macro_rules! unified_statement_body {
             }
             assert!(all_zeroes);
 
-            // hash a concatenation of 8x0u32 and end_params_output
-            let mut buffer = [0u32; 16];
-            for i in 0..8 {
-                buffer[8 + i] = end_params_output.0[i];
-            }
-            result_hasher.absorb(&buffer);
-            let recursion_chain_output = result_hasher.finalize_reset();
+            // create new recursion chain tracker
+            let recursion_chain = RecursionChain::<REDUCED_ROUNDS>::begin(&end_params_output.0);
+            let (recursion_chain_output, counters) = recursion_chain.record();
+
             for i in 8..16 {
-                output[i] = recursion_chain_output.0[i - 8];
+                output[i] = recursion_chain_output[i - 8];
             }
+            output_counters = counters;
         } else {
             // recursion layer: we require that the upper 8 registers are a hash output that encodes
-            // our chain of executed programs.
+            // our chain of executed programs, and the next registers are the state of that chain
             let mut aux_registers = [0u32; BLAKE2S_DIGEST_SIZE_U32_WORDS];
             for i in 8..16 {
                 let value = registers_buffer[(10 + i) * 3];
                 aux_registers[i - 8] = value;
             }
-
-            // So prover can ALWAYS present a preimage
-            let mut preimage = [0u32; BLAKE2S_DIGEST_SIZE_U32_WORDS * 2];
-            for i in 0..BLAKE2S_DIGEST_SIZE_U32_WORDS * 2 {
-                preimage[i] = $nd.read_word();
+            let mut chain_state = [0u32; RECURSION_CHAIN_REGISTER_WORDS];
+            for i in 16..(16 + RECURSION_CHAIN_REGISTER_WORDS) {
+                let value = registers_buffer[(10 + i) * 3];
+                chain_state[i - 16] = value;
             }
-            result_hasher.absorb(&preimage);
-            let preimage_hash = result_hasher.finalize_reset();
+            // continue recursion chain tracker: prover can ALWAYS present a preimage
+            let mut recursion_chain =
+                RecursionChain::<REDUCED_ROUNDS>::from_non_determinism_source_and_register_state(
+                    $nd,
+                    &chain_state,
+                );
+            let (recursion_chain_initial_state, _) = recursion_chain.record();
             // manually unrolled to avoid memcmp
             let mut equal = true;
             for i in 0..8 {
-                equal &= preimage_hash.0[i] == aux_registers[i];
+                equal &= recursion_chain_initial_state[i] == aux_registers[i];
             }
             assert!(equal);
 
-            // then if last elements of the preimage are equal to the current end parameters - we do not need to continue the chain
-            let mut equal = true;
-            for i in 0..8 {
-                equal &= preimage[i + 8] == end_params_output.0[i];
-            }
+            // continue it: the statement names the kind of the proof that it verified, and
+            // the chain finds the position of the verified program
+            recursion_chain.advance($verified_proof, &end_params_output.0);
 
-            if equal {
-                // we do not need to continue the chain. So for valid recursion chain is
-                // always just a blake ( blake([0u32; 8] || base_program_end_params) || recursion_step_end_params)
-                // for the case of all successful ends of execution
-                for i in 8..16 {
-                    output[i] = aux_registers[i - 8];
-                }
-            } else {
-                // concatenate and hash
-                let mut input = [0u32; BLAKE2S_DIGEST_SIZE_U32_WORDS * 2];
-                for i in 0..8 {
-                    input[i] = aux_registers[i];
-                    input[i + 8] = end_params_output.0[i];
-                }
-                result_hasher.absorb(&input);
-                let new_output_registers = result_hasher.finalize_reset();
-                for i in 8..16 {
-                    output[i] = new_output_registers.0[i - 8];
-                }
+            // and record the updated one
+            let (recursion_chain_output, counters) = recursion_chain.record();
+
+            for i in 8..16 {
+                output[i] = recursion_chain_output[i - 8];
             }
+            output_counters = counters;
         }
 
-        Ok(output)
+        Ok((output, output_counters))
     }};
 }
 
@@ -341,7 +330,7 @@ pub unsafe fn verify_full_statement_for_unified_circuit<
          NUM_DELEGATION_CIRCUIT_TYPES],
     delegation_circuits_verifiers: &[DelVerifyFn; NUM_DELEGATION_CIRCUIT_TYPES],
     nd_source: &mut I,
-) -> Result<[u32; 16], E::Error>
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error>
 where
     UniVerifyFn: Fn(
         &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
@@ -357,6 +346,9 @@ where
         unified_circuit_verifier,
         nd_source,
         BASE_LAYER,
+        // this statement verifies the delegation proofs too: the Blake2s calls of the verified
+        // program are proven here
+        VerifiedProof::UnifiedWithDelegation,
         STANDARD_ADDRESS_HIGH_BITS_SHIFT,
         STANDARD_CYCLES_PER_INSTANCE,
         transcript,
@@ -430,7 +422,7 @@ pub fn verify_unified_circuit_base_layer<
     nd_source: &mut I,
     security_level: prover::definitions::SecurityLevel,
     mode: prover::definitions::SoundnessMode,
-) -> Result<[u32; 16], E::Error> {
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
     dispatch_on_mode!(
         verify_unified_circuit_base_layer,
         nd_source,
@@ -447,7 +439,7 @@ pub fn verify_unified_circuit_recursion_layer<
     nd_source: &mut I,
     security_level: prover::definitions::SecurityLevel,
     mode: prover::definitions::SoundnessMode,
-) -> Result<[u32; 16], E::Error> {
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
     dispatch_on_mode!(
         verify_unified_circuit_recursion_layer,
         nd_source,
@@ -456,15 +448,17 @@ pub fn verify_unified_circuit_recursion_layer<
     )
 }
 
+// `$verified_proof` is the kind of the proofs of the circuit of `$module`, for the recursion
+// chain: an entry verifies the proofs of that circuit alone.
 macro_rules! compression_statement {
-    ($entry:ident, $module:ident, $verify:ident) => {
+    ($entry:ident, $module:ident, $verify:ident, $verified_proof:ident) => {
         pub fn $entry<
             I: NonDeterminismSource<BabyBearField>,
             E: ErrorCreator,
             const REDUCED_ROUNDS: bool,
         >(
             nd_source: &mut I,
-        ) -> Result<[u32; 16], E::Error> {
+        ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
             use crate::imports::$module as compression;
             unsafe {
                 let unified_setup = read_setup_cap::<I, { compression::CAP_SIZE }>(nd_source);
@@ -476,7 +470,12 @@ macro_rules! compression_statement {
                     { address_high_bits_shift(compression::TRACE_LEN_LOG2) },
                     { 1u64 << compression::TRACE_LEN_LOG2 },
                     _,
-                >(&unified_setup, compression::verify::<I, E>, nd_source)
+                >(
+                    &unified_setup,
+                    compression::verify::<I, E>,
+                    VerifiedProof::$verified_proof,
+                    nd_source,
+                )
             }
         }
     };
@@ -485,17 +484,20 @@ macro_rules! compression_statement {
 compression_statement!(
     verify_unified_circuit_recursion_layer_sec_100_compression_pessimistic_conjecture,
     unified_reduced_machine_sec_100_compression_pessimistic_conjecture,
-    verify_full_statement_for_unified_circuit_without_delegations
+    verify_full_statement_for_unified_circuit_without_delegations,
+    UnifiedWithoutDelegation
 );
 compression_statement!(
     verify_unified_circuit_recursion_layer_sec_100_compression_final_pessimistic_conjecture,
     unified_reduced_machine_sec_100_compression_final_pessimistic_conjecture,
-    verify_full_statement_for_unified_circuit_without_delegations
+    verify_full_statement_for_unified_circuit_without_delegations,
+    UnifiedWithoutDelegationFinalStep
 );
 compression_statement!(
     verify_unified_circuit_recursion_layer_sec_100_compression_ethproofs_soundcalc,
     unified_reduced_machine_sec_100_compression_ethproofs_soundcalc,
-    verify_ethproofs_compression_statement
+    verify_ethproofs_compression_statement,
+    UnifiedWithoutDelegation
 );
 
 pub fn verify_unrolled_or_unified_circuit_recursion_layer<
@@ -506,7 +508,7 @@ pub fn verify_unrolled_or_unified_circuit_recursion_layer<
     nd_source: &mut I,
     security_level: prover::definitions::SecurityLevel,
     mode: prover::definitions::SoundnessMode,
-) -> Result<[u32; 16], E::Error> {
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
     dispatch_on_mode!(
         verify_unrolled_or_unified_circuit_recursion_layer,
         nd_source,
@@ -552,8 +554,9 @@ macro_rules! compression_statement_verifier {
         >(
             unified_circuit_setup: &MerkleTreeCap<UCAP>,
             unified_circuit_verifier: UniVerifyFn,
+            verified_proof: VerifiedProof,
             nd_source: &mut I,
-        ) -> Result<[u32; 16], E::Error>
+        ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error>
         where
             UniVerifyFn: Fn(
                 &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
@@ -565,6 +568,16 @@ macro_rules! compression_statement_verifier {
                 unified_circuit_verifier,
                 nd_source,
                 false,
+                // this statement rejects any delegation proof, so the kind is one of the two
+                // without delegation: the caller knows which circuit the proofs are of
+                {
+                    assert!(matches!(
+                        verified_proof,
+                        VerifiedProof::UnifiedWithoutDelegation
+                            | VerifiedProof::UnifiedWithoutDelegationFinalStep
+                    ));
+                    verified_proof
+                },
                 ADDRESS_HIGH_BITS_SHIFT,
                 CYCLES_PER_INSTANCE,
                 transcript,

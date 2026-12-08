@@ -1,15 +1,15 @@
 use super::{L1Bundle, ProofCounts, ProofTarget, ProofTimingsMs, SecurityLevel, SoundnessMode};
+use full_statement_verifier::host_utils::FsvRecursionChain;
 use full_statement_verifier::program_proof::ProgramProof;
 use serde::{Deserialize, Serialize};
 use setups::Setups;
 
 /// The current proof artifact schema.
-pub const ARTIFACT_SCHEMA_VERSION: u32 = 5;
+pub const ARTIFACT_SCHEMA_VERSION: u32 = 6;
 
-/// JSON proof artifact, schema v5. `proof` + `setups` are enough to verify natively; `chain_end_params` is the ordered list of layer
-/// `end_params` from base onward, from which the recursion chain state after
-/// this artifact's layer (`chain_hash` / `chain_preimage`) is reconstructed
-/// for staged continuation.
+/// JSON proof artifact, schema v6. `proof` + `setups` are enough to verify natively; `chain_end_params` is the ordered list of layer
+/// `end_params` from base onward, and `chain` the recursion chain state after
+/// this artifact's layer, that a staged continuation resumes from.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ProofArtifact {
     #[serde(deserialize_with = "deserialize_artifact_version")]
@@ -30,9 +30,9 @@ pub struct ProofArtifact {
     /// Layer end-params history: `[base, unrolled_1, .., bridge, final,
     /// compression_0, compression_1, compression_2]`, one entry per proven layer.
     pub chain_end_params: Vec<[u32; 8]>,
-    /// Recursion-chain state AFTER this artifact's layer.
-    pub chain_hash: [u32; 8],
-    pub chain_preimage: [u32; 16],
+    /// Recursion-chain state AFTER this artifact's layer: the end parameters per position
+    /// and the counters that a verifier of `proof` outputs.
+    pub chain: FsvRecursionChain,
     /// Blake-mode tags of the fsv verifier binaries the pipeline used
     /// (`BlakeMode::tag()` values). Untrusted CLAIM data: at verification
     /// time they only select among the checked-in trusted fsv binaries, so a
@@ -98,8 +98,7 @@ mod tests {
             proof_counts: ProofCounts::default(),
             chain_end_params: vec![[0; 8]],
             l1: None,
-            chain_hash: [0; 8],
-            chain_preimage: [0; 16],
+            chain: FsvRecursionChain::begin(&[0; 8]),
             blake_unrolled: BlakeMode::Compression.tag().to_owned(),
             blake_bridge: BlakeMode::Compression.tag().to_owned(),
             blake_final: BlakeMode::Compression.tag().to_owned(),
@@ -115,7 +114,6 @@ mod tests {
                 final_timestamp: 4,
                 end_params: [0; 8],
                 recursion_chain_preimage: None,
-                recursion_chain_hash: None,
                 pow_challenge: 0,
                 num_it_circuits: None,
             },

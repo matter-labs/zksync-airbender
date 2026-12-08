@@ -2,7 +2,7 @@
 #![no_main]
 
 use common_constants::bigint_with_control::{bigint_csr_trigger_delegation, ADD_OP_BIT_IDX};
-use riscv_common::zksync_os_finish_success;
+use riscv_common::guest_exit_success;
 
 #[no_mangle]
 extern "C" fn eh_personality() {}
@@ -38,7 +38,7 @@ unsafe fn workload() -> ! {
         )
     };
 
-    zksync_os_finish_success(&[
+    guest_exit_success(&[
         accumulator.words[0],
         accumulator.words[1],
         accumulator.words[2],

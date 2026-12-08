@@ -52,7 +52,17 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     ) -> Result<crate::imports::DelegationCircuitOutput, E::Error>;
          NUM_DELEGATION_CIRCUIT_TYPES],
     nd_source: &mut I,
-) -> Result<[u32; 16], E::Error> {
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
+    // A program that verifies unrolled proofs always hashes via the Blake2s delegation: the
+    // recursion chain has a single flavor for such programs, with no software-hashing twin.
+    // Host builds hash natively and are not programs of a chain.
+    const {
+        assert!(
+            cfg!(not(target_arch = "riscv32")) || crate::USE_BLAKE_DELEGATION,
+            "a guest that verifies unrolled proofs must be built with `blake2_with_compression`",
+        )
+    };
+
     assert_eq!(
         circuits_families_setups.len(),
         circuits_families_verifiers.len()
@@ -266,6 +276,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     // Now we only need to reason about "which program do we execute", and "did it finish successfully or not".
 
     let mut output = [0u32; 16];
+    let mut output_counters = [0u32; RECURSION_CHAIN_REGISTER_WORDS];
     // in any case we carry registers 10-17 to the next layer - those are the output of the base program
     for i in 0..8 {
         output[i] = registers_buffer[(10 + i) * 3];
@@ -289,7 +300,8 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     // `end_params_output` now fully describes an ending PC + setups (and setups include program binary)
 
     if BASE_LAYER {
-        // we REQUIRE that remaining 8 registers are 0 in our convention
+        // base layer: we REQUIRE that the remaining 8 registers are 0 in our convention,
+        // and we START a fresh recursion chain (no preimage needed).
         let mut all_zeroes = true;
         for i in 8..16 {
             let value = registers_buffer[(10 + i) * 3];
@@ -297,69 +309,55 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
         }
         assert!(all_zeroes);
 
-        // we only start a chain, so we will hash a concatenation of 8x0u32 and end_params_output
-        let mut buffer = [0u32; 16];
-        for i in 0..8 {
-            buffer[8 + i] = end_params_output.0[i];
-        }
-        result_hasher.absorb(&buffer);
-        let recursion_chain_output = result_hasher.finalize_reset();
-        for i in 8..16 {
-            output[i] = recursion_chain_output.0[i - 8];
-        }
-    } else {
-        // we require that remaining 8 registers are some hash output in nature, that encodes our
-        // chain of executed programs
+        // create new recursion chain tracker
+        let recursion_chain = RecursionChain::<REDUCED_ROUNDS>::begin(&end_params_output.0);
+        let (recursion_chain_output, counters) = recursion_chain.record();
 
+        for i in 8..16 {
+            output[i] = recursion_chain_output[i - 8];
+        }
+        output_counters = counters;
+    } else {
+        // recursion layer: we require that the upper 8 registers are a hash output that encodes
+        // our chain of executed programs, and the next registers are the state of that chain
         let mut aux_registers = [0u32; BLAKE2S_DIGEST_SIZE_U32_WORDS];
         for i in 8..16 {
             let value = registers_buffer[(10 + i) * 3];
             aux_registers[i - 8] = value;
         }
-
-        // So prover can ALWAYS present a preimage
-        let mut preimage = [0u32; BLAKE2S_DIGEST_SIZE_U32_WORDS * 2];
-        for i in 0..BLAKE2S_DIGEST_SIZE_U32_WORDS * 2 {
-            preimage[i] = nd_source.read_word();
+        let mut chain_state = [0u32; RECURSION_CHAIN_REGISTER_WORDS];
+        for i in 16..(16 + RECURSION_CHAIN_REGISTER_WORDS) {
+            let value = registers_buffer[(10 + i) * 3];
+            chain_state[i - 16] = value;
         }
-        result_hasher.absorb(&preimage);
-        let preimage_hash = result_hasher.finalize_reset();
+        // continue recursion chain tracker: prover can ALWAYS present a preimage
+        let mut recursion_chain =
+            RecursionChain::<REDUCED_ROUNDS>::from_non_determinism_source_and_register_state(
+                nd_source,
+                &chain_state,
+            );
+        let (recursion_chain_initial_state, _) = recursion_chain.record();
         // manually unrolled to avoid memcmp
         let mut equal = true;
         for i in 0..8 {
-            equal &= preimage_hash.0[i] == aux_registers[i];
+            equal &= recursion_chain_initial_state[i] == aux_registers[i];
         }
         assert!(equal);
 
-        // then if last elements of the preimage are equal to the current end parameters - we do not need to continue the chain
-        let mut equal = true;
-        for i in 0..8 {
-            equal &= preimage[i + 8] == end_params_output.0[i];
-        }
+        // continue it: the verified program ran on unrolled circuits and is not the base one,
+        // so it is a verifier of unrolled proofs
+        recursion_chain.advance(VerifiedProof::Unrolled, &end_params_output.0);
 
-        if equal {
-            // we do not need to continue the chain. So for valid recursion chain is
-            // always just a blake ( blake([0u32; 8] || base_program_end_params) || recursion_step_end_params)
-            // for the case of all successful ends of execution
-            for i in 8..16 {
-                output[i] = aux_registers[i - 8];
-            }
-        } else {
-            // concatenate and hash
-            let mut input = [0u32; BLAKE2S_DIGEST_SIZE_U32_WORDS * 2];
-            for i in 0..8 {
-                input[i] = aux_registers[i];
-                input[i + 8] = end_params_output.0[i];
-            }
-            result_hasher.absorb(&input);
-            let new_output_registers = result_hasher.finalize_reset();
-            for i in 8..16 {
-                output[i] = new_output_registers.0[i - 8];
-            }
+        // and record the updated one
+        let (recursion_chain_output, counters) = recursion_chain.record();
+
+        for i in 8..16 {
+            output[i] = recursion_chain_output[i - 8];
         }
+        output_counters = counters;
     }
 
-    Ok(output)
+    Ok((output, output_counters))
 }
 
 /// [`crate::pessimistic_conjecture::verify_unrolled_base_layer`] /
@@ -373,7 +371,7 @@ pub fn verify_unrolled_base_layer<
     nd_source: &mut I,
     security_level: prover::definitions::SecurityLevel,
     mode: prover::definitions::SoundnessMode,
-) -> Result<[u32; 16], E::Error> {
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
     use prover::definitions::{SecurityLevel, SoundnessMode};
     match (security_level, mode) {
         (SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture) => {
@@ -397,7 +395,7 @@ pub fn verify_unrolled_recursion_layer<
     nd_source: &mut I,
     security_level: prover::definitions::SecurityLevel,
     mode: prover::definitions::SoundnessMode,
-) -> Result<[u32; 16], E::Error> {
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
     use prover::definitions::{SecurityLevel, SoundnessMode};
     match (security_level, mode) {
         (SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture) => {
@@ -421,7 +419,7 @@ pub fn verify_base_or_recursion_unrolled_circuits<
     nd_source: &mut I,
     security_level: prover::definitions::SecurityLevel,
     mode: prover::definitions::SoundnessMode,
-) -> Result<[u32; 16], E::Error> {
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
     use prover::definitions::{SecurityLevel, SoundnessMode};
     match (security_level, mode) {
         (SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture) => {

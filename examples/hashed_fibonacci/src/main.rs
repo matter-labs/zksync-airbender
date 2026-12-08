@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 
-use riscv_common::{csr_read_word, zksync_os_finish_success};
+use riscv_common::{csr_read_word, guest_exit_success};
 
 #[no_mangle]
 extern "C" fn eh_personality() {}
@@ -52,7 +52,7 @@ unsafe fn workload() -> ! {
     // and this is the value that you should get in dst[0].
 
     // And now, we can put the part of the blake (just first element) into response.
-    zksync_os_finish_success(&[b, n, hashed_b, 0, 0, 0, 0, 0]);
+    guest_exit_success(&[b, n, hashed_b, 0, 0, 0, 0, 0]);
 }
 
 #[inline(never)]

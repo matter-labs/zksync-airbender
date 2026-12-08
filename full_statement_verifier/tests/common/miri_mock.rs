@@ -1,5 +1,5 @@
 //! Replace inner proof streams with natively verified challenges and outputs.
-use super::{Chain, Selection};
+use super::{Chain, Selection, StatementOutput};
 use full_statement_verifier::{
     delegation_params::NUM_DELEGATION_CIRCUIT_TYPES,
     imports::{
@@ -238,7 +238,7 @@ macro_rules! mode_statements {
                 const BASE: bool,
             >(
                 nds: &mut Stream<I, RECORD>,
-            ) -> Result<[u32; 16], VerificationError> {
+            ) -> Result<StatementOutput, VerificationError> {
                 let (mut table, wrappers) = if BASE {
                     let wrappers: [CircuitFn<_, UnrolledCircuitOutput>; 6] = [
                         add_sub_lui_auipc_mop::<I, RECORD>,
@@ -300,7 +300,7 @@ macro_rules! mode_statements {
             pub(super) fn statement<I: Iterator<Item = u32> + Send + Sync, const RECORD: bool>(
                 chain: Chain,
                 nds: &mut Stream<I, RECORD>,
-            ) -> Result<[u32; 16], VerificationError> {
+            ) -> Result<StatementOutput, VerificationError> {
                 match chain {
                     Chain::Base => unrolled_statement::<I, RECORD, true>(nds),
                     Chain::Unrolled => unrolled_statement::<I, RECORD, false>(nds),
@@ -325,7 +325,7 @@ mode_statements!(pessimistic_conjecture);
 mode_statements!(ethproofs_soundcalc);
 
 macro_rules! compression_statement {
-    ($mode:ident, $module:ident, $statement:ident) => {
+    ($mode:ident, $module:ident, $statement:ident, $verified_proof:ident) => {
         mod $mode {
             use super::*;
             use full_statement_verifier::imports::$module as m;
@@ -339,7 +339,7 @@ macro_rules! compression_statement {
 
             pub(super) fn statement<I: Iterator<Item = u32> + Send + Sync, const RECORD: bool>(
                 nds: &mut Stream<I, RECORD>,
-            ) -> Result<[u32; 16], VerificationError> {
+            ) -> Result<StatementOutput, VerificationError> {
                 // SAFETY: the production reader and statement have no extra caller obligations.
                 unsafe {
                     let setup = read_setup_cap::<_, { m::CAP_SIZE }>(nds);
@@ -351,7 +351,12 @@ macro_rules! compression_statement {
                         { address_high_bits_shift(m::TRACE_LEN_LOG2) },
                         { 1u64 << m::TRACE_LEN_LOG2 },
                         _,
-                    >(&setup, verify::<I, RECORD>, nds)
+                    >(
+                        &setup,
+                        verify::<I, RECORD>,
+                        full_statement_verifier::recursion_chain::VerifiedProof::$verified_proof,
+                        nds,
+                    )
                 }
             }
         }
@@ -361,19 +366,21 @@ macro_rules! compression_statement {
 compression_statement!(
     pessimistic_conjecture_compression,
     unified_reduced_machine_sec_100_compression_final_pessimistic_conjecture,
-    verify_full_statement_for_unified_circuit_without_delegations
+    verify_full_statement_for_unified_circuit_without_delegations,
+    UnifiedWithoutDelegationFinalStep
 );
 compression_statement!(
     ethproofs_soundcalc_compression,
     unified_reduced_machine_sec_100_compression_ethproofs_soundcalc,
-    verify_ethproofs_compression_statement
+    verify_ethproofs_compression_statement,
+    UnifiedWithoutDelegation
 );
 
 impl Selection {
     fn statement<I: Iterator<Item = u32> + Send + Sync, const RECORD: bool>(
         self,
         nds: &mut Stream<I, RECORD>,
-    ) -> [u32; 16] {
+    ) -> StatementOutput {
         let output = match (self.mode, self.chain) {
             (SoundnessMode::PessimisticConjecture, Chain::Compression) => {
                 pessimistic_conjecture_compression::statement(nds)
@@ -393,7 +400,10 @@ impl Selection {
         output
     }
 
-    pub fn record(self, source: impl Iterator<Item = u32> + Send + Sync) -> ([u32; 16], Vec<u32>) {
+    pub fn record(
+        self,
+        source: impl Iterator<Item = u32> + Send + Sync,
+    ) -> (StatementOutput, Vec<u32>) {
         let mut nds = Stream::<_, true> {
             source,
             statement: Vec::new(),
@@ -403,7 +413,7 @@ impl Selection {
         (output, nds.statement)
     }
 
-    pub fn verify_mocked(self, source: impl Iterator<Item = u32> + Send + Sync) -> [u32; 16] {
+    pub fn verify_mocked(self, source: impl Iterator<Item = u32> + Send + Sync) -> StatementOutput {
         self.statement(&mut Stream::<_, false> {
             source,
             statement: Vec::new(),

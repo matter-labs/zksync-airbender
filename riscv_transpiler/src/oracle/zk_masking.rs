@@ -1,6 +1,6 @@
 //! The responder of the zero-knowledge masking query.
 //!
-//! The exit sequence `riscv_common::finish_execution_recursion_extended` sends one query,
+//! The exit sequence `riscv_common::exit_execution_recursion_zk_extended` sends one query,
 //! [`ZK_MASKING_QUERY_ID`] with the number of words it is about to read as the input word, and
 //! then reads exactly that many words: per iteration of its loop two operands, the address of a
 //! load, the address of a store and the stored value. The sequence and its parameters are in
@@ -26,7 +26,7 @@ use riscv_common::zk_masking::{
 /// The parameters of the guest's masking sequence, for the hosts that check an execution.
 pub use riscv_common::zk_masking as parameters;
 /// The tail of the exit sequence that sends the masking query.
-pub use riscv_common::RECURSION_EXIT_TAIL_SEQUENCE;
+pub use riscv_common::EXIT_TAIL_SEQUENCE;
 
 const WORD_BYTES: u32 = core::mem::size_of::<u32>() as u32;
 
