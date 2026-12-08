@@ -42,6 +42,7 @@ pub const PESSIMISTIC_COMPRESSION_POW_BITS: [u32; 5] = [25, 25, 25, 25, 17];
 /// while splitting the memory cap requires cap >= LDE.
 fn compression_config_for_schedule(
     trace_len_log2: usize,
+    base_soundness: BaseSoundness,
     whir_schedule: WhirSchedule,
 ) -> ProverConfig {
     assert_eq!(
@@ -59,7 +60,7 @@ fn compression_config_for_schedule(
         cap_size: whir_schedule.cap_size,
         sumcheck_explicit_output_size_log_2: DEFAULT_PLAIN_TEXT_POLY_SIZE_LOG2,
         security_level: SecurityLevel::Sec100,
-        lookup_challenges_pow_floor: None,
+        base_soundness,
         whir_schedule,
     }
 }
@@ -72,6 +73,7 @@ fn compression_config(
 ) -> ProverConfig {
     compression_config_for_schedule(
         trace_len_log2,
+        BaseSoundness::PessimisticConjecture,
         WhirSchedule::from_legacy_arrays(
             base_lde_factor,
             base_lde_factor,
@@ -122,13 +124,12 @@ pub fn pessimistic_compression_config_for_2_23() -> ProverConfig {
 
 /// Repeatable Compression profile under [`SoundnessMode::EthproofsSoundnessCalc`].
 pub fn ethproofs_compression_config_for_2_23() -> ProverConfig {
-    let mut config = compression_config_for_schedule(
+    let entry = &super::ethproofs_soundcalc::COMPRESSION_2_23;
+    compression_config_for_schedule(
         23,
-        super::ethproofs_soundcalc::COMPRESSION_2_23.schedule(0),
-    );
-    config.lookup_challenges_pow_floor =
-        Some(super::ethproofs_soundcalc::COMPRESSION_LOOKUP_CHALLENGES_POW_BITS);
-    config
+        BaseSoundness::Ethproofs(entry.base_analysis.regime),
+        entry.schedule(0),
+    )
 }
 
 /// L1 wrap over the 512 KiB wrap ROM.
@@ -212,7 +213,7 @@ pub mod l1_wrap {
             cap_size: CAP_SIZE,
             sumcheck_explicit_output_size_log_2: EXPLICIT_OUTPUT_LOG2,
             security_level: level,
-            lookup_challenges_pow_floor: None,
+            base_soundness: BaseSoundness::PessimisticConjecture,
             whir_schedule: WhirSchedule {
                 cap_size: CAP_SIZE,
                 base_round: crate::gkr::prover_config::WhirBaseRoundSchedule {
@@ -254,7 +255,8 @@ pub mod l1_wrap {
     pub fn ethproofs_packed_prover_config() -> ProverConfig {
         use crate::gkr::prover_config::{WhirBaseRoundSchedule, WhirInternalRound};
 
-        const CAP_SIZE: usize = 32;
+        const CAP_SIZE: usize = 16;
+        const JOHNSON_MULTIPLICITY: u32 = 3;
         ProverConfig {
             trace_len_log2: ETHPROOFS_TRACE_LEN_LOG2,
             commitment_mode: CommitmentMode::MergedMemoryAndWitness,
@@ -263,7 +265,9 @@ pub mod l1_wrap {
             cap_size: CAP_SIZE,
             sumcheck_explicit_output_size_log_2: EXPLICIT_OUTPUT_LOG2,
             security_level: SecurityLevel::Sec100,
-            lookup_challenges_pow_floor: None,
+            base_soundness: BaseSoundness::Ethproofs(ProximityRegime::JohnsonBound {
+                m: JOHNSON_MULTIPLICITY,
+            }),
             whir_schedule: WhirSchedule {
                 cap_size: CAP_SIZE,
                 base_round: WhirBaseRoundSchedule {
@@ -272,18 +276,18 @@ pub mod l1_wrap {
                     fold_log2: 1,
                     batching_pow_bits: Some(32),
                     folding_pow_bits: 28,
-                    num_queries: 22,
-                    queries_pow_bits: 31,
+                    num_queries: 21,
+                    queries_pow_bits: 32,
                 },
-                internal_rounds: (0..5)
+                internal_rounds: (0..4)
                     .map(|i| WhirInternalRound {
-                        lde_factor_log2: [8, 9, 10, 12, 13][i],
-                        folding_log2: [1, 4, 4, 4, 4][i],
-                        num_queries: [19, 17, 15, 12, 11][i],
-                        queries_pow_bits: [29, 28, 29, 31, 31][i],
-                        folding_pow_bits: [29, 31, 29, 30, 29][i],
+                        lde_factor_log2: [8, 10, 12, 13][i],
+                        folding_log2: [4, 5, 5, 4][i],
+                        num_queries: [19, 15, 12, 11][i],
+                        queries_pow_bits: [29, 29, 31, 31][i],
+                        folding_pow_bits: [29, 30, 30, 28][i],
                         num_ood_samples: 1,
-                        ood_pow_bits: [12, 12, 9, 7, 4][i],
+                        ood_pow_bits: [12, 10, 7, 3][i],
                     })
                     .collect(),
             },
@@ -301,7 +305,9 @@ pub mod l1_wrap {
                 ProofProfile::L1Wrap.prover_config(22, SoundnessMode::EthproofsSoundnessCalc);
             config.validate_for_whir_message_size(25);
             assert!(config.merged_memory_and_witness());
-            assert_eq!(config.cap_size, 32);
+            assert_eq!(config.cap_size, 16);
+            assert_eq!(config.whir_schedule.internal_rounds.len(), 4);
+            assert_eq!(config.whir_schedule.final_poly_size_log2(25), 6);
             assert_eq!(config.sumcheck_explicit_output_size_log_2, 2);
         }
     }

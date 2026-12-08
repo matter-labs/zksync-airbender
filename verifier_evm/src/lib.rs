@@ -1,11 +1,12 @@
 //! `verifier_evm` — generate the on-chain (EVM/Yul) GKR+WHIR verifier for a Proth120 circuit,
 //! and flatten a proof into the calldata it consumes.
 //!
-//! [`generate_wrap_verifier`] renders the GKR/WHIR verifier with embedded setup data
-//! from a circuit, ProverConfig and deployment parameters. The verifier constructor
-//! takes no arguments: the registry address is a generation input and must be regenerated
-//! if it changes. Proof acceptance reports the verified statement to that registry.
-//! Deployment targets Glamsterdam's contract size limit.
+//! [`generate_wrap_verifier`] renders the GKR/WHIR verifier and its setup data contract
+//! from a circuit, ProverConfig, frontier level, wrap top bits and setup data. The source
+//! uses the wrap top bits derived from circuit geometry and the guest address space.
+//! The constructor takes the registry and setup addresses, setup runtime hash and final PC.
+//! Proof acceptance reports the verified statement to the selected registry.
+//! Deployment targets Osaka's contract size limits.
 //!
 //! [`encoding::encode_single_tx`] encodes a proof as compressed calldata, and
 //! [`verified_mark`] computes the statement returned and reported by the verifier.
@@ -20,5 +21,5 @@ mod flatten;
 pub mod generator;
 pub mod seed;
 
-pub use generator::{emit_circuit_yul, generate_wrap_verifier, WrapContracts};
+pub use generator::{emit_circuit_yul, generate_wrap_verifier, SetupDataContract, WrapContracts};
 pub use seed::{commit_seed_preimage, verified_mark, VerifiedMark};

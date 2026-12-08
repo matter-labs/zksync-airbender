@@ -1,23 +1,30 @@
 {
   "trace_len_log2": 22,
-  "cap_size": 32,
+  "cap_size": 16,
   "sumcheck_explicit_output_size_log_2": 2,
   "security_level": "Sec100",
+  "base_soundness": {
+    "Ethproofs": {
+      "JohnsonBound": {
+        "m": 3
+      }
+    }
+  },
   "whir_schedule": {
-    "cap_size": 32,
+    "cap_size": 16,
     "base_round": {
       "lde_factor_log2": 7,
       "physical_packing_log2": 3,
       "fold_log2": 1,
       "batching_pow_bits": 32,
       "folding_pow_bits": 28,
-      "num_queries": 22,
-      "queries_pow_bits": 31
+      "num_queries": 21,
+      "queries_pow_bits": 32
     },
     "internal_rounds": [
       {
         "lde_factor_log2": 8,
-        "folding_log2": 1,
+        "folding_log2": 4,
         "num_queries": 19,
         "queries_pow_bits": 29,
         "folding_pow_bits": 29,
@@ -25,26 +32,17 @@
         "ood_pow_bits": 12
       },
       {
-        "lde_factor_log2": 9,
-        "folding_log2": 4,
-        "num_queries": 17,
-        "queries_pow_bits": 28,
-        "folding_pow_bits": 31,
-        "num_ood_samples": 1,
-        "ood_pow_bits": 12
-      },
-      {
         "lde_factor_log2": 10,
-        "folding_log2": 4,
+        "folding_log2": 5,
         "num_queries": 15,
         "queries_pow_bits": 29,
-        "folding_pow_bits": 29,
+        "folding_pow_bits": 30,
         "num_ood_samples": 1,
-        "ood_pow_bits": 9
+        "ood_pow_bits": 10
       },
       {
         "lde_factor_log2": 12,
-        "folding_log2": 4,
+        "folding_log2": 5,
         "num_queries": 12,
         "queries_pow_bits": 31,
         "folding_pow_bits": 30,
@@ -56,9 +54,9 @@
         "folding_log2": 4,
         "num_queries": 11,
         "queries_pow_bits": 31,
-        "folding_pow_bits": 29,
+        "folding_pow_bits": 28,
         "num_ood_samples": 1,
-        "ood_pow_bits": 4
+        "ood_pow_bits": 3
       }
     ]
   },

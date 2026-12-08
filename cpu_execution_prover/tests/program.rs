@@ -21,13 +21,13 @@ fn workload(directory: &str, stem: &str) -> (Vec<u32>, Vec<u32>) {
 }
 
 fn prove(
+    configuration: CpuExecutionProverConfiguration,
     execution_kind: ExecutionKind,
     machine_type: MachineType,
     workload: (Vec<u32>, Vec<u32>),
     inputs: Vec<u32>,
 ) -> (ProgramProof, setups::Setups) {
-    let mut prover =
-        CpuExecutionProver::with_configuration(CpuExecutionProverConfiguration::default());
+    let mut prover = CpuExecutionProver::with_configuration(configuration);
     let (binary, text) = workload;
     let handle = prover.add_binary_variants(
         binary,
@@ -84,6 +84,7 @@ fn assert_delegated(proof: &ProgramProof, delegation: DelegationCircuitType) {
 #[ignore = "production circuit dimensions: minutes and many GiB"]
 fn a_blake2_with_compression_workload_delegates_and_verifies() {
     let (proof, setups) = prove(
+        CpuExecutionProverConfiguration::default(),
         ExecutionKind::Unrolled,
         MachineType::FullUnsigned,
         workload("hashed_fibonacci", "app_blake2_with_compression"),
@@ -97,6 +98,7 @@ fn a_blake2_with_compression_workload_delegates_and_verifies() {
 #[ignore = "production circuit dimensions: minutes and many GiB"]
 fn a_bigint_workload_delegates_and_verifies() {
     let (proof, setups) = prove(
+        CpuExecutionProverConfiguration::default(),
         ExecutionKind::Unrolled,
         MachineType::FullUnsigned,
         workload("bigint_with_control", "app"),
@@ -112,6 +114,7 @@ fn a_bigint_workload_delegates_and_verifies() {
 #[ignore = "production circuit dimensions: minutes and many GiB"]
 fn a_keccak_workload_delegates_and_verifies() {
     let (proof, setups) = prove(
+        CpuExecutionProverConfiguration::default(),
         ExecutionKind::Unrolled,
         MachineType::FullUnsigned,
         workload("keccak", "app"),
@@ -161,6 +164,11 @@ fn legacy_prover_keccak_f1600_workload_delegates_and_verifies() {
 #[ignore = "production circuit dimensions: minutes and many GiB"]
 fn a_unified_execution_proves_and_natively_verifies() {
     let (proof, setups) = prove(
+        CpuExecutionProverConfiguration {
+            // multi_family_smoke feeds non-canonical inputs such as 0xDEAD_BEEF into field MOPs.
+            assume_canonical_mop_inputs: false,
+            ..Default::default()
+        },
         ExecutionKind::Unified,
         MachineType::Reduced,
         workload("multi_family_smoke", "app_blake2_with_compression"),

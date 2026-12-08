@@ -177,6 +177,22 @@ pub trait NonDeterminismCSRSource {
         None
     }
 
+    fn flattened_words(&self) -> Option<&[u32]> {
+        None
+    }
+
+    fn read_flattened_word(&self, index: usize) -> u32 {
+        let words = self
+            .flattened_words()
+            .expect("VM flattened non-determinism source must expose its words");
+        *words.get(index).unwrap_or_else(|| {
+            panic!(
+                "VM flattened non-determinism exhausted at index {index} (length {})",
+                words.len()
+            )
+        })
+    }
+
     fn read(&mut self) -> u32;
 
     // we in general can allow CSR source to peek into memory (readonly)
@@ -210,13 +226,13 @@ impl NonDeterminismCSRSource for crate::abstractions::non_determinism::QuasiUART
     }
 
     fn write_with_memory_access<R: RamPeek + ?Sized>(&mut self, _ram: &R, value: u32) {
-        self.write_state.process_write(value);
+        self.process_write(value);
     }
     fn write_with_memory_access_raw(&mut self, _ram: &[u32], value: u32) {
-        self.write_state.process_write(value);
+        self.process_write(value);
     }
     fn write_with_memory_access_dyn(&mut self, _ram: &dyn RamPeek, value: u32) {
-        self.write_state.process_write(value);
+        self.process_write(value);
     }
 }
 
@@ -236,6 +252,10 @@ impl NonDeterminismCSRSource for FlatResponsesSource {
 
     fn nondeterminism_as_raw_ptr(&self) -> Option<*const u32> {
         Some(self.oracle[..].as_ptr())
+    }
+
+    fn flattened_words(&self) -> Option<&[u32]> {
+        Some(&self.oracle)
     }
 
     fn read(&mut self) -> u32 {

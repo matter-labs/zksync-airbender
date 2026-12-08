@@ -16,6 +16,29 @@ use verifier_common::fsv_binaries::{FsvDescriptor, FsvProfile};
 pub type Circuit = GKRCircuitArtifact<Proth120>;
 pub type Proof = GKRProof<Proth120, Proth120, Keccak256MerkleTreeWithCap>;
 
+pub const SETUP_FRONTIER_LEVEL: usize = 9;
+
+pub fn setup_manifest(
+    level: usize,
+    contract: &verifier_evm::SetupDataContract,
+    final_pc: u32,
+) -> String {
+    use serde_json::json;
+    use sha3::{Digest, Keccak256};
+    let encode = |bytes: &[u8]| format!("0x{}", hex::encode(bytes));
+    let manifest = json!({
+        "level": level,
+        "final_pc": final_pc,
+        "contract": {
+            "runtime_bytes": contract.runtime().len(),
+            "runtime_hash": encode(&contract.runtime_hash),
+            "initcode_hash": encode(&Keccak256::digest(&contract.initcode)),
+            "initcode": encode(&contract.initcode),
+        },
+    });
+    serde_json::to_string_pretty(&manifest).unwrap() + "\n"
+}
+
 pub const INITS_TEARDOWNS_TOP_BITS: &[u32] = &[0, 1];
 pub use prover::merkle_trees::keccak256_hash_leafs::KECCAK256_MERKLE_DIGEST_BYTES as DIGEST_BYTES;
 
@@ -88,7 +111,7 @@ pub fn setup_frontier(mode: SoundnessMode) -> (usize, Vec<[u32; 8]>) {
         "frontier cap size"
     );
     let level = json["level"].as_u64().expect("frontier level") as usize;
-    assert_eq!(level, 10, "frontier level");
+    assert_eq!(level, SETUP_FRONTIER_LEVEL, "frontier level");
     assert_eq!(
         source,
         format!("{}\n", serde_json::to_string_pretty(&json).unwrap()),
