@@ -73,7 +73,8 @@ impl SecurityLevel {
 
 pub const COMPILED_SECURITY_LEVEL: SecurityLevel = SecurityLevel::Sec100;
 
-// The existing JIT encodes the cycle limit as a 32-bit timestamp: 4 * cycles + 4.
+// Largest accepted cycle bound. Its stop timestamp, 4 * cycles + 4, fits in u32;
+// the simulators themselves compare 64-bit timestamps.
 pub const MAX_EXECUTION_CYCLES: usize = (u32::MAX as usize - 4) / 4;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
