@@ -161,7 +161,7 @@ mod tests {
                 };
                 assert_eq!(artifact.soundness_mode, mode);
                 assert_eq!(artifact.target, target);
-                assert_eq!(artifact.program_cycles, 97);
+                assert_eq!(artifact.program_cycles, 102);
                 assert_eq!(artifact.chain_end_params.len(), entries);
                 assert_eq!(
                     proof_fixtures::encode(&artifact, Vec::new()),
