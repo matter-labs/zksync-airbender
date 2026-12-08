@@ -292,8 +292,8 @@ mod test {
 
     // #[test]
     // fn test_replay_simple_fibonacci() {
-    //     let (_, binary) = read_binary(&Path::new("examples/fibonacci/app.bin"));
-    //     let (_, text) = read_binary(&Path::new("examples/fibonacci/app.text"));
+    //     let (_, binary) = read_binary(&Path::new("../examples/basic_fibonacci/app.bin"));
+    //     let (_, text) = read_binary(&Path::new("../examples/basic_fibonacci/app.text"));
     //     let instructions: Vec<Instruction> = text
     //         .into_iter()
     //         .map(|el| decode::<FullUnsignedMachineDecoderConfig>(el))
