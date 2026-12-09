@@ -47,6 +47,7 @@ cargo build --release -p cli --features embedded_fsv
 - `continue-proof`
 - `verify`
 - `trusted-params`
+- `l1-chain-hashes`
 - `run`
 
 ## Program Input Files
@@ -213,6 +214,43 @@ mode through `--target` (default `recursion-unified`); `--backend cpu|gpu` selec
 how setup caps are computed. Compression records are available in both modes;
 the L1 wrap has no trusted record. `verify --trusted-params <file>` uses these
 records instead of recomputing setups.
+
+## L1 Chain Hashes
+
+A proof's recursion chain hash commits to its program and to the recursion program at every
+position of the chain (the diagram in `full_statement_verifier/src/lib.rs`), with zeros for the
+positions the chain does not reach. It does not commit to how many proofs a position has: the
+repeated unrolled layers, unified recursion rounds and compression proofs are counted in the
+chain state (registers x26..x29), which the L1 verifier checks on its own (the positions
+reached, the number of compression proofs, at most 16 recursion layers). A base run
+takes zero, one, or at least two unrolled recursion layers, depending on its cycle count, and
+only that decides which positions are recorded, so each program has three chain hashes per
+proof target and soundness mode. An L1 verifier pins the three of every program it accepts.
+`l1-chain-hashes` derives them from the program and the checked-in full-statement verifier
+programs, without proving:
+
+```bash
+cargo run --release -p cli -- l1-chain-hashes \
+  --bin examples/basic_fibonacci/app.bin \
+  --soundness-mode ethproofs-soundcalc --json | jq .
+```
+
+It walks the chain the pipeline produces up to the L1 wrap for every number of unrolled
+layers, from zero until the L1 verifier of the mode rejects the chain (up to 11 unrolled
+layers with one unified recursion round), checks that every chain ends
+in a state that verifier accepts, and prints each distinct chain hash once, labelled by the
+unrolled layers of its runs.
+
+- `--bin`/`--text` or `--elf` select the program, as for `prove`.
+- `--target l1` (default) prints the chain an L1 proof reports. The wrap verifies the last
+  compression proof and outputs its chain, unextended, in registers x18..x25.
+- `--target recursion-unified` prints the chain of a final unified-layer proof, the value a
+  program that verifies such proofs accepts (`output[8..16]` of the unified verifier).
+- `--json` prints a JSON object, `chain_hashes` keyed by unrolled layers (`"0"`, `"1"`, `"2+"`).
+
+Each hash is printed as a 0x-prefixed bytes32: the eight words, each little-endian, in register
+order. This is how the EVM verifier returns `auxInput` and how L1 compares it. The result is
+the only output on stdout; progress and timing lines go to stderr.
 
 ## Prove Batch
 
