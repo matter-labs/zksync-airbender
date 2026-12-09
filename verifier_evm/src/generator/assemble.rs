@@ -26,6 +26,12 @@ use crate::encoding::{FormatParams, Geometry};
 use cs::definitions::{GKRAddress, OutputType};
 use cs::gkr_compiler::GKRCircuitArtifact;
 use field::Proth120;
+use full_statement_verifier::recursion_chain::{
+    compression_proofs_on_l1, ChainMilestones, MAX_RECURSION_LAYERS_ON_L1,
+    RECURSION_CHAIN_COMPRESSION_COUNTER_REGISTER, RECURSION_CHAIN_COUNTERS,
+    RECURSION_CHAIN_MILESTONES_REGISTER, RECURSION_CHAIN_STATE_FIRST_REGISTER,
+};
+use prover::definitions::SoundnessMode;
 use prover::gkr::prover_config::{pow_bits, ProverConfig};
 use prover::merkle_trees::keccak256_hash_leafs::KECCAK256_MERKLE_DIGEST_BYTES as DIGEST_BYTES;
 use prover::transcript::Keccak256Transcript;
@@ -271,9 +277,16 @@ fn words_for(bytes: usize) -> Lit {
 }
 
 /// Generate the single-transaction verifier and the setup data contract it reads.
+///
+/// `soundness_mode` selects the recursion chains that the verifier accepts: the final
+/// registers of the wrapped proof must hold one of
+/// [`ChainMilestones::permitted_on_l1`], exactly [`compression_proofs_on_l1`] compression
+/// proofs and at most [`MAX_RECURSION_LAYERS_ON_L1`] recursion layers, as
+/// `recursion_chain::check_chain_state_on_l1` checks on the host.
 pub fn generate_wrap_verifier(
     circuit: &GKRCircuitArtifact<Proth120>,
     prover_config: &ProverConfig,
+    soundness_mode: SoundnessMode,
     params: &FormatParams,
     inits_teardowns_top_bits: &[u32],
     setup_cap: &[[u32; 8]],
@@ -304,6 +317,7 @@ pub fn generate_wrap_verifier(
     let (verifier_sol, mut memory_layout) = render(
         circuit,
         prover_config,
+        soundness_mode,
         params,
         inits_teardowns_top_bits,
         &circuit_yul,
@@ -326,6 +340,7 @@ pub fn generate_wrap_verifier(
 fn render(
     circuit: &GKRCircuitArtifact<Proth120>,
     prover_config: &ProverConfig,
+    soundness_mode: SoundnessMode,
     params: &Geometry,
     inits_teardowns_top_bits: &[u32],
     circuit_yul: &str,
@@ -453,7 +468,32 @@ fn render(
     let handoff_fold_offset = Lit::words((pack_log2 + d.merged_mw + d.setup_merged) as u128);
 
     // Transcript preimage layout: registers ‖ final_pc/ts ‖ top_bits ‖ setup_cap ‖ memory_cap.
-    let decoder = calldata_decoder::gkr_decoder(circuit, params, inits_teardowns_top_bits);
+    let decoder = calldata_decoder::gkr_decoder(
+        circuit,
+        params,
+        inits_teardowns_top_bits,
+        &stats.layer_claim_counts,
+    );
+    // The decoder walks the stream by the constants of the GKR half: they must describe the
+    // same geometry as the encoder's.
+    assert_eq!(params.trace_log2, d.rounds);
+    assert_eq!(params.explicit_output_log2, output_log2);
+    assert_eq!(calldata_decoder::GKR_OUTPUTS, d.num_outputs);
+    assert_eq!(
+        d.mem_width + d.wit_width + d.num_setup,
+        circuit.memory_layout.total_width
+            + circuit.witness_layout.total_width
+            + circuit.generic_lookup_tables_width,
+        "layer 0 lanes are the columns that the WHIR half opens"
+    );
+    assert_eq!(
+        read_const(GKR_TEMPLATE, "POW_NONCE_BYTES") as usize,
+        calldata_decoder::POW_NONCE_BYTES
+    );
+    assert_eq!(
+        calldata_decoder::POW_NONCE_BYTES * 8,
+        MAX_NONCE_POW_BITS as usize
+    );
     let preimage = &decoder.preimage;
     assert_eq!(
         preimage.top_bits.value as usize,
@@ -509,7 +549,7 @@ fn render(
         &init_bytes,
         output_evals.value as usize,
         pack,
-        decoder.image_bytes,
+        decoder.image_bytes.value as usize,
     );
     let marker = "    // __GKR_LAYER_CLAIMS_CONSTANTS__";
     assert_eq!(gkr.matches(marker).count(), 1);
@@ -659,8 +699,23 @@ fn render(
     gkr = set_const(
         &gkr,
         "__TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET",
-        decoder.timestamp_pad_byte_offset,
+        decoder.timestamp_pad_byte_offset.expr(),
         &mut assigned,
+    );
+    // The lengths of the GKR section: the decoder ends its two walks on them, and the WHIR
+    // stream starts where the section ends in the calldata.
+    for (name, value) in [
+        ("__TEMPLATE_GKR_CALLDATA_BYTES", &decoder.calldata_bytes),
+        ("__TEMPLATE_GKR_IMAGE_BYTES", &decoder.image_bytes),
+    ] {
+        gkr = set_const(&gkr, name, value.expr(), &mut assigned);
+    }
+    for (name, value) in &decoder.constants {
+        gkr = set_const(&gkr, name, value.expr(), &mut assigned);
+    }
+    assert!(
+        GKR_TEMPLATE.contains("whir_verify(__TEMPLATE_GKR_CALLDATA_BYTES)"),
+        "gkr.sol must start the WHIR stream at the end of the calldata's GKR section"
     );
     // The generated template length and the decoder's image prefix share one layout.
     assert!(gkr.lines().any(|line| const_decl_name(line)
@@ -671,6 +726,66 @@ fn render(
             &gkr,
             &format!("__TEMPLATE_INITS_TEARDOWNS_TOP_BITS_{i}"),
             tb,
+            &mut assigned,
+        );
+    }
+    // Recursion chain state: the register layout, the permitted milestones of the soundness
+    // mode and the depth bound are all definitions of `full_statement_verifier`.
+    const {
+        // gkr.sol sums the counters up to the milestones register, all in the register file
+        assert!(
+            RECURSION_CHAIN_MILESTONES_REGISTER
+                == RECURSION_CHAIN_STATE_FIRST_REGISTER + RECURSION_CHAIN_COUNTERS
+        );
+        assert!(RECURSION_CHAIN_MILESTONES_REGISTER < super::NUM_REGISTERS);
+        // the pinned counter is one of the summed ones
+        assert!(
+            RECURSION_CHAIN_COMPRESSION_COUNTER_REGISTER >= RECURSION_CHAIN_STATE_FIRST_REGISTER
+        );
+        assert!(RECURSION_CHAIN_COMPRESSION_COUNTER_REGISTER < RECURSION_CHAIN_MILESTONES_REGISTER);
+    }
+    let compression_proofs = compression_proofs_on_l1(soundness_mode);
+    let chain_milestones = ChainMilestones::permitted_on_l1(soundness_mode);
+    assert!(
+        chain_milestones[0] != chain_milestones[1],
+        "the permitted chain milestones must be two distinct states"
+    );
+    for milestones in chain_milestones {
+        assert!(
+            milestones.num_proofs() + compression_proofs <= MAX_RECURSION_LAYERS_ON_L1,
+            "the recursion layer bound excludes the permitted chain {milestones:?}"
+        );
+    }
+    for (name, value) in [
+        (
+            "__TEMPLATE_CHAIN_STATE_FIRST_REGISTER",
+            RECURSION_CHAIN_STATE_FIRST_REGISTER,
+        ),
+        ("__TEMPLATE_CHAIN_COUNTERS", RECURSION_CHAIN_COUNTERS),
+        (
+            "__TEMPLATE_CHAIN_MILESTONES_REGISTER",
+            RECURSION_CHAIN_MILESTONES_REGISTER,
+        ),
+        (
+            "__TEMPLATE_CHAIN_COMPRESSION_COUNTER_REGISTER",
+            RECURSION_CHAIN_COMPRESSION_COUNTER_REGISTER,
+        ),
+        (
+            "__TEMPLATE_CHAIN_COMPRESSION_PROOFS",
+            compression_proofs as usize,
+        ),
+        (
+            "__TEMPLATE_MAX_RECURSION_LAYERS",
+            MAX_RECURSION_LAYERS_ON_L1 as usize,
+        ),
+    ] {
+        gkr = set_const(&gkr, name, value, &mut assigned);
+    }
+    for (i, milestones) in chain_milestones.iter().enumerate() {
+        gkr = set_const(
+            &gkr,
+            &format!("__TEMPLATE_CHAIN_MILESTONES_{i}"),
+            milestones.to_register_value(),
             &mut assigned,
         );
     }
@@ -702,8 +817,8 @@ fn render(
     );
 
     // The GKR half reads the decoded GKR image (every calldata access rewritten; the absolute
-    // preimage readers add IMAGE_PTR() in the template), the decoder is the only GKR calldata
-    // reader, and the WHIR stream starts after the calldata's GKR section.
+    // preimage readers add IMAGE_PTR() in the template), and the decoder is the only GKR
+    // calldata reader.
     let gkr = {
         let gkr = calldata_decoder::calldata_reads_to_image_reads(&gkr);
         let marker = "        // __CALLDATA_DECODER__\n";
@@ -712,9 +827,7 @@ fn render(
             1,
             "gkr.sol misses the calldata decoder marker"
         );
-        assert_eq!(gkr.matches("__WHIR_START__").count(), 1);
         gkr.replace(marker, &decoder.yul)
-            .replace("__WHIR_START__", &decoder.calldata_bytes.to_string())
     };
 
     // 3. WHIR half: inject the per-round fold/query/PoW schedule generated from `wc`, then

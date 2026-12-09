@@ -148,15 +148,16 @@ contract WhirVerifier {
         function cd_digest(cp) -> d {
             d := and(calldataload(cp), __TEMPLATE_DIGEST_MASK)
         }
-        // PoW preimage: seed32 || BE nonce8 = 40 bytes. 256 is the digest bit width.
+        // PoW preimage: seed32 || BE nonce of POW_NONCE_BYTES (declared in gkr.sol). 256 is the
+        // digest bit width.
         function verify_pow(cp, pow_bits) -> next_cd {
-            // the 40-byte hash covers the seed and the word's leading 8-byte BE nonce; the rest of the
+            // the hash covers the seed and the word's leading BE nonce; the rest of the
             // word stays behind, and every later absorb writes the bytes it hashes
             mstore(add(__TEMPLATE_WHIR_SEED_PTR, 32), calldataload(cp))
-            let h := keccak256(__TEMPLATE_WHIR_SEED_PTR, 40)
+            let h := keccak256(__TEMPLATE_WHIR_SEED_PTR, add(32, POW_NONCE_BYTES))
             mstore(__TEMPLATE_WHIR_SEED_PTR, h)
             sink2(shr(sub(256, pow_bits), h), 0)
-            next_cd := add(cp, 8)
+            next_cd := add(cp, POW_NONCE_BYTES)
         }
         // Draw `num_q` query indices exactly as the prover's `draw_query_bits`:
         // squeeze `padded` little-endian u32 words from the seed (8 words per

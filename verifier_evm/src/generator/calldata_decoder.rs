@@ -7,7 +7,7 @@ use cs::gkr_compiler::GKRCircuitArtifact;
 use field::Proth120;
 use prover::merkle_trees::keccak256_hash_leafs::KECCAK256_MERKLE_DIGEST_BYTES as DIGEST_BYTES;
 
-use super::{preimage::PreimageLayout, NUM_REGISTERS};
+use super::{preimage::PreimageLayout, Lit, NUM_REGISTERS};
 use crate::encoding::{fe_run_len, ts_run_len, Geometry};
 
 /// Memory address of the decoded GKR image, as the Yul expression the rewritten readers use.
@@ -18,19 +18,26 @@ pub(crate) const IMAGE_PTR: &str = "IMAGE_PTR()";
 pub(crate) const FACTORED_ROUND_SLOT_BYTES: usize = 32;
 
 /// GKR output lines (5 output types × [read/num, write/den]).
-const GKR_OUTPUTS: usize = 10;
+pub(crate) const GKR_OUTPUTS: usize = 10;
+
+/// Bytes of a PoW nonce in the calldata and in the image (`POW_NONCE_BYTES` in gkr.sol).
+pub(crate) const POW_NONCE_BYTES: usize = 8;
 
 /// The decoder's layout: every run of the calldata's GKR section in stream order with its
 /// destination in the decoded GKR image.
 pub(crate) struct GkrDecoder {
     pub yul: String,
     pub preimage: PreimageLayout,
-    /// Length of the decoded GKR image.
-    pub image_bytes: usize,
-    /// Length of the calldata's GKR section (the WHIR stream starts here).
-    pub calldata_bytes: usize,
+    /// Length of the decoded GKR image (`__TEMPLATE_GKR_IMAGE_BYTES`).
+    pub image_bytes: Lit,
+    /// Length of the calldata's GKR section (`__TEMPLATE_GKR_CALLDATA_BYTES`): the WHIR stream
+    /// starts here.
+    pub calldata_bytes: Lit,
     /// Calldata byte offset of the last byte in the packed timestamp run.
-    pub timestamp_pad_byte_offset: usize,
+    pub timestamp_pad_byte_offset: Lit,
+    /// The other `__TEMPLATE_*` constants that the decoder reads: calldata offsets and counts
+    /// of the stream that no constant of the GKR or WHIR half already names.
+    pub constants: Vec<(&'static str, Lit)>,
 }
 
 /// `calldataload(x)` → `mload(x)`, `calldatacopy(d, x, n)` → `mcopy(d, x, n)`: the wrap
@@ -127,6 +134,7 @@ pub(crate) fn gkr_decoder(
     circuit: &GKRCircuitArtifact<Proth120>,
     params: &Geometry,
     top_bits: &[u32],
+    layer_claim_counts: &[usize],
 ) -> GkrDecoder {
     let num_top_bits = top_bits.len();
     assert!(
@@ -162,6 +170,41 @@ pub(crate) fn gkr_decoder(
         })
         .collect();
     assert!(widths.iter().all(|w| *w < 1 << 16) && widths.len() <= 16);
+    // The decoder names the widths by the constants of the GKR half: the at-point lanes of
+    // layer l > 0 are the claims that layer l - 1 batches (`__TEMPLATE_GKR_LAYER_{l-1}_CLAIMS`),
+    // and layer 0 has the base columns. Run `i` of the stream is layer `layers - 1 - i`.
+    let layers = widths.len();
+    assert_eq!(layer_claim_counts.len(), layers);
+    let run_lanes: Vec<String> = (0..layers)
+        .map(|run| {
+            let layer = layers - 1 - run;
+            if layer > 0 {
+                assert_eq!(
+                    widths[run],
+                    layer_claim_counts[layer - 1],
+                    "layer {layer} width differs from the claims of the layer below"
+                );
+                format!("__TEMPLATE_GKR_LAYER_{}_CLAIMS", layer - 1)
+            } else {
+                "add(__TEMPLATE_WHIR_NUM_MEMWIT, __TEMPLATE_WHIR_NUM_SETUP)".to_owned()
+            }
+        })
+        .collect();
+    // one 256-bit word, run i in bits [16i, 16i + 16): an expression of constants only
+    let mut run_lanes_word = String::new();
+    for (run, lanes) in run_lanes.iter().enumerate() {
+        let term = if run == 0 {
+            lanes.clone()
+        } else {
+            format!("shl({}, {lanes})", 16 * run)
+        };
+        let indent = "                ";
+        if run + 1 < layers {
+            run_lanes_word.push_str(&format!("{indent}or({term},\n"));
+        } else {
+            run_lanes_word.push_str(&format!("{indent}{term}{}", ")".repeat(layers - 1)));
+        }
+    }
     // (element count, is a factored-round run): a factored-round run of k (b, c) pairs keeps one
     // image slot (its bit offset); an FE run keeps its lanes, two per word.
     let mut runs: Vec<(usize, bool)> = vec![(GKR_OUTPUTS << e, false)];
@@ -173,21 +216,39 @@ pub(crate) fn gkr_decoder(
         runs.push((2 * t, true));
         runs.push((*w, false));
     }
-    let calldata_bytes =
-        preimage_in_calldata + 8 + runs.iter().map(|(n, _)| fe_run_len(*n)).sum::<usize>() + 8;
-    let image_bytes = preimage_in_image
-        + 8
-        + runs
-            .iter()
-            .map(|&(n, factored)| {
-                if factored {
-                    FACTORED_ROUND_SLOT_BYTES
-                } else {
-                    (n >> 1) * 32 + 16 * (n & 1)
-                }
-            })
-            .sum::<usize>()
-        + 8;
+    // Both lengths are generated constants, spelled by their parts: the preimage, the external
+    // PoW nonce, all the runs, the WHIR batching PoW nonce.
+    let lit = |v: usize| Lit::num(v as u128);
+    let nonce = lit(POW_NONCE_BYTES);
+    let runs_in_calldata: usize = runs.iter().map(|(n, _)| fe_run_len(*n)).sum();
+    let runs_in_image: usize = runs
+        .iter()
+        .map(|&(n, factored)| {
+            if factored {
+                FACTORED_ROUND_SLOT_BYTES
+            } else {
+                (n >> 1) * 32 + 16 * (n & 1)
+            }
+        })
+        .sum();
+    // wire preimage: the register values, the packed timestamps, the wire cap
+    let timestamps_offset = lit(4).mul(&lit(NUM_REGISTERS));
+    let memory_cap_offset = timestamps_offset.add(&lit(ts_run_len(NUM_REGISTERS + 1)));
+    let wire_preimage = memory_cap_offset.add(&preimage.wire_cap_bytes);
+    assert_eq!(wire_preimage.value as usize, preimage_in_calldata);
+    let calldata_bytes = wire_preimage
+        .add(&nonce)
+        .add(&lit(runs_in_calldata))
+        .add(&nonce);
+    let image_bytes = preimage
+        .total
+        .add(&nonce)
+        .add(&lit(runs_in_image))
+        .add(&nonce);
+    assert_eq!(
+        image_bytes.value as usize,
+        preimage_in_image + POW_NONCE_BYTES + runs_in_image + POW_NONCE_BYTES
+    );
     // decode_run handles an odd element count only if some FE run has one.
     let odd_runs = runs.iter().any(|&(n, factored)| !factored && n & 1 == 1);
     let odd_tail = if odd_runs {
@@ -200,44 +261,62 @@ pub(crate) fn gkr_decoder(
     } else {
         ""
     };
-    // one 256-bit word, layer i in bits [16i, 16i + 16)
-    let widths_word: String = widths.iter().rev().map(|w| format!("{w:04x}")).collect();
     let body = format!(
-        "            // Wire preimage: {preimage_in_calldata} bytes = register u32s + packed timestamps + wire cap.
-            // Decode {outputs} output-evaluation lanes, then layers with k={e}..{t} sumcheck rounds.
-            // Each dimension-reduction boundary has {lines} lanes (two per output polynomial).
-            let cd := {preimage_in_calldata}
+        "            // The runs follow the wire preimage (register u32s, packed timestamps, wire cap).
+            // Decode the output-evaluation lanes, then one factored-round run and the lanes of
+            // its boundary (two per output polynomial) per dimension-reduction layer.
+            let cd := __TEMPLATE_CD_PREIMAGE_BYTES
             let image := __TEMPLATE_GKR_INIT_PREIMAGE_BYTES
-            calldatacopy(add({IMAGE_PTR}, image), cd, 8) // external PoW nonce
-            cd, image := decode_next_run(add(cd, 8), add(image, 8), {outputs})
-            for {{ let k := {e} }} lt(k, {t}) {{ k := add(k, 1) }} {{
+            calldatacopy(add({IMAGE_PTR}, image), cd, POW_NONCE_BYTES) // external PoW nonce
+            cd, image := decode_next_run(add(cd, POW_NONCE_BYTES), add(image, POW_NONCE_BYTES), __TEMPLATE_GKR_OUTPUT_EVAL_LANES)
+            for {{ let k := __TEMPLATE_GKR_OUTPUT_LOG2 }} lt(k, __TEMPLATE_GKR_CIRCUIT_LAYER_ROUNDS) {{ k := add(k, 1) }} {{
                 cd, image := record_factored_run(cd, image, k)
-                cd, image := decode_next_run(cd, image, {lines})
+                cd, image := decode_next_run(cd, image, __TEMPLATE_GKR_BOUNDARY_LANES)
             }}
-            // {layers} circuit layers, top first; each at-point count is a 16-bit descriptor.
-            // widths_word stores layer l in bits 16*l..16*l+16; 0xffff selects that count.
-            for {{ let l := 0 }} lt(l, {layers}) {{ l := add(l, 1) }} {{
-                cd, image := record_factored_run(cd, image, {t})
-                cd, image := decode_next_run(cd, image, and(shr(mul(16, l), 0x{widths_word}), 0xffff))
+            // The circuit layers, top first: a factored-round run, then the at-point lanes.
+            for {{ let l := 0 }} lt(l, __TEMPLATE_GKR_CIRCUIT_LAYERS) {{ l := add(l, 1) }} {{
+                cd, image := record_factored_run(cd, image, __TEMPLATE_GKR_CIRCUIT_LAYER_ROUNDS)
+                cd, image := decode_next_run(cd, image, circuit_layer_lanes(l))
             }}
-            calldatacopy(add({IMAGE_PTR}, image), cd, 8) // WHIR batching PoW nonce
-            // Include the trailing 8-byte nonce: calldata ends at {calldata_bytes}, image at {image_bytes}.
-            if iszero(and(eq(add(cd, 8), {calldata_bytes}), eq(add(image, 8), {image_bytes}))) {{ revert(0, 0) }}
-",
-        outputs = GKR_OUTPUTS << e,
-        lines = 2 * GKR_OUTPUTS,
-        layers = widths.len(),
+            calldatacopy(add({IMAGE_PTR}, image), cd, POW_NONCE_BYTES) // WHIR batching PoW nonce
+            // Include the trailing nonce: both walks end exactly at the generated lengths.
+            if iszero(and(eq(add(cd, POW_NONCE_BYTES), __TEMPLATE_GKR_CALLDATA_BYTES), eq(add(image, POW_NONCE_BYTES), __TEMPLATE_GKR_IMAGE_BYTES))) {{ revert(0, 0) }}
+"
     );
 
-    let ts_off = 4 * NUM_REGISTERS;
-    let cap_off = ts_off + ts_run_len(NUM_REGISTERS + 1);
-    // the pinned top bits as preimage LE u32s, left-aligned in one word
-    let mut top_word = [0u8; 32];
-    for (slot, tb) in top_word.chunks_mut(4).zip(top_bits) {
-        slot.copy_from_slice(&tb.to_le_bytes());
-    }
-    let top_word: String = top_word.iter().map(|b| format!("{b:02x}")).collect();
+    // the packed timestamps end right before the memory cap
+    let timestamp_pad_byte_offset = memory_cap_offset.sub(&lit(1));
+    // The pinned top bits as preimage LE u32s, left-aligned in one word: top bit i is a byte
+    // (the generator checks it), the lowest one of the u32 at word bytes [4i, 4i + 4), which is
+    // a left shift by 248 - 32i bits. An expression of constants only.
+    let top_word = (0..num_top_bits)
+        .map(|i| {
+            format!(
+                "shl({}, __TEMPLATE_INITS_TEARDOWNS_TOP_BITS_{i})",
+                248 - 32 * i
+            )
+        })
+        .reduce(|acc, term| format!("or({acc}, {term})"))
+        .expect("at least one inits/teardowns set");
     let ts_pad = (8 - (38 * (NUM_REGISTERS + 1)) % 8) % 8;
+    let constants = vec![
+        ("__TEMPLATE_CD_TIMESTAMPS_OFFSET", timestamps_offset),
+        ("__TEMPLATE_CD_MEMORY_CAP_OFFSET", memory_cap_offset),
+        ("__TEMPLATE_CD_PREIMAGE_BYTES", wire_preimage),
+        (
+            "__TEMPLATE_CD_TIMESTAMP_PAD_MASK",
+            Lit::pow2(ts_pad as u128).sub(&lit(1)),
+        ),
+        (
+            "__TEMPLATE_GKR_OUTPUT_EVAL_LANES",
+            lit(GKR_OUTPUTS).mul(&Lit::pow2(e as u128)),
+        ),
+        (
+            "__TEMPLATE_GKR_BOUNDARY_LANES",
+            lit(2).mul(&lit(GKR_OUTPUTS)),
+        ),
+        ("__TEMPLATE_GKR_CIRCUIT_LAYERS", lit(layers)),
+    ];
     let layer_checks = (0..circuit.layers.len())
         .map(|i| format!("sumcheck_circuit_layer{i}"))
         .collect::<Vec<_>>()
@@ -297,7 +376,14 @@ pub(crate) fn gkr_decoder(
         function record_factored_run(cd, image, k) -> next_cd, next_image {{
             mstore(add({IMAGE_PTR}, image), shl(3, cd))
             next_cd := run_end(cd, shl(1, k))
-            next_image := add(image, {FACTORED_ROUND_SLOT_BYTES})
+            next_image := add(image, __TEMPLATE_FACTORED_ROUND_SLOT_BYTES)
+        }}
+        // At-point lanes of the run of circuit layer l, top layer first: the claims that the
+        // layer below batches, and the base columns for layer 0. The counts are packed as
+        // 16-bit descriptors, run l in bits [16l, 16l + 16); 0xffff selects one.
+        function circuit_layer_lanes(l) -> n {{
+            n := and(shr(mul(16, l),
+{run_lanes_word}), 0xffff)
         }}
         function cd_load(off) -> w {{
             w := calldataload(off)
@@ -311,7 +397,7 @@ pub(crate) fn gkr_decoder(
         // Masks 0x3fffffffff/0x7ffff select 38/19 bits; bit&7 and bit>>3 address a byte.
         function cd_timestamp(i) -> lo, hi {{
             let bit := mul(38, i)
-            let x := and(shr(sub(218, and(bit, 7)), calldataload(add({ts_off}, shr(3, bit)))), 0x3fffffffff)
+            let x := and(shr(sub(218, and(bit, 7)), calldataload(add(__TEMPLATE_CD_TIMESTAMPS_OFFSET, shr(3, bit)))), 0x3fffffffff)
             lo := shr(19, x)
             hi := and(x, 0x7ffff)
         }}
@@ -343,26 +429,26 @@ pub(crate) fn gkr_decoder(
             }}
             // The packed timestamps end before a byte boundary. The unused low bits of
             // their last byte belong to no timestamp and must be zero for canonical calldata.
-            if and(byte(0, calldataload(__TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET)), {ts_pad_mask:#x}) {{ revert(0, 0) }}
+            if and(byte(0, calldataload(__TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET)), __TEMPLATE_CD_TIMESTAMP_PAD_MASK) {{ revert(0, 0) }}
             // pinned inits/teardowns top bits (the setup cap below overwrites the rest of the word)
-            mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), 0x{top_word})
+            mstore(add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), {top_word})
             extcodecopy(mload(SETUP_ADDRESS_PTR), add({IMAGE_PTR}, __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_SETUP_CAP_CODE_OFFSET, __TEMPLATE_PREIMAGE_CAP_BYTES)
-            // memory cap at calldata byte {cap_off}: {cap} digests of {db} bytes, as preimage LE words and as the WHIR
+            // memory cap: one wire digest per cap entry, as preimage LE words and as the WHIR
             // half's BE base-oracle cap
-            for {{ let i := 0 }} lt(i, {cap}) {{ i := add(i, 1) }} {{
-                let d := cd_digest(add({cap_off}, mul({db}, i)))
+            for {{ let i := 0 }} lt(i, __TEMPLATE_WHIR_CAP) {{ i := add(i, 1) }} {{
+                let d := cd_digest(add(__TEMPLATE_CD_MEMORY_CAP_OFFSET, mul(__TEMPLATE_DIGEST_BYTES, i)))
                 mstore(add({IMAGE_PTR}, add(__TEMPLATE_PREIMAGE_MEMORY_CAP_OFFSET, mul(32, i))), bswap32x8(d))
                 mstore(add(__TEMPLATE_WHIR_BCAP0_PTR, mul(32, i)), d)
             }}
 {body}        }}
-",
-        ts_pad_mask = (1u32 << ts_pad) - 1,
+"
     );
     GkrDecoder {
         yul,
         preimage,
         image_bytes,
         calldata_bytes,
-        timestamp_pad_byte_offset: cap_off - 1,
+        timestamp_pad_byte_offset,
+        constants,
     }
 }

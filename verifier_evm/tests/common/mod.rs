@@ -4,6 +4,9 @@ pub mod pow;
 
 use cs::gkr_compiler::GKRCircuitArtifact;
 use field::Proth120;
+use full_statement_verifier::recursion_chain::{
+    RECURSION_CHAIN_REGISTER_WORDS, RECURSION_CHAIN_STATE_FIRST_REGISTER,
+};
 use prover::definitions::SoundnessMode;
 use prover::gkr::prover::{GKRProof, OperationMode};
 use prover::gkr::prover_config::example_configs::l1_wrap;
@@ -74,6 +77,18 @@ pub fn final_pc(mode: SoundnessMode) -> u32 {
     )
     .expect("wrap FSV image");
     find_binary_exit_point(image.objcopy_binary_words().expect("legacy wrap ROM image"))
+}
+
+/// The recursion chain state that the wrap proof ends with: the counters, then the milestones.
+pub fn chain_state(operation_mode: &OperationMode) -> [u32; RECURSION_CHAIN_REGISTER_WORDS] {
+    let OperationMode::SingleChunk {
+        register_final_state,
+        ..
+    } = operation_mode
+    else {
+        panic!("expected single-chunk operation mode");
+    };
+    std::array::from_fn(|i| register_final_state[RECURSION_CHAIN_STATE_FIRST_REGISTER + i].value)
 }
 
 pub fn contract_path(mode: SoundnessMode, name: &str) -> PathBuf {

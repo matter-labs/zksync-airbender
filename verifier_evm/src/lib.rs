@@ -2,8 +2,10 @@
 //! and flatten a proof into the calldata it consumes.
 //!
 //! [`generate_wrap_verifier`] renders the GKR/WHIR verifier and its setup data contract
-//! from a circuit, ProverConfig, frontier level, wrap top bits and setup data. The source
-//! uses the wrap top bits derived from circuit geometry and the guest address space.
+//! from a circuit, ProverConfig, soundness mode, frontier level, wrap top bits and setup data.
+//! The source uses the wrap top bits derived from circuit geometry and the guest address space,
+//! and accepts only the recursion chain states that `full_statement_verifier::recursion_chain`
+//! permits on L1 for the soundness mode.
 //! The constructor takes the registry and setup addresses, setup runtime hash and final PC.
 //! Proof acceptance reports the verified statement to the selected registry.
 //! Deployment targets Osaka's contract size limits.

@@ -39,19 +39,21 @@ pub fn cpu_setup_committer(
 }
 
 /// Statically derive a program's exit PC: the address of the final opcode of
-/// the unique [`riscv_common::EXIT_SEQUENCE`] occurrence in the binary. This
+/// the unique [`riscv_common::EXIT_TAIL_SEQUENCE`] occurrence in the binary,
+/// the tail that every exit function of `riscv_common` ends with. This
 /// is the `final_pc` a completed execution of the program ends on, and the
-/// value hashed into the program's `end_params`.
+/// value hashed into the program's `end_params`. A program that links more
+/// than one exit function has more than one tail, and is rejected.
 ///
 /// Moved from the retired `execution_utils` crate (input is words rather
 /// than bytes).
 pub fn find_binary_exit_point(binary: &[u32]) -> u32 {
     let mut candidates = vec![];
     for (start_offset, window) in binary
-        .windows(riscv_common::EXIT_SEQUENCE.len())
+        .windows(riscv_common::EXIT_TAIL_SEQUENCE.len())
         .enumerate()
     {
-        if window == riscv_common::EXIT_SEQUENCE {
+        if window == riscv_common::EXIT_TAIL_SEQUENCE {
             candidates.push(start_offset);
         }
     }
@@ -62,7 +64,7 @@ pub fn find_binary_exit_point(binary: &[u32]) -> u32 {
         candidates.len()
     );
     let final_pc =
-        (candidates[0] + riscv_common::EXIT_SEQUENCE.len() - 1) * core::mem::size_of::<u32>();
+        (candidates[0] + riscv_common::EXIT_TAIL_SEQUENCE.len() - 1) * core::mem::size_of::<u32>();
     final_pc as u32
 }
 

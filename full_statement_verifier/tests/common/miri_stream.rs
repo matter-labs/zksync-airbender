@@ -4,7 +4,12 @@
 #[path = "miri_mock.rs"]
 mod miri_mock;
 
+use full_statement_verifier::recursion_chain::RECURSION_CHAIN_REGISTER_WORDS;
 use full_statement_verifier::verifier_common::prover::definitions::SoundnessMode;
+
+/// Output of a statement: registers 10-25, then the recursion chain state (registers 26-29).
+pub type StatementOutput = ([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]);
+const OUTPUT_WORDS: usize = 16 + RECURSION_CHAIN_REGISTER_WORDS;
 
 #[derive(Clone, Copy)]
 pub enum Chain {
@@ -22,7 +27,7 @@ pub struct Selection {
 }
 
 impl Selection {
-    pub fn verify(self, nds: &mut (impl Iterator<Item = u32> + Send + Sync)) -> [u32; 16] {
+    pub fn verify(self, nds: &mut (impl Iterator<Item = u32> + Send + Sync)) -> StatementOutput {
         use full_statement_verifier::verifier_common::{
             errors::DebugErrorCreator, USE_REDUCED_BLAKE2_ROUNDS,
         };
@@ -62,19 +67,21 @@ impl Selection {
     }
 }
 
-pub fn encode(expected: &[u32; 16], nds: &[u32]) -> Vec<u8> {
-    let mut input = Vec::with_capacity(4 * (expected.len() + nds.len()));
-    for word in expected.iter().chain(nds) {
+pub fn encode(expected: &StatementOutput, nds: &[u32]) -> Vec<u8> {
+    let (registers, counters) = expected;
+    let mut input = Vec::with_capacity(4 * (OUTPUT_WORDS + nds.len()));
+    for word in registers.iter().chain(counters).chain(nds) {
         input.extend_from_slice(&word.to_le_bytes());
     }
     input
 }
 
-pub fn decode(input: &[u8]) -> ([u32; 16], impl Iterator<Item = u32> + '_) {
+pub fn decode(input: &[u8]) -> (StatementOutput, impl Iterator<Item = u32> + '_) {
     let (bytes, remainder) = input.as_chunks::<4>();
     assert!(remainder.is_empty(), "partial input word");
-    assert!(bytes.len() >= 16, "missing output words");
+    assert!(bytes.len() >= OUTPUT_WORDS, "missing output words");
     let mut words = bytes.iter().map(|b| u32::from_le_bytes(*b));
-    let expected = core::array::from_fn(|_| words.next().unwrap());
-    (expected, words)
+    let registers = core::array::from_fn(|_| words.next().unwrap());
+    let counters = core::array::from_fn(|_| words.next().unwrap());
+    ((registers, counters), words)
 }

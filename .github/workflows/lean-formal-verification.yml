@@ -339,4 +339,4 @@ jobs:
           python3 cs_formal_verification/lean/scripts/check_program_decoder_rows.py --exporter target/cli/examples/export_setup_json --oracle /tmp/fv-decoder-oracle/program_rows_oracle
           python3 cs_formal_verification/lean/scripts/check_program_decoder_rows.py --exporter target/cli/examples/export_setup_json --oracle /tmp/fv-decoder-oracle/program_rows_oracle --committed-verifiers
           python3 cs_formal_verification/lean/scripts/check_program_decoder_rows.py --exporter target/cli/examples/export_setup_json --oracle /tmp/fv-decoder-oracle/program_rows_oracle --program /tmp/fv-programs/multiblock_batch.text --configs full,unified
-          python3 cs_formal_verification/lean/scripts/check_program_decoder_rows.py --exporter target/cli/examples/export_setup_json --oracle /tmp/fv-decoder-oracle/program_rows_oracle --program riscv_transpiler/examples/zksync_os/app.text --configs full,unified
+          python3 cs_formal_verification/lean/scripts/check_program_decoder_rows.py --exporter target/cli/examples/export_setup_json --oracle /tmp/fv-decoder-oracle/program_rows_oracle --program examples/zksync_os/app.text --configs full

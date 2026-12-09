@@ -176,7 +176,7 @@ macro_rules! generate_transpiler_tests {
 verifier_common::gkr_fixture_circuits!(generate_transpiler_tests);
 
 /// The add/sub verifier guest built with the zero-knowledge masking exit
-/// (`riscv_common::finish_execution_recursion_extended`), on the same proof as the plain test.
+/// (`riscv_common::exit_execution_recursion_zk_extended`), on the same proof as the plain test.
 /// The oracle is a `GuestSource`: the proof as its input words, and a `QueryDispatcher` with the
 /// masking responder, which has to answer the masking query of the exit sequence.
 #[test]
@@ -187,7 +187,7 @@ fn add_sub_lui_auipc_mop_ethproofs_soundcalc_zk_masking_exit() {
         MIN_FRESH_STORES_PER_ADDRESS_CHUNK, MIN_MASKING_CYCLES, PC_LOW_LIMB_SPAN_BYTES,
     };
     use riscv_transpiler::oracle::zk_masking::{
-        MaskingMemoryLayout, MaskingResponder, RECURSION_EXIT_TAIL_SEQUENCE,
+        MaskingMemoryLayout, MaskingResponder, EXIT_TAIL_SEQUENCE,
     };
     use riscv_transpiler::oracle::{GuestSource, QueryDispatcher, RunMode};
 
@@ -251,17 +251,17 @@ fn add_sub_lui_auipc_mop_ethproofs_soundcalc_zk_masking_exit() {
     assert!(!non_determinism.oracle.has_pending_response());
     assert!(non_determinism.oracle.is_connected());
 
-    // registers: the verifier's success in x10, zeroes up to x25, the counters in x26-x28, and
+    // registers: the verifier's success in x10, zeroes up to x25, the counters in x26-x29, and
     // nothing of the masking randomness anywhere else
     let registers: Vec<u32> = state.registers.iter().map(|r| r.value).collect();
     assert_eq!(registers[10], 1);
     assert!(registers[11..26].iter().all(|value| *value == 0));
-    assert_eq!(registers[26..29], [0x11, 0x22, 0x33]);
+    assert_eq!(registers[26..30], [0x11, 0x22, 0x33, 0x44]);
     assert!(registers[..10].iter().all(|value| *value == 0));
-    assert!(registers[29..].iter().all(|value| *value == 0));
+    assert!(registers[30..].iter().all(|value| *value == 0));
 
     // the execution ends on the explicit loop of the new exit tail
-    let tail = RECURSION_EXIT_TAIL_SEQUENCE;
+    let tail = EXIT_TAIL_SEQUENCE;
     let tail_starts: Vec<usize> = binary
         .windows(tail.len())
         .enumerate()

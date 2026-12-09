@@ -45,6 +45,7 @@ use full_statement_verifier::host_utils::{
     FsvRecursionChain,
 };
 use full_statement_verifier::program_proof::ProgramProof;
+use full_statement_verifier::recursion_chain::{VerifiedProof, RECURSION_CHAIN_REGISTER_WORDS};
 pub use l1_wrap::L1Bundle;
 use l1_wrap::{
     advance_l1_wrap, validate_artifact_envelope, validate_compression_proof, L1_WRAP_KIND,
@@ -432,6 +433,9 @@ struct RecursionState {
     proof: ProgramProof,
     setups: Setups,
     chain_end_params: Vec<[u32; 8]>,
+    /// The recursion chain that a verifier of `proof` outputs: the chain that `proof` itself
+    /// carries, with the program of `proof` recorded.
+    chain: FsvRecursionChain,
     /// Whether `proof` is a base-layer proof (drives fsv-program selection and
     /// stream/verification flavor).
     input_is_base: bool,
@@ -439,13 +443,46 @@ struct RecursionState {
     program_cycles: u64,
 }
 
-fn rebuild_chain(chain_end_params: &[[u32; 8]]) -> Result<FsvRecursionChain, String> {
-    let (first, rest) = chain_end_params
+/// A proven layer of the pipeline as its verifier sees it: the end parameters of the layer's
+/// program, and the machine it was proven on, which selects the statement that verifies it and
+/// with it the kind of proof that the statement names to the recursion chain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ChainLayer {
+    machine: SetupMachine,
+    end_params: [u32; 8],
+}
+
+fn layers_end_params(layers: &[ChainLayer]) -> Vec<[u32; 8]> {
+    layers.iter().map(|layer| layer.end_params).collect()
+}
+
+/// Mirror of what the verifier of a proof made on `machine` does to the recursion chain: it
+/// advances the chain with the kind of proof of `machine`, and the chain finds the position
+/// of the program. The verifier asserts the walk inside the proven execution; here a step
+/// outside of it is an error, raised before a layer that can not be verified is proven.
+fn record_chain_layer(
+    chain: &mut FsvRecursionChain,
+    machine: SetupMachine,
+    end_params: &[u32; 8],
+) -> Result<(), String> {
+    let verified_proof = machine
+        .verified_proof()
+        .ok_or_else(|| format!("a {machine:?} program can only start a recursion chain"))?;
+    chain
+        .try_advance(verified_proof, end_params)
+        .map_err(|error| {
+            format!("recursion chain can not continue with a {machine:?} program: {error:?}")
+        })
+}
+
+/// Reconstruct the chain for a layer history, which collapses standard unified rounds to one entry.
+fn rebuild_chain(layers: &[ChainLayer]) -> Result<FsvRecursionChain, String> {
+    let (first, rest) = layers
         .split_first()
         .ok_or_else(|| "artifact chain_end_params is empty".to_string())?;
-    let mut chain = FsvRecursionChain::begin(first);
-    for end_params in rest {
-        chain.extend(end_params);
+    let mut chain = FsvRecursionChain::begin(&first.end_params);
+    for layer in rest {
+        record_chain_layer(&mut chain, layer.machine, &layer.end_params)?;
     }
     Ok(chain)
 }
@@ -582,7 +619,6 @@ fn advance_compression_stages(
         unified_recursion_has_converged(&state.proof),
         "compression seed must be a converged unified proof"
     );
-    let mut chain = rebuild_chain(&state.chain_end_params).expect("compression seed has a chain");
     for (layer, &(role, profile, instances)) in compression_schedule(mode).iter().enumerate() {
         let (bin, text) = fsv.compression_program(role);
         let spec = compression_stage(role, profile);
@@ -605,9 +641,10 @@ fn advance_compression_stages(
         setups::validate_setups_cap_size(&setups, profile.config(mode).cap_size)
             .unwrap_or_else(|error| panic!("compression layer {layer}: {error}"));
         state.timings.compression_ms.push(elapsed_ms(start));
-        proof.set_recursion_chain(&chain);
+        proof.set_recursion_chain(&state.chain);
         let end_params = compute_end_params(&setups, proof.final_pc);
-        chain.extend(&end_params);
+        record_chain_layer(&mut state.chain, spec.setup_machine, &end_params)
+            .unwrap_or_else(|error| panic!("compression layer {layer}: {error}"));
         state.chain_end_params.push(end_params);
         log::info!(
             "compression layer {layer} ({profile:?}) proved ({} cycles)",
@@ -765,8 +802,6 @@ fn advance_standard_stages(
         return state;
     }
 
-    let mut chain =
-        rebuild_chain(&state.chain_end_params).expect("recursion state has a base layer");
     let unrolled_layers = recursion_unrolled_layers();
     let switch_cycles = unrolled_layers.is_none().then(unified_switch_cycles);
 
@@ -814,10 +849,11 @@ fn advance_standard_stages(
         });
         state.timings.unrolled_recursion_ms.push(elapsed_ms(start));
         layers_proved += 1;
-        new_proof.set_recursion_chain(&chain);
+        new_proof.set_recursion_chain(&state.chain);
 
         let end_params = compute_end_params(&new_setups, new_proof.final_pc);
-        chain.extend(&end_params);
+        record_chain_layer(&mut state.chain, SetupMachine::UnrolledReduced, &end_params)
+            .unwrap_or_else(|error| panic!("unrolled recursion layer {layers_proved}: {error}"));
         state.chain_end_params.push(end_params);
         state.proof = new_proof;
         state.setups = new_setups;
@@ -852,9 +888,10 @@ fn advance_standard_stages(
         profile: ProofProfile::Standard,
     });
     state.timings.unified_recursion_ms.push(elapsed_ms(start));
-    bridge_proof.set_recursion_chain(&chain);
+    bridge_proof.set_recursion_chain(&state.chain);
     let bridge_end_params = compute_end_params(&bridge_setups, bridge_proof.final_pc);
-    chain.extend(&bridge_end_params);
+    record_chain_layer(&mut state.chain, SetupMachine::Unified, &bridge_end_params)
+        .unwrap_or_else(|error| panic!("bridge layer: {error}"));
     state.chain_end_params.push(bridge_end_params);
     log::info!(
         "bridge proved in unified mode ({} cycles)",
@@ -881,10 +918,11 @@ fn advance_standard_stages(
             profile: ProofProfile::Standard,
         });
         state.timings.unified_recursion_ms.push(elapsed_ms(start));
-        new_proof.set_recursion_chain(&chain);
+        new_proof.set_recursion_chain(&state.chain);
         let end_params = compute_end_params(&new_setups, new_proof.final_pc);
-        chain.extend(&end_params);
-        // Verification models repeated rounds of the final program as one chain entry.
+        record_chain_layer(&mut state.chain, SetupMachine::Unified, &end_params)
+            .unwrap_or_else(|error| panic!("unified recursion round {rounds}: {error}"));
+        // The history lists repeated rounds of the final program once; the chain counts them.
         if state.chain_end_params.last() != Some(&end_params) {
             state.chain_end_params.push(end_params);
         }
@@ -1120,6 +1158,7 @@ impl ProgramProver {
             proof,
             setups,
             chain_end_params: vec![base_end_params],
+            chain: FsvRecursionChain::begin(&base_end_params),
             input_is_base: true,
             timings: ProofTimingsMs {
                 total_ms: 0,
@@ -1165,6 +1204,7 @@ impl ProgramProver {
             proof: artifact.proof,
             setups: artifact.setups,
             chain_end_params: artifact.chain_end_params,
+            chain: artifact.chain,
             input_is_base,
             timings: artifact.timings_ms,
             program_cycles: artifact.program_cycles,
@@ -1209,7 +1249,6 @@ fn finalize_artifact(
         state.timings.l1_wrap_ms
     );
 
-    let chain = rebuild_chain(&state.chain_end_params).expect("chain history is non-empty");
     ProofArtifact {
         schema_version: ARTIFACT_SCHEMA_VERSION,
         security_level: COMPILED_SECURITY_LEVEL,
@@ -1223,8 +1262,7 @@ fn finalize_artifact(
         timings_ms: state.timings,
         proof_counts: ProofCounts::from_proof(&state.proof),
         chain_end_params: state.chain_end_params,
-        chain_hash: chain.hash(),
-        chain_preimage: chain.preimage(),
+        chain: state.chain,
         // Keep the fixed stage-mode tags in the artifact schema.
         blake_unrolled: BlakeMode::Compression.tag().to_string(),
         blake_bridge: BlakeMode::Compression.tag().to_string(),
@@ -1261,7 +1299,7 @@ pub fn unified_verification_chain_hashes_in_mode(
             final_blake.tag(),
             &mut recomputed_end_params(&loaded, &worker, mode),
         )?;
-        *hash = rebuild_chain(&expected)?.hash();
+        *hash = rebuild_chain(&expected)?.record().0;
     }
     Ok(hashes)
 }
@@ -1499,11 +1537,11 @@ fn verify_accepted_artifact(
 
 fn verify_against_chain(
     artifact: &ProofArtifact,
-    expected: &[[u32; 8]],
+    expected: &[ChainLayer],
     expected_mode: SoundnessMode,
     trusted_setups: Option<&Setups>,
 ) -> Result<[u32; 16], String> {
-    if expected != artifact.chain_end_params {
+    if layers_end_params(expected) != artifact.chain_end_params {
         return Err(
             "artifact chain_end_params do not match the trusted per-layer end-params".to_string(),
         );
@@ -1515,11 +1553,14 @@ fn verify_against_chain(
         );
     }
     let expected_chain = rebuild_chain(expected)?;
+    if artifact.chain.end_params() != expected_chain.end_params() {
+        return Err("artifact chain does not match the trusted per-layer end-params".to_string());
+    }
 
     // The claim shape decides the statement flavor: a single layer is a
     // base-layer statement (no recursion chain in the stream).
     let is_base = expected.len() == 1;
-    let output = match artifact.target {
+    let (output, chain_state) = match artifact.target {
         ProofTarget::Base | ProofTarget::RecursionUnrolled => native_verify_unrolled_in_mode(
             build_unrolled_stream(
                 &artifact.setups,
@@ -1548,8 +1589,33 @@ fn verify_against_chain(
         ),
     }
     .map_err(|error| format!("NativeVerificationFailed: {error}"))?;
-    ensure_recursion_chain_binds_program(&output, &expected_chain.hash())?;
+    let (expected_digest, expected_state) = expected_chain.record();
+    ensure_recursion_chain_binds_program(&output, &expected_digest)?;
+    ensure_recursion_chain_state(&artifact.chain, expected_state, chain_state)?;
     Ok(output)
+}
+
+fn ensure_recursion_chain_state(
+    artifact_chain: &FsvRecursionChain,
+    mut expected_state: [u32; RECURSION_CHAIN_REGISTER_WORDS],
+    chain_state: [u32; RECURSION_CHAIN_REGISTER_WORDS],
+) -> Result<(), String> {
+    if chain_state != artifact_chain.record().1 {
+        return Err(
+            "recursion chain state proven by the proof does not match the artifact chain"
+                .to_string(),
+        );
+    }
+    let unified_rounds = &mut expected_state[1];
+    if *unified_rounds != 0 {
+        *unified_rounds = chain_state[1].max(*unified_rounds);
+    }
+    if chain_state != expected_state {
+        return Err(format!(
+            "RecursionChainHistoryMismatch: proven state {chain_state:?} does not match the artifact history {expected_state:?}"
+        ));
+    }
+    Ok(())
 }
 
 // ==============================================================================
@@ -1568,10 +1634,11 @@ fn verify_against_chain(
 // CLAIM of the pipeline shape: they select among trusted binaries and trusted
 // derivations, so lying about them makes the comparison fail.
 
-/// The reduced-machine exit sequence every provable program ends with.
-/// Statically derive the program's exit PC (thin fallible wrapper over
-/// `setups::program_setups::find_binary_exit_point`, which panics on a
-/// malformed binary).
+/// Statically derive the program's exit PC: the loop that ends the exit tail
+/// (`riscv_common::EXIT_TAIL_SEQUENCE`), which base programs and recursion
+/// guests share since every exit function of `riscv_common` ends with it.
+/// Thin fallible wrapper over `setups::program_setups::find_binary_exit_point`,
+/// which panics on a binary without exactly one such tail.
 fn find_binary_exit_point(binary: &[u32]) -> Result<u32, String> {
     std::panic::catch_unwind(|| setups::program_setups::find_binary_exit_point(binary))
         .map_err(|_| "binary has no unique exit sequence".to_string())
@@ -1601,6 +1668,26 @@ enum SetupMachine {
     /// Unified reduced machine (bridge + final layers).
     Unified,
     Compression(CompressionProfile),
+}
+
+impl SetupMachine {
+    /// Kind of the proofs made on this machine, as the statement that verifies them names it
+    /// to the recursion chain: the unrolled statement, the unified one with delegation proofs,
+    /// and the two zero-delegation compression ones. A base program is not recorded, it starts
+    /// the chain.
+    const fn verified_proof(self) -> Option<VerifiedProof> {
+        match self {
+            SetupMachine::UnrolledFullUnsigned => None,
+            SetupMachine::UnrolledReduced => Some(VerifiedProof::Unrolled),
+            SetupMachine::Unified => Some(VerifiedProof::UnifiedWithDelegation),
+            SetupMachine::Compression(CompressionProfile::Step) => {
+                Some(VerifiedProof::UnifiedWithoutDelegation)
+            }
+            SetupMachine::Compression(CompressionProfile::Final) => {
+                Some(VerifiedProof::UnifiedWithoutDelegationFinalStep)
+            }
+        }
+    }
 }
 
 /// Recompute the per-program `Setups` map for `(binary, machine)` WITHOUT
@@ -1830,11 +1917,22 @@ fn expected_chain_end_params(
     blake_bridge: &str,
     blake_final: &str,
     end_params: &mut dyn FnMut(ChainProgram) -> Result<[u32; 8], String>,
-) -> Result<Vec<[u32; 8]>, String> {
+) -> Result<Vec<ChainLayer>, String> {
     let unrolled_layers = claimed_unrolled_layers(target, mode, n)?;
 
+    let mut chain_layer = |program: ChainProgram| -> Result<ChainLayer, String> {
+        let machine = match program {
+            ChainProgram::User => SetupMachine::UnrolledFullUnsigned,
+            ChainProgram::Fsv(_, _, _, machine) => machine,
+        };
+        Ok(ChainLayer {
+            machine,
+            end_params: end_params(program)?,
+        })
+    };
+
     let mut expected = Vec::with_capacity(n);
-    expected.push(end_params(ChainProgram::User)?);
+    expected.push(chain_layer(ChainProgram::User)?);
 
     if target == ProofTarget::Base {
         return Ok(expected);
@@ -1848,7 +1946,7 @@ fn expected_chain_end_params(
         } else {
             FsvProgram::UnrolledRecursionLayer
         };
-        expected.push(end_params(ChainProgram::Fsv(
+        expected.push(chain_layer(ChainProgram::Fsv(
             program,
             FsvProfile::Standard,
             unrolled_blake,
@@ -1868,7 +1966,7 @@ fn expected_chain_end_params(
         FsvProgram::UnrolledRecursionLayer
     };
     let bridge_blake = parse_blake_tag(blake_bridge)?;
-    expected.push(end_params(ChainProgram::Fsv(
+    expected.push(chain_layer(ChainProgram::Fsv(
         bridge_program,
         FsvProfile::Standard,
         bridge_blake,
@@ -1877,7 +1975,7 @@ fn expected_chain_end_params(
 
     // Final: fsv_unified_recursion_layer on the unified machine.
     let final_blake = parse_blake_tag(blake_final)?;
-    expected.push(end_params(ChainProgram::Fsv(
+    expected.push(chain_layer(ChainProgram::Fsv(
         FsvProgram::UnifiedRecursionLayer,
         FsvProfile::Standard,
         final_blake,
@@ -1887,7 +1985,7 @@ fn expected_chain_end_params(
     if target >= ProofTarget::Compression {
         for &(role, profile, _) in compression_schedule(mode) {
             let spec = compression_stage(role, profile);
-            expected.push(end_params(ChainProgram::Fsv(
+            expected.push(chain_layer(ChainProgram::Fsv(
                 spec.program,
                 spec.fsv_profile,
                 BlakeMode::BlakeSpecialOpcodes,
@@ -1903,9 +2001,9 @@ fn expected_chain_end_params(
 ///
 /// The cryptographic verifier returns the recursion chain it actually proved
 /// in `output[8..16]`: for a base-layer proof `begin(end_params)`, for a
-/// recursion layer the input chain extended with the verified program's
-/// `end_params` (with the same-program no-op rule — see
-/// `full_statement_verifier::unrolled_proof_statement`). That chain
+/// recursion layer the hash of the input chain with the verified program's
+/// `end_params` recorded at the position of its statement (see
+/// `full_statement_verifier::recursion_chain`). That chain
 /// authenticates the whole tower of verified programs back to the base
 /// program. `expected_chain` is derived from the supplied `--bin`/`--text`
 /// and the checked-in fsv binaries only; if the proof proved a chain for a
@@ -1922,10 +2020,22 @@ fn ensure_recursion_chain_binds_program(
     Ok(())
 }
 
+/// Internal consistency of the untrusted artifact: its chain starts at the base layer of its
+/// history and holds programs of that history only. The positions of the programs are bound by
+/// the verification against the trusted chain.
 fn validate_artifact_chain(artifact: &ProofArtifact) -> Result<(), String> {
-    let chain = rebuild_chain(&artifact.chain_end_params)?;
-    if chain.hash() != artifact.chain_hash || chain.preimage() != artifact.chain_preimage {
-        return Err("artifact chain_hash/chain_preimage do not match chain_end_params".to_string());
+    let history = &artifact.chain_end_params;
+    let (base, programs) = artifact
+        .chain
+        .end_params()
+        .split_first()
+        .expect("a chain has a base element");
+    let consistent = history.first() == Some(base)
+        && programs
+            .iter()
+            .all(|program| *program == [0; 8] || history[1..].contains(program));
+    if !consistent {
+        return Err("artifact chain does not match chain_end_params".to_string());
     }
     Ok(())
 }
@@ -2101,7 +2211,7 @@ mod recursion_binding_tests {
     /// the given `end_params` (the value the verifier authenticates in
     /// `output[8..16]`).
     fn chain_for_program(base_end_params: [u32; 8]) -> [u32; 8] {
-        FsvRecursionChain::begin(&base_end_params).hash()
+        FsvRecursionChain::begin(&base_end_params).record().0
     }
 
     fn verifier_output_with_chain(chain: [u32; 8]) -> [u32; 16] {
@@ -2148,22 +2258,133 @@ mod recursion_binding_tests {
         assert!(ensure_recursion_chain_binds_program(&proven_output, &chain_q).is_ok());
     }
 
-    /// The multi-layer chain reconstruction matches the verifier's extension
-    /// rule, including the same-program no-op.
+    fn rebuild_test_history(
+        target: ProofTarget,
+        mode: SoundnessMode,
+        unrolled_layers: usize,
+    ) -> FsvRecursionChain {
+        let fixed_layers = match target {
+            ProofTarget::Base | ProofTarget::RecursionUnrolled => 1,
+            ProofTarget::RecursionUnified => 3,
+            ProofTarget::Compression | ProofTarget::L1 => 6,
+        };
+        let tag = BlakeMode::Compression.tag();
+        let history = expected_chain_end_params(
+            target,
+            mode,
+            fixed_layers + unrolled_layers,
+            tag,
+            tag,
+            tag,
+            &mut |_| Ok([1; 8]),
+        )
+        .unwrap();
+        rebuild_chain(&history).unwrap()
+    }
+
     #[test]
-    fn rebuild_chain_extends_and_deduplicates() {
-        let ep0 = [1u32, 2, 3, 4, 5, 6, 7, 8];
-        let ep1 = [9u32, 10, 11, 12, 13, 14, 15, 16];
+    fn accepts_chain_state_for_artifact_history() {
+        use ProofTarget::*;
 
-        let mut reference = FsvRecursionChain::begin(&ep0);
-        reference.extend(&ep1);
+        for &mode in SoundnessMode::ALL {
+            let base = rebuild_test_history(Base, mode, 0);
+            assert_eq!(
+                ensure_recursion_chain_state(&base, base.record().1, [0; 4]),
+                Ok(())
+            );
 
-        let rebuilt = rebuild_chain(&[ep0, ep1]).unwrap();
-        assert_eq!(rebuilt.hash(), reference.hash());
-        // Repeating the same layer's end-params is a no-op, mirroring the
-        // in-circuit rule.
-        let rebuilt_dup = rebuild_chain(&[ep0, ep1, ep1]).unwrap();
-        assert_eq!(rebuilt_dup.hash(), reference.hash());
+            for unrolled_layers in [0, 1, 4] {
+                for target in [RecursionUnrolled, RecursionUnified, Compression, L1] {
+                    let history = rebuild_test_history(target, mode, unrolled_layers);
+                    let (_, state) = history.record();
+                    assert_eq!(ensure_recursion_chain_state(&history, state, state), Ok(()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn accepts_collapsed_standard_unified_rounds_in_artifact_history() {
+        let history = rebuild_test_history(
+            ProofTarget::RecursionUnified,
+            SoundnessMode::PessimisticConjecture,
+            1,
+        );
+        let mut artifact_chain = history;
+        artifact_chain.advance(VerifiedProof::UnifiedWithDelegation, &[1; 8]);
+        assert_eq!(
+            ensure_recursion_chain_state(&artifact_chain, history.record().1, [0, 2, 0, 3]),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn rejects_chain_state_for_mismatching_artifact_history() {
+        let mode = SoundnessMode::PessimisticConjecture;
+        let target = ProofTarget::RecursionUnified;
+        let artifact_chain = rebuild_test_history(target, mode, 2);
+        let mismatching_history = rebuild_test_history(target, mode, 4);
+        let (digest, state) = artifact_chain.record();
+        assert_eq!(digest, mismatching_history.record().0);
+        let err =
+            ensure_recursion_chain_state(&artifact_chain, mismatching_history.record().1, state)
+                .expect_err("artifact history must match the proven chain state");
+        assert!(err.starts_with("RecursionChainHistoryMismatch:"));
+    }
+
+    /// The chain reconstruction follows the verifier's rule: the first proof of a kind goes
+    /// to the lower position of its pair and the next ones to the upper one, a repeat there
+    /// is counted, and another program at a position in use is refused, as is going back.
+    #[test]
+    fn rebuild_chain_walks_by_machine() {
+        let layer = |machine, word: u32| ChainLayer {
+            machine,
+            end_params: [word; 8],
+        };
+        let base = layer(SetupMachine::UnrolledFullUnsigned, 1);
+        let unrolled_base = layer(SetupMachine::UnrolledReduced, 2);
+        let unrolled = layer(SetupMachine::UnrolledReduced, 3);
+        let bridge = layer(SetupMachine::Unified, 4);
+        let unified = layer(SetupMachine::Unified, 5);
+
+        let mut reference = FsvRecursionChain::begin(&base.end_params);
+        reference.advance(VerifiedProof::Unrolled, &unrolled_base.end_params);
+        reference.advance(VerifiedProof::Unrolled, &unrolled.end_params);
+        reference.advance(VerifiedProof::UnifiedWithDelegation, &bridge.end_params);
+        reference.advance(VerifiedProof::UnifiedWithDelegation, &unified.end_params);
+        let history = [base, unrolled_base, unrolled, bridge, unified];
+        let rebuilt = rebuild_chain(&history).unwrap();
+        assert_eq!(rebuilt, reference);
+        // positions 0..=3 in order, after the base
+        let expected_end_params = history.map(|layer| layer.end_params);
+        assert_eq!(rebuilt.end_params()[..history.len()], expected_end_params);
+
+        // a repeat changes the counters and not the hash
+        let repeated = rebuild_chain(&[
+            base,
+            unrolled_base,
+            unrolled,
+            unrolled,
+            bridge,
+            unified,
+            unified,
+        ])
+        .unwrap();
+        assert_eq!(repeated.record().0, reference.record().0);
+        let (_, reference_state) = reference.record();
+        let (_, repeated_state) = repeated.record();
+        assert_eq!(reference_state[..3], [1, 1, 0]);
+        assert_eq!(repeated_state[..3], [2, 2, 0]);
+        assert_eq!(repeated_state[3], reference_state[3]);
+
+        let other_unified = layer(SetupMachine::Unified, 6);
+        assert!(rebuild_chain(&[base, bridge, unified, other_unified])
+            .unwrap_err()
+            .contains("DifferentProgram"));
+        assert!(rebuild_chain(&[base, bridge, unrolled_base])
+            .unwrap_err()
+            .contains("GoingBack"));
+        assert!(rebuild_chain(&[base, base]).is_err());
     }
 
     /// The statically derived exit point matches the reference behavior on a
@@ -2172,13 +2393,13 @@ mod recursion_binding_tests {
     fn find_binary_exit_point_locates_the_exit_loop() {
         let mut binary = vec![0x0000_0013u32; 10]; // nops
         let exit_start = binary.len();
-        binary.extend_from_slice(riscv_common::EXIT_SEQUENCE);
+        binary.extend_from_slice(riscv_common::EXIT_TAIL_SEQUENCE);
         binary.extend_from_slice(&[0u32; 4]);
 
         let exit_pc = find_binary_exit_point(&binary).unwrap();
         assert_eq!(
             exit_pc,
-            ((exit_start + riscv_common::EXIT_SEQUENCE.len() - 1) * 4) as u32,
+            ((exit_start + riscv_common::EXIT_TAIL_SEQUENCE.len() - 1) * 4) as u32,
             "exit PC must be the final self-loop of the exit sequence"
         );
 

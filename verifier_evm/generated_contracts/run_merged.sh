@@ -30,7 +30,9 @@ for mode in pessimistic_conjecture ethproofs_soundcalc; do
     cd "$SCRIPT_DIR/$mode"
     rounds=$(jq -er '.whir_rounds | select(type == "number" and . > 0 and . == floor)' \
       "../../debug_data/$mode/single_tx_calldata_fields.json")
-    set -- merged negative/shifted_frontier_read negative/external_pow negative/batching_pow
+    set -- merged negative/shifted_frontier_read negative/external_pow negative/batching_pow \
+      negative/chain_milestones negative/compression_proofs negative/recursion_layers \
+      negative/recursion_layers_at_bound
     r=0
     while [ "$r" -lt "$rounds" ]; do
       set -- "$@" "negative/query_pow_$r" "negative/folding_pow_$r"

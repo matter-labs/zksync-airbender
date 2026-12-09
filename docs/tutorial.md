@@ -29,7 +29,18 @@ In practice, the programs we prove follow these rules:
 - no `std`
 - no file, network, or host syscalls
 - external input is read through the nondeterminism CSR path
-- final public outputs are reported through the standard success/finish convention used by the examples
+- base programs call `riscv_common::guest_exit_success` to return eight output
+  words, or `guest_exit_error` to abort
+
+Successful execution leaves the program output in x10–x17, the recursion chain
+digest in x18–x25, and the recursion chain state in x26–x29. The state words are
+the counts of extra unrolled layers, standard unified rounds, and recurrent
+compression steps, followed by the milestone mask. `guest_exit_success` zeros
+x18–x29. Recursion guests write the digest and state using
+`exit_execution_recursion_extended` or `exit_execution_recursion_zk_extended`.
+
+Rebuild programs compiled with an earlier `riscv_common`. The prover locates
+the exit PC by requiring exactly one occurrence of `EXIT_TAIL_SEQUENCE`.
 
 If you have only `app.bin`, the CLI will derive `app.text` automatically by replacing the `.bin` suffix with `.text`.
 
@@ -37,7 +48,7 @@ Every command that takes `--bin`/`--text` also accepts `--elf app.elf` instead: 
 
 ## Running a program
 
-`cli run` executes the binary through the transpiler VM and prints the final register outputs:
+`cli run` executes the binary through the transpiler VM and prints x10–x25.
 
 ```shell
 cargo run --release -p cli -- run --bin examples/basic_fibonacci/app.bin --expected-results 144

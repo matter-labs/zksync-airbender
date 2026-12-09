@@ -2,7 +2,7 @@
 #![no_main]
 #![no_builtins]
 
-use riscv_common::{csr_read_word, zksync_os_finish_success};
+use riscv_common::{csr_read_word, guest_exit_success};
 
 extern "C" {
     static mut _sheap: usize;
@@ -234,7 +234,7 @@ unsafe fn workload() -> ! {
         .wrapping_add(tri_out)
         .wrapping_add(xr);
 
-    zksync_os_finish_success(&[sum, slt_acc, sltu_acc, n, seed, blake_out, fma_out, mul_out]);
+    guest_exit_success(&[sum, slt_acc, sltu_acc, n, seed, blake_out, fma_out, mul_out]);
 }
 
 #[inline(never)]
