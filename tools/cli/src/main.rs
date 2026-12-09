@@ -3,7 +3,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use prover_pipeline::{
     default_backend_for_build, deserialize_from_file, load_program_words, serialize_to_file,
     u32_from_hex_string, FsvExit, ProgramProver, ProgramProverConfig, ProgramSource, ProofArtifact,
-    ProofTarget, ProverBackend, RamSize, SoundnessMode,
+    ProofTarget, ProverBackend, RamSize, RecursionPath, SoundnessMode,
 };
 use reqwest::blocking::Client;
 use riscv_transpiler::ir::simple_instruction_set::preprocess_bytecode;
@@ -114,6 +114,12 @@ struct SoundnessArgs {
         default_value = SoundnessMode::DEFAULT.cli_name()
     )]
     soundness_mode: SoundnessMode,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum ChainHashTarget {
+    RecursionUnified,
+    L1,
 }
 
 #[derive(Clone, Debug, ValueEnum)]
@@ -248,6 +254,34 @@ enum Commands {
         zk_compression_exit: bool,
         #[arg(short, long)]
         output: String,
+    },
+    /// Print the recursion chain hashes of a program's proofs, one per recursion path: proofs
+    /// whose base run took 0, 1 or 2+ unrolled recursion layers.
+    ///
+    /// It walks the chains that the pipeline produces up to the L1 wrap, for every number of
+    /// unrolled layers that the L1 verifier of the mode accepts, and prints each distinct chain
+    /// hash once. A chain hash commits to the program at every recorded position of the chain,
+    /// not to how many proofs a position has, so there are three per program, target and mode.
+    /// Progress output goes to stderr, the result alone to stdout.
+    L1ChainHashes {
+        /// Flat ROM image (`objcopy -O binary`); pair with `--text`, or use `--elf` instead.
+        #[arg(short, long, required_unless_present = "elf", conflicts_with = "elf")]
+        bin: Option<String>,
+        /// Text section dump; derived from `--bin` when omitted.
+        #[arg(long, conflicts_with = "elf")]
+        text: Option<String>,
+        /// The linked ELF file, replacing `--bin`/`--text`.
+        #[arg(long)]
+        elf: Option<String>,
+        #[clap(flatten)]
+        soundness: SoundnessArgs,
+        /// Stage whose chain is printed: `l1` is the `auxInput` the EVM verifier reports,
+        /// `recursion-unified` the chain of a final unified-layer proof.
+        #[arg(long, value_enum, default_value = "l1")]
+        target: ChainHashTarget,
+        /// Print a JSON object instead of one line per recursion path.
+        #[arg(long)]
+        json: bool,
     },
     /// Run binary via the transpiler VM.
     Run {
@@ -580,6 +614,24 @@ fn run_cli() {
             .unwrap_or_else(|error| panic!("Trusted parameter construction failed: {error}"));
             prover_pipeline::serialize_to_file(&params, &output);
         }
+        Commands::L1ChainHashes {
+            bin,
+            text,
+            elf,
+            soundness: SoundnessArgs { soundness_mode },
+            target,
+            json,
+        } => {
+            let source = program_source(bin, text, elf);
+            let proof_target = match target {
+                ChainHashTarget::RecursionUnified => ProofTarget::RecursionUnified,
+                ChainHashTarget::L1 => ProofTarget::L1,
+            };
+            let paths =
+                prover_pipeline::recursion_paths_in_mode(&source, soundness_mode, proof_target)
+                    .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
+            print_chain_hashes(&paths, soundness_mode, target, json);
+        }
         Commands::Run {
             bin,
             text,
@@ -600,6 +652,67 @@ fn run_cli() {
                 expected_results,
                 machine,
             );
+        }
+    }
+}
+
+/// A recursion path's label: its unrolled recursion layers, the last path open-ended ("2+").
+fn recursion_path_label(path: &RecursionPath, last: bool) -> String {
+    let (start, end) = (path.unrolled_layers.start(), path.unrolled_layers.end());
+    if last {
+        format!("{start}+")
+    } else if start == end {
+        start.to_string()
+    } else {
+        format!("{start}-{end}")
+    }
+}
+
+/// A chain hash as the bytes32 L1 reads from registers x18..x25: every word little-endian, in
+/// register order.
+fn chain_hash_bytes32_hex(hash: &[u32; 8]) -> String {
+    let hex: String = prover_pipeline::chain_hash_bytes32(hash)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("0x{hex}")
+}
+
+/// The result goes to stdout alone; progress and timing output goes to stderr.
+fn print_chain_hashes(
+    paths: &[RecursionPath],
+    soundness_mode: SoundnessMode,
+    target: ChainHashTarget,
+    json: bool,
+) {
+    let target = target
+        .to_possible_value()
+        .expect("no skipped variants")
+        .get_name()
+        .to_string();
+    let labelled = paths.iter().enumerate().map(|(i, path)| {
+        (
+            recursion_path_label(path, i + 1 == paths.len()),
+            chain_hash_bytes32_hex(&path.chain_hash()),
+        )
+    });
+    if json {
+        let chain_hashes: serde_json::Map<String, Value> =
+            labelled.map(|(label, hash)| (label, hash.into())).collect();
+        let output = serde_json::json!({
+            "soundness_mode": soundness_mode.cli_name(),
+            "target": target,
+            "chain_hashes": chain_hashes,
+        });
+        println!("{}", serde_json::to_string_pretty(&output).unwrap());
+    } else {
+        println!(
+            "soundness mode {}, target {target}",
+            soundness_mode.cli_name()
+        );
+        for (label, hash) in labelled {
+            let label = format!("unrolled layers {label}:");
+            println!("{label:<20}{hash}");
         }
     }
 }

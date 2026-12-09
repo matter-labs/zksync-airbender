@@ -9,6 +9,9 @@ out = "out"
 via_ir = true
 optimizer = true
 optimizer_runs = 1
+# No CBOR metadata, so the published bytecode depends only on the source and these settings.
+cbor_metadata = false
+bytecode_hash = "none"
 fs_permissions = [
     { access = "read", path = "./setup.json" },
     { access = "read", path = "../../../debug_data/ethproofs_soundcalc" },

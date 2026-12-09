@@ -45,7 +45,10 @@ use full_statement_verifier::host_utils::{
     FsvRecursionChain,
 };
 use full_statement_verifier::program_proof::ProgramProof;
-use full_statement_verifier::recursion_chain::{VerifiedProof, RECURSION_CHAIN_REGISTER_WORDS};
+use full_statement_verifier::recursion_chain::{
+    check_chain_state_on_l1, L1ChainStateError, VerifiedProof, MAX_RECURSION_LAYERS_ON_L1,
+    RECURSION_CHAIN_REGISTER_WORDS,
+};
 pub use l1_wrap::L1Bundle;
 use l1_wrap::{
     advance_l1_wrap, validate_artifact_envelope, validate_compression_proof, L1_WRAP_KIND,
@@ -1373,31 +1376,152 @@ fn finalize_artifact(
 // ==============================================================================
 
 /// Trusted unified chain hashes, under a caller-selected standard soundness mode, for zero, one,
-/// or at least two unrolled recursion layers.
+/// or at least two unrolled recursion layers: the hashes of [`recursion_paths_in_mode`] for
+/// [`ProofTarget::RecursionUnified`].
 pub fn unified_verification_chain_hashes_in_mode(
     source: &ProgramSource,
     mode: SoundnessMode,
 ) -> Result<[[u32; 8]; 3], String> {
+    three_chain_hashes(recursion_paths_in_mode(
+        source,
+        mode,
+        ProofTarget::RecursionUnified,
+    )?)
+}
+
+/// The chain hashes an L1 verifier pins for a program, under a caller-selected standard soundness
+/// mode, for proofs whose base run took zero, one, or at least two unrolled recursion layers: the
+/// hashes of [`recursion_paths_in_mode`] for [`ProofTarget::L1`].
+///
+/// Each is the chain an L1 proof reports: the wrap verifies the last compression proof and
+/// outputs its chain, unextended, in registers x18..x25. The EVM verifier returns those registers
+/// as `auxInput`, [`chain_hash_bytes32`].
+pub fn l1_verification_chain_hashes_in_mode(
+    source: &ProgramSource,
+    mode: SoundnessMode,
+) -> Result<[[u32; 8]; 3], String> {
+    three_chain_hashes(recursion_paths_in_mode(source, mode, ProofTarget::L1)?)
+}
+
+fn three_chain_hashes(paths: Vec<RecursionPath>) -> Result<[[u32; 8]; 3], String> {
+    let hashes: Vec<[u32; 8]> = paths.iter().map(RecursionPath::chain_hash).collect();
+    hashes
+        .try_into()
+        .map_err(|hashes: Vec<_>| format!("expected 3 recursion paths, found {}", hashes.len()))
+}
+
+/// A chain hash as a bytes32: the eight words, each little-endian, in order. This is how the
+/// EVM verifier returns the chain of an L1 proof (registers x18..x25) as `auxInput`.
+pub fn chain_hash_bytes32(hash: &[u32; 8]) -> [u8; 32] {
+    let mut bytes = [0; 32];
+    for (i, word) in hash.iter().enumerate() {
+        bytes[4 * i..4 * i + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    bytes
+}
+
+/// The proofs of a program whose recursion chains have one hash: the base runs that took
+/// `unrolled_layers` unrolled recursion layers.
+///
+/// The hash of a chain commits to the base program and to the program at every position that
+/// the chain records (`full_statement_verifier::recursion_chain`), not to the number of proofs at
+/// a position. Of the positions, the unrolled layers decide whether `[0]` (one or more) and `[1]`
+/// (two or more) are recorded, and with that which program is at `[2]`; every other position is
+/// recorded by every chain of the mode. So a program has three paths per target and mode: zero,
+/// one, and two or more unrolled layers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecursionPath {
+    /// The unrolled recursion layers of the base runs on this path, up to the most that the L1
+    /// verifier of the mode accepts (`MAX_RECURSION_LAYERS_ON_L1`, with one unified recursion
+    /// round).
+    pub unrolled_layers: std::ops::RangeInclusive<usize>,
+    /// The chain of the first of these runs, with one unified recursion round.
+    pub chain: FsvRecursionChain,
+}
+
+impl RecursionPath {
+    pub fn chain_hash(&self) -> [u32; 8] {
+        self.chain.record().0
+    }
+}
+
+/// The recursion paths of a program's `target` proofs (`RecursionUnified`, `Compression` or
+/// `L1`) under a standard soundness mode, derived from the program and the checked-in fsv
+/// binaries without proving: one per distinct chain hash, by unrolled recursion layers.
+///
+/// For every number of unrolled recursion layers, from none until the L1 verifier of the mode
+/// rejects the chain, it walks the chain that the pipeline produces up to the L1 wrap
+/// (`expected_chain_end_params`, then `RecursionChain::try_advance` as the verifiers do), and
+/// requires it to end in a state that the L1 verifier accepts (`check_chain_state_on_l1`,
+/// `ChainMilestones::permitted_on_l1`). The chain of a `target` proof is the start of that walk:
+/// up to the final unified-layer proof for `RecursionUnified`, the whole of it for `Compression`
+/// and `L1`, as the wrap reports the chain of the last compression proof unextended.
+pub fn recursion_paths_in_mode(
+    source: &ProgramSource,
+    mode: SoundnessMode,
+    target: ProofTarget,
+) -> Result<Vec<RecursionPath>, String> {
+    if target < ProofTarget::RecursionUnified {
+        return Err(format!("{target:?} proofs carry no final chain"));
+    }
     let loaded = load_program(source)?;
     let worker = worker::Worker::new();
-    let unrolled_blake = BlakeMode::Compression;
-    let bridge_blake = BlakeMode::Compression;
-    let final_blake = BlakeMode::Compression;
-    let mut hashes = [[0; 8]; 3];
-    for (i, hash) in hashes.iter_mut().enumerate() {
-        let expected = expected_chain_end_params(
-            ProofTarget::RecursionUnified,
+    let mut end_params = recomputed_end_params(&loaded, &worker, mode);
+    recursion_paths(mode, target, &mut end_params)
+}
+
+fn recursion_paths(
+    mode: SoundnessMode,
+    target: ProofTarget,
+    end_params: &mut dyn FnMut(ChainProgram) -> Result<[u32; 8], String>,
+) -> Result<Vec<RecursionPath>, String> {
+    let tag = BlakeMode::Compression.tag();
+    let mut paths: Vec<RecursionPath> = Vec::new();
+    // Every unrolled layer is a recursion layer of the chain: the L1 bound ends the walk.
+    for unrolled_layers in 0..=MAX_RECURSION_LAYERS_ON_L1 as usize {
+        let n = fixed_chain_layers(ProofTarget::L1, mode) + unrolled_layers;
+        let layers = expected_chain_end_params(
+            ProofTarget::L1,
             mode,
-            i + 3,
-            unrolled_blake.tag(),
-            bridge_blake.tag(),
-            final_blake.tag(),
+            n,
+            tag,
+            tag,
+            tag,
             FsvExit::Plain,
-            &mut recomputed_end_params(&loaded, &worker, mode),
+            end_params,
         )?;
-        *hash = rebuild_chain(&expected)?.record().0;
+        let (_, l1_state) = rebuild_chain(&layers)?.record();
+        match check_chain_state_on_l1(mode, &l1_state) {
+            Ok(_) => {}
+            Err(L1ChainStateError::TooManyRecursionLayers) if !paths.is_empty() => return Ok(paths),
+            Err(error) => {
+                return Err(format!(
+                    "the L1 verifier rejects the chain with {unrolled_layers} unrolled recursion layers: {error:?}"
+                ))
+            }
+        }
+
+        let chain = rebuild_chain(&layers[..fixed_chain_layers(target, mode) + unrolled_layers])?;
+        let hash = chain.record().0;
+        match paths.iter().position(|path| path.chain_hash() == hash) {
+            Some(last) if last + 1 == paths.len() => {
+                let path = &mut paths[last];
+                path.unrolled_layers = *path.unrolled_layers.start()..=unrolled_layers;
+            }
+            Some(_) => {
+                return Err(format!(
+                    "the chain with {unrolled_layers} unrolled recursion layers repeats an earlier path"
+                ))
+            }
+            None => paths.push(RecursionPath {
+                unrolled_layers: unrolled_layers..=unrolled_layers,
+                chain,
+            }),
+        }
     }
-    Ok(hashes)
+    Err(format!(
+        "the L1 verifier accepts more than {MAX_RECURSION_LAYERS_ON_L1} recursion layers"
+    ))
 }
 
 /// Complete caller-trusted verification records for one program and mode.
@@ -1954,19 +2078,23 @@ fn claimed_unrolled_layers(
     mode: SoundnessMode,
     n: usize,
 ) -> Result<usize, String> {
-    let tail = match target {
-        ProofTarget::Base => {
-            if n != 1 {
-                return Err(format!("Base artifact must claim exactly 1 layer, got {n}"));
-            }
-            1
-        }
-        ProofTarget::RecursionUnrolled => 1,
-        ProofTarget::RecursionUnified => 3,
-        ProofTarget::Compression | ProofTarget::L1 => 3 + compression_schedule(mode).len(),
-    };
+    if target == ProofTarget::Base && n != 1 {
+        return Err(format!("Base artifact must claim exactly 1 layer, got {n}"));
+    }
+    let tail = fixed_chain_layers(target, mode);
     n.checked_sub(tail)
         .ok_or_else(|| format!("{target:?} artifact must claim at least {tail} layers, got {n}"))
+}
+
+/// The chain entries of a `target` artifact other than its unrolled recursion layers: the user
+/// program, then the bridge and final unified layers and the compression schedule, as reached.
+fn fixed_chain_layers(target: ProofTarget, mode: SoundnessMode) -> usize {
+    match target {
+        ProofTarget::Base | ProofTarget::RecursionUnrolled => 1,
+        ProofTarget::RecursionUnified => 3,
+        // The L1 wrap reports the compression chain without extending it.
+        ProofTarget::Compression | ProofTarget::L1 => 3 + compression_schedule(mode).len(),
+    }
 }
 
 fn chain_unrolled_layers(artifact: &ProofArtifact) -> Result<usize, String> {

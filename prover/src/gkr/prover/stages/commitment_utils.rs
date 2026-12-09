@@ -729,7 +729,7 @@ pub fn commit_trace_part<
     }
     let t_tree = std::time::Instant::now();
     let tree = build_tree_over_cosets::<F, T>(&cosets, values_per_leaf, tree_cap_size, worker);
-    println!(
+    eprintln!(
         "[timing] base commit part: {} cols 2^{}, lde {}, {} values/leaf -> LDE {:.3?}, tree {:.3?}",
         input_on_hypercube.len(),
         trace_len_log2,
@@ -821,7 +821,7 @@ pub fn commit_trace_part_packed<
             "packed poly must have 2^(packed_trace_len_log2) elements"
         );
     }
-    println!(
+    eprintln!(
         "[timing] packed base commit: {} cols 2^{} packed by 2^{} into {} polys, lde {} -> LDE {:.3?}",
         input_on_hypercube.len(),
         packed_trace_len_log2 - pack_log2,
