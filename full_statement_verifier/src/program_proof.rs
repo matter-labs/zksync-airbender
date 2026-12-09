@@ -2,6 +2,7 @@ extern crate alloc;
 
 use crate::definitions::DELEGATION_TYPES;
 use crate::recursion_chain::RecursionChain;
+use crate::recursion_chain::{MAX_RECURSION_CHAIN_ELEMENTS, RECURSION_CHAIN_REGISTER_WORDS};
 use ::verifier_common::BlakeMode;
 use alloc::collections::BTreeMap;
 use common_constants::{
@@ -35,8 +36,9 @@ pub struct ProgramProof {
     pub final_pc: u32,
     pub final_timestamp: TimestampScalar,
     pub end_params: [u32; 8],
-    pub recursion_chain_preimage: Option<[u32; 16]>,
-    pub recursion_chain_hash: Option<[u32; 8]>,
+    /// End parameters of the recursion chain, one record per element: the words that a
+    /// verifier of this proof reads, in order, as the preimage of registers 18-25.
+    pub recursion_chain_preimage: Option<[[u32; 8]; MAX_RECURSION_CHAIN_ELEMENTS]>,
     pub pow_challenge: u64,
     #[serde(default)]
     pub num_it_circuits: Option<u32>,
@@ -57,14 +59,43 @@ impl ProgramProof {
         (self.final_timestamp - INITIAL_TIMESTAMP) / TIMESTAMP_STEP
     }
 
-    /// Record the recursion chain this proof extends (both the hash and its
-    /// preimage — the verifier requires the pair to be consistent).
+    /// Record the recursion chain this proof extends: the preimage of
+    /// [`Self::recursion_chain_hash`], that a verifier of this proof reads after the proof.
+    ///
+    /// # Panics
+    ///
+    /// If `chain` is not the one that the proven program left in its final registers: a
+    /// verifier of this proof would reject such a preimage.
     pub fn set_recursion_chain<const REDUCED_ROUNDS: bool>(
         &mut self,
         chain: &RecursionChain<REDUCED_ROUNDS>,
     ) {
-        self.recursion_chain_hash = Some(chain.hash());
-        self.recursion_chain_preimage = Some(chain.preimage());
+        let (hash, state) = chain.record();
+        assert_eq!(
+            hash,
+            self.recursion_chain_hash(),
+            "recursion chain hash differs from registers 18-25 of the proof"
+        );
+        assert_eq!(
+            state,
+            self.recursion_chain_state(),
+            "recursion chain state differs from registers 26-29 of the proof"
+        );
+        self.recursion_chain_preimage = Some(*chain.end_params());
+    }
+
+    /// Hash of the recursion chain that the proven program left in registers 18-25: the
+    /// first output of `RecursionChain::record`. A base program leaves zeroes there.
+    #[must_use]
+    pub fn recursion_chain_hash(&self) -> [u32; 8] {
+        core::array::from_fn(|i| self.register_final_values[18 + i].value)
+    }
+
+    /// State of the recursion chain that the proven program left in registers 26-29 (three
+    /// counters, then the milestones): the second output of `RecursionChain::record`.
+    #[must_use]
+    pub fn recursion_chain_state(&self) -> [u32; RECURSION_CHAIN_REGISTER_WORDS] {
+        core::array::from_fn(|i| self.register_final_values[26 + i].value)
     }
 
     /// Full NDS word stream for an unrolled (multi-circuit) proof: the setup
@@ -199,7 +230,7 @@ impl ProgramProof {
         responses.push((self.pow_challenge >> 32) as u32);
 
         if let Some(preimage) = self.recursion_chain_preimage {
-            responses.extend(preimage);
+            responses.extend(preimage.into_iter().flatten());
         }
 
         responses
@@ -293,7 +324,7 @@ impl ProgramProof {
         responses.push((self.pow_challenge >> 32) as u32);
 
         if let Some(preimage) = self.recursion_chain_preimage {
-            responses.extend(preimage);
+            responses.extend(preimage.into_iter().flatten());
         }
 
         responses

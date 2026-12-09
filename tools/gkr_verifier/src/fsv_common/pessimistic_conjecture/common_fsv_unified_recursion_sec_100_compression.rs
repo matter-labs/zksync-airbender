@@ -1,5 +1,5 @@
 use non_determinism_source::CSRBasedSource;
-use riscv_common::zksync_os_finish_success_extended;
+use riscv_common::exit_execution_recursion_extended;
 use verifier_common::errors::PanicErrorCreator;
 
 #[no_mangle]
@@ -12,12 +12,12 @@ unsafe extern "C" fn start_rust() -> ! {
 }
 
 unsafe fn workload() -> ! {
-    let Ok(regs) = full_statement_verifier::unified_circuit_statement::verify_unified_circuit_recursion_layer_sec_100_compression_pessimistic_conjecture::<
+    let Ok((regs, counters)) = full_statement_verifier::unified_circuit_statement::verify_unified_circuit_recursion_layer_sec_100_compression_pessimistic_conjecture::<
         CSRBasedSource,
         PanicErrorCreator,
         { full_statement_verifier::verifier_common::USE_REDUCED_BLAKE2_ROUNDS },
     >(&mut CSRBasedSource);
-    zksync_os_finish_success_extended(&regs);
+    exit_execution_recursion_extended(&regs, &counters);
 }
 
 #[inline(never)]

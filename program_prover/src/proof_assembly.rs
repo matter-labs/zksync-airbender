@@ -91,7 +91,6 @@ pub fn assemble_program_proof(
         final_timestamp: result.final_timestamp,
         end_params,
         recursion_chain_preimage: None,
-        recursion_chain_hash: None,
         pow_challenge: result.pow_challenge,
         num_it_circuits: result.num_unified_it_circuits,
     };

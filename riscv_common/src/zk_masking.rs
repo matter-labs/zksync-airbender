@@ -3,7 +3,7 @@
 //! Instead of putting random values on unused trace rows, the guest spends cycles on a fixed
 //! loop of opcodes whose operands, memory addresses and one branch decision per iteration come
 //! from the non-determinism oracle. It runs once, as a part of
-//! [`crate::finish_execution_recursion_extended`], after the outputs are in registers and
+//! [`crate::exit_execution_recursion_zk_extended`], after the outputs are in registers and
 //! nothing reads memory any more.
 //!
 //! One iteration, [`ITERATIONS`] times:
@@ -103,8 +103,8 @@
 //!       sw    t2, 0(t5)
 //!       blt   t0, t1, skip       64 KiB boundary - 8: taken if 3a < b
 //!       mop.rr.4 t2, t2, t2      64 KiB boundary - 4: v tripled in place
-//! skip: addi  t4, t4, -1         64 KiB boundary
-//!       bnez  t4, loop
+//! skip: addi  s1, s1, -1         64 KiB boundary
+//!       bnez  s1, loop
 //! ```
 //!
 //! Tripling is a bijection of the 32-bit words, so `3a` is uniform and the branch is a fair
@@ -167,8 +167,10 @@ pub const PADDING_INSTRUCTIONS: u32 =
 
 // The loop, in a section of its own that is aligned to 64 KiB: the default `*(.text .text.*)`
 // rule of the linker scripts places it, and the linker drops it from a program that does not
-// call it. It uses t0, t1, t2, t4, t5, t6 (x5, x6, x7, x29, x30, x31) and returns via ra, so
-// x10-x28 keep their values. Zimop is enabled for the section alone, so the crate builds for
+// call it. It uses t0, t1, t2, s1, t5, t6 (x5, x6, x7, x9, x30, x31) and returns via ra, so
+// x10-x29 keep their values: the outputs of an execution and its recursion counters. The loop
+// counter lives in s1 because every other temporary register is taken: t3 and t4 (x28, x29)
+// hold recursion counters. Zimop is enabled for the section alone, so the crate builds for
 // the targets without it too; relaxation is off, so the layout is the one written here. The
 // assembler can not check the position of the boundary (a difference of labels is not an
 // absolute expression for it): `tests::loop_layout` checks the count of the padding, and the
@@ -200,8 +202,8 @@ core::arch::global_asm!(
     "blt   t0, t1, 3f",
     "mop.rr.{tri_add} t2, t2, t2",
     "3:",
-    "addi  t4, t4, -1",
-    "bnez  t4, 2b",
+    "addi  s1, s1, -1",
+    "bnez  s1, 2b",
     "ret",
     ".size __airbender_zk_masking_loop, . - __airbender_zk_masking_loop",
     ".option pop",
@@ -211,8 +213,8 @@ core::arch::global_asm!(
 );
 
 /// The masking sequence as an `asm!` template: the query, the loop counter and the call of the
-/// loop. It clobbers `t0`, `t1`, `t2`, `t4`, `t5`, `t6` and `ra` (x5, x6, x7, x29, x30, x31,
-/// x1), so x10-x28 keep their values.
+/// loop. It clobbers `t0`, `t1`, `t2`, `s1`, `t5`, `t6` and `ra` (x5, x6, x7, x9, x30, x31,
+/// x1), so x10-x29 keep their values.
 ///
 /// The caller provides the `const` operands `masking_query_id`, `masking_oracle_words` and
 /// `masking_iterations`.
@@ -224,7 +226,7 @@ macro_rules! masking_sequence_asm {
             "csrrw x0, 0x7c0, t0\n",
             "li    t0, {masking_oracle_words}\n",
             "csrrw x0, 0x7c0, t0\n",
-            "li    t4, {masking_iterations}\n",
+            "li    s1, {masking_iterations}\n",
             ".option push\n",
             ".option norelax\n",
             "call  __airbender_zk_masking_loop\n",

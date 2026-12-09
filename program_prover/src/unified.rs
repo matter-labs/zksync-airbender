@@ -196,7 +196,6 @@ fn prove_unified_execution_with_replayer_impl<
         final_pc: 0,
         final_timestamp: 0,
         end_params: [0u32; 8],
-        recursion_chain_hash: None,
         recursion_chain_preimage: None,
         pow_challenge: 0,
         num_it_circuits: None,

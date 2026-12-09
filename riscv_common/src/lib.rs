@@ -39,30 +39,17 @@ pub const GUEST_ROM_GEOMETRY: common_constants::RomGeometry =
         common_constants::REGULAR_ROM
     };
 
-/// Exit sequence produced by `zksync_os_finish_success_extended`
-pub const EXIT_SEQUENCE: &[u32] = &[
-    0x000d2503, //	lw	a0, 0x0(s10)
-    0x004d2583, //	lw	a1, 0x4(s10)
-    0x008d2603, //	lw	a2, 0x8(s10)
-    0x00cd2683, //	lw	a3, 0xc(s10)
-    0x010d2703, //	lw	a4, 0x10(s10)
-    0x014d2783, //	lw	a5, 0x14(s10)
-    0x018d2803, //	lw	a6, 0x18(s10)
-    0x01cd2883, //	lw	a7, 0x1c(s10)
-    0x020d2903, //	lw	s2, 0x20(s10)
-    0x024d2983, //	lw	s3, 0x24(s10)
-    0x028d2a03, //	lw	s4, 0x28(s10)
-    0x02cd2a83, //	lw	s5, 0x2c(s10)
-    0x030d2b03, //	lw	s6, 0x30(s10)
-    0x034d2b83, //	lw	s7, 0x34(s10)
-    0x038d2c03, //	lw	s8, 0x38(s10)
-    0x03cd2c83, //	lw	s9, 0x3c(s10)
-    0x0000006f, //	loop
-];
+/// Number of words of the recursion chain state that an execution ends with: three counters,
+/// then the milestones (`full_statement_verifier::recursion_chain`). They follow the 16
+/// output words (registers x10-x25) in registers x26-x29.
+pub const NUM_RECURSION_COUNTERS: usize = 4;
 
-/// Tail of `finish_execution_recursion_extended`: all the registers outside of x10-x28 are
+// the chain state ends at x29: x30 and x31 stay scratch registers of the exit sequences
+const _: () = assert!(26 + NUM_RECURSION_COUNTERS == 30);
+
+/// Tail of `exit_execution_recursion_extended` or `exit_execution_recursion_zk_extended`: all the registers outside of x10-x29 are
 /// zeroed, then the loop that an execution ends on.
-pub const RECURSION_EXIT_TAIL_SEQUENCE: &[u32] = &[
+pub const EXIT_TAIL_SEQUENCE: &[u32] = &[
     0x00000093, //	li	ra, 0
     0x00000113, //	li	sp, 0
     0x00000193, //	li	gp, 0
@@ -72,7 +59,6 @@ pub const RECURSION_EXIT_TAIL_SEQUENCE: &[u32] = &[
     0x00000393, //	li	t2, 0
     0x00000413, //	li	s0, 0
     0x00000493, //	li	s1, 0
-    0x00000e93, //	li	t4, 0
     0x00000f13, //	li	t5, 0
     0x00000f93, //	li	t6, 0
     0x0000006f, //	loop
@@ -141,13 +127,13 @@ pub fn byte_swap(value: u32) -> u32 {
 #[cfg(target_arch = "riscv32")]
 #[no_mangle]
 pub fn rust_abort() -> ! {
-    zksync_os_finish_error()
+    guest_exit_error()
 }
 
 /// Set data as a output of the current execution. Unsatisfiable in circuits
 #[cfg(target_arch = "riscv32")]
 #[inline(never)]
-pub fn zksync_os_finish_error() -> ! {
+pub fn guest_exit_error() -> ! {
     unsafe {
         core::arch::asm!(
             "csrrw x0, cycle, x0",
@@ -162,76 +148,27 @@ pub fn zksync_os_finish_error() -> ! {
 ///
 /// By convention, the data that is stored in registers 10-17 after
 /// execution has finished is considered 'output' of the computation.
-/// Registers 18-25 will be set to 0 as our convention for recursive chain start
+/// Registers 18-25 will be set to 0 as our convention for recursive chain start,
+/// and so will the recursion counters in registers 26-29
 #[cfg(target_arch = "riscv32")]
 #[inline(never)]
-pub fn zksync_os_finish_success(data: &[u32; 8]) -> ! {
+pub fn guest_exit_success(data: &[u32; 8]) -> ! {
     let mut result = [0u32; 16];
     result[..8].copy_from_slice(data);
-    zksync_os_finish_success_extended(&result)
+    exit_execution_recursion_extended(&result, &[0u32; NUM_RECURSION_COUNTERS])
 }
 
 /// Set data as a output of the current execution.
 /// By convention, the data that is stored in registers 10-25 after
-/// execution has finished is considered 'output' of the computation.
+/// execution has finished is considered 'output' of the computation,
+/// and registers 26-29 hold the recursion chain counters.
+/// Every other register is zeroed, see [`EXIT_TAIL_SEQUENCE`].
 #[cfg(target_arch = "riscv32")]
 #[inline(never)]
-pub fn zksync_os_finish_success_extended(data: &[u32; 16]) -> ! {
-    let data_ptr = core::hint::black_box(data.as_ptr().cast::<u32>());
-    unsafe {
-        core::arch::asm!(
-            "lw x10, 0(x26)",
-            "lw x11, 4(x26)",
-            "lw x12, 8(x26)",
-            "lw x13, 12(x26)",
-            "lw x14, 16(x26)",
-            "lw x15, 20(x26)",
-            "lw x16, 24(x26)",
-            "lw x17, 28(x26)",
-            "lw x18, 32(x26)",
-            "lw x19, 36(x26)",
-            "lw x20, 40(x26)",
-            "lw x21, 44(x26)",
-            "lw x22, 48(x26)",
-            "lw x23, 52(x26)",
-            "lw x24, 56(x26)",
-            "lw x25, 60(x26)",
-            in("x26") data_ptr,
-            out("x10") _,
-            out("x11") _,
-            out("x12") _,
-            out("x13") _,
-            out("x14") _,
-            out("x15") _,
-            out("x16") _,
-            out("x17") _,
-            out("x18") _,
-            out("x19") _,
-            out("x20") _,
-            out("x21") _,
-            out("x22") _,
-            out("x23") _,
-            out("x24") _,
-            out("x25") _,
-            options(nostack, preserves_flags)
-        )
-    }
-    loop {
-        continue;
-    }
-}
-
-/// Exit point of a recursion step, with zero-knowledge masking of the trace.
-///
-/// Puts `data` into registers 10-25 and `rec_counters` into registers 26-28, then runs the
-/// masking sequence of [`zk_masking`]: one oracle query, whose response it consumes as operands
-/// and as stores of random words to oracle-chosen addresses, so nothing may read memory after
-/// this point. Then it zeroes every other register, so that no masking value survives into the
-/// final register state, and ends on an explicit infinite loop, see
-/// [`RECURSION_EXIT_TAIL_SEQUENCE`].
-#[cfg(target_arch = "riscv32")]
-#[inline(never)]
-pub fn finish_execution_recursion_extended(data: &[u32; 16], rec_counters: &[u32; 3]) -> ! {
+pub fn exit_execution_recursion_extended(
+    data: &[u32; 16],
+    rec_counters: &[u32; NUM_RECURSION_COUNTERS],
+) -> ! {
     unsafe {
         core::arch::asm!(
             "lw x10, 0(t0)",
@@ -253,6 +190,64 @@ pub fn finish_execution_recursion_extended(data: &[u32; 16], rec_counters: &[u32
             "lw x26, 0(t1)",
             "lw x27, 4(t1)",
             "lw x28, 8(t1)",
+            "lw x29, 12(t1)",
+            "li x1, 0",
+            "li x2, 0",
+            "li x3, 0",
+            "li x4, 0",
+            "li x5, 0",
+            "li x6, 0",
+            "li x7, 0",
+            "li x8, 0",
+            "li x9, 0",
+            "li x30, 0",
+            "li x31, 0",
+            "5:",
+            "j 5b",
+            in("t0") data.as_ptr(),
+            in("t1") rec_counters.as_ptr(),
+            options(noreturn)
+        )
+    }
+}
+
+/// Exit point of a recursion step, with zero-knowledge masking of the trace.
+///
+/// Puts `data` into registers 10-25 and `rec_counters` into registers 26-29, then runs the
+/// masking sequence of [`zk_masking`]: one oracle query, whose response it consumes as operands
+/// and as stores of random words to oracle-chosen addresses, so nothing may read memory after
+/// this point. Then it zeroes every other register, so that no masking value survives into the
+/// final register state, and ends on an explicit infinite loop, see
+/// [`EXIT_TAIL_SEQUENCE`].
+#[cfg(target_arch = "riscv32")]
+#[inline(never)]
+pub fn exit_execution_recursion_zk_extended(
+    data: &[u32; 16],
+    rec_counters: &[u32; NUM_RECURSION_COUNTERS],
+) -> ! {
+    unsafe {
+        core::arch::asm!(
+            "lw x10, 0(t0)",
+            "lw x11, 4(t0)",
+            "lw x12, 8(t0)",
+            "lw x13, 12(t0)",
+            "lw x14, 16(t0)",
+            "lw x15, 20(t0)",
+            "lw x16, 24(t0)",
+            "lw x17, 28(t0)",
+            "lw x18, 32(t0)",
+            "lw x19, 36(t0)",
+            "lw x20, 40(t0)",
+            "lw x21, 44(t0)",
+            "lw x22, 48(t0)",
+            "lw x23, 52(t0)",
+            "lw x24, 56(t0)",
+            "lw x25, 60(t0)",
+            "lw x26, 0(t1)",
+            "lw x27, 4(t1)",
+            "lw x28, 8(t1)",
+            "lw x29, 12(t1)",
+            // clobbers x1, x5-x7, x9, x30, x31 only: the 20 registers above keep their values
             zk_masking::masking_sequence_asm!(),
             "li x1, 0",
             "li x2, 0",
@@ -263,7 +258,6 @@ pub fn finish_execution_recursion_extended(data: &[u32; 16], rec_counters: &[u32
             "li x7, 0",
             "li x8, 0",
             "li x9, 0",
-            "li x29, 0",
             "li x30, 0",
             "li x31, 0",
             "5:",

@@ -95,7 +95,22 @@ contract GkrWhirVerifier {
     uint256 constant __TEMPLATE_PREIMAGE_MEMORY_CAP_OFFSET     = "{unassigned}";
     uint256 constant __TEMPLATE_PREIMAGE_CAP_BYTES             = "{unassigned}";
     uint256 constant __TEMPLATE_GKR_INIT_PREIMAGE_BYTES    = "{unassigned}"; // registers ‖ final PC ‖ top bits ‖ setup cap ‖ memory cap
-    uint256 constant __TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET = "{unassigned}";
+    uint256 constant __TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET = "{unassigned}"; // last byte of the packed timestamps
+    uint256 constant __TEMPLATE_CD_TIMESTAMP_PAD_MASK = "{unassigned}"; // the unused low bits of that byte
+    // The wire preimage at the start of the calldata: the register values (4 bytes each), the
+    // packed timestamps of the registers and the final PC, the memory cap as wire digests.
+    uint256 constant __TEMPLATE_CD_TIMESTAMPS_OFFSET = "{unassigned}"; // after the register values
+    uint256 constant __TEMPLATE_CD_MEMORY_CAP_OFFSET = "{unassigned}"; // after the packed timestamps
+    uint256 constant __TEMPLATE_CD_PREIMAGE_BYTES    = "{unassigned}"; // after the wire cap: the runs start here
+    uint256 constant POW_NONCE_BYTES = 8; // a BE u64 nonce, in the calldata and in the image
+    // Lanes (field elements) of the runs that the decoder walks, and the number of circuit layers.
+    uint256 constant __TEMPLATE_GKR_OUTPUT_EVAL_LANES = "{unassigned}"; // NUM_OUTPUTS * OUTPUT_EVALS
+    uint256 constant __TEMPLATE_GKR_BOUNDARY_LANES    = "{unassigned}"; // two per output poly at a dimension-reduction boundary
+    uint256 constant __TEMPLATE_GKR_CIRCUIT_LAYERS    = "{unassigned}";
+    // The GKR section in the calldata and its decoded image: the preimage, the external PoW
+    // nonce, every run, the WHIR batching PoW nonce. The WHIR stream follows it in the calldata.
+    uint256 constant __TEMPLATE_GKR_CALLDATA_BYTES = "{unassigned}"; // wire preimage (registers, timestamps, cap) + nonce + runs + nonce
+    uint256 constant __TEMPLATE_GKR_IMAGE_BYTES    = "{unassigned}"; // preimage + nonce + runs + nonce
     uint256 constant __TEMPLATE_FACTORED_ROUND_SLOT_BYTES = "{unassigned}"; // image bytes of a factored-round run: its calldata bit offset
     // The inits/teardowns RAM-set base chunk indices (`top_bits`) follow from the circuit
     // geometry and the wrap guest's address space. The decoder writes them into the preimage
@@ -103,6 +118,23 @@ contract GkrWhirVerifier {
     uint8 constant __TEMPLATE_INITS_TEARDOWNS_TOP_BITS_0 = "{unassigned}";
     uint8 constant __TEMPLATE_INITS_TEARDOWNS_TOP_BITS_1 = "{unassigned}";
     uint256 constant __TEMPLATE_EXTERNAL_POW_BITS = "{unassigned}"; // external-challenge PoW difficulty
+
+    // ── Recursion chain state (full_statement_verifier::recursion_chain). The wrap guest ends
+    //    with it in the registers that follow auxInput: the proof counters of the positions
+    //    that a chain can repeat, then the milestones (one bit per position that a chain has
+    //    exactly one proof of). The two permitted milestones are the states of a chain that
+    //    went through all the steps before the wrap in this soundness mode: without unrolled
+    //    layers, and with them. The last counter is the one of the compression proofs, and
+    //    it is pinned: the milestones stay the same from the first compression proof on, unless
+    //    the mode has a final step. A recursion layer is a proof of a verifier program. ──
+    uint256 constant __TEMPLATE_CHAIN_STATE_FIRST_REGISTER = "{unassigned}"; // first counter
+    uint256 constant __TEMPLATE_CHAIN_COUNTERS             = "{unassigned}"; // one register each
+    uint256 constant __TEMPLATE_CHAIN_MILESTONES_REGISTER  = "{unassigned}"; // after the counters
+    uint256 constant __TEMPLATE_CHAIN_MILESTONES_0         = "{unassigned}";
+    uint256 constant __TEMPLATE_CHAIN_MILESTONES_1         = "{unassigned}";
+    uint256 constant __TEMPLATE_CHAIN_COMPRESSION_COUNTER_REGISTER = "{unassigned}"; // one of the counters
+    uint256 constant __TEMPLATE_CHAIN_COMPRESSION_PROOFS   = "{unassigned}"; // exact
+    uint256 constant __TEMPLATE_MAX_RECURSION_LAYERS       = "{unassigned}"; // base program and wrap not counted
 
     // ── GKR entry + dimension reduction (generated from the circuit / config) ─────────────────
     uint256 constant __TEMPLATE_GKR_NUM_OUTPUTS        = "{unassigned}"; // GKR output polys (global_output_map lines)
@@ -226,12 +258,12 @@ contract GkrWhirVerifier {
             // then draw permutation and lookup challenges.
             let seed := keccak256(ptr, __TEMPLATE_GKR_INIT_PREIMAGE_BYTES)
 
-            // PoW fold: digest = keccak(seed(32) || nonce_be8); require top __TEMPLATE_EXTERNAL_POW_BITS zero.
-            // the 40-byte hash covers the seed and the word's leading 8-byte BE nonce; the rest of the
+            // PoW fold: digest = keccak(seed(32) || BE nonce); require top __TEMPLATE_EXTERNAL_POW_BITS zero.
+            // the hash covers the seed and the word's leading BE nonce; the rest of the
             // word stays behind, and every later absorb writes the bytes it hashes
             mstore(SEED_PTR(), seed)
             mstore(add(SEED_PTR(), 32), calldataload(add(ptr, __TEMPLATE_GKR_INIT_PREIMAGE_BYTES)))
-            seed := keccak256(SEED_PTR(), 40)
+            seed := keccak256(SEED_PTR(), add(32, POW_NONCE_BYTES))
             if shr(sub(256, __TEMPLATE_EXTERNAL_POW_BITS), seed) { revert(0, 0) } // PoW: top pow_bits must be zero
 
             // draw 9 challenges (each: seed=keccak(seed); take top 128 bits mod P)
@@ -265,7 +297,7 @@ contract GkrWhirVerifier {
             mstore(add(LOGUP_CHALLS_PTR(), 32),        mod(shr(128, seed), mload(P_PTR)))
 
             // SEED_PTR now holds the post-transcript-init seed; the GKR entry (gkr_init) absorbs output evals next.
-            next_ptr := add(ptr, add(__TEMPLATE_GKR_INIT_PREIMAGE_BYTES, 8)) // preimage + 8-byte PoW nonce
+            next_ptr := add(ptr, add(__TEMPLATE_GKR_INIT_PREIMAGE_BYTES, POW_NONCE_BYTES)) // preimage + PoW nonce
         }
 
 
@@ -649,6 +681,22 @@ contract GkrWhirVerifier {
             w := mload(0)
         }
 
+        // The recursion chain state in the final registers (read from the preimage, which the
+        // transcript binds to the proof). The milestones must be a permitted state, with the
+        // exact number of compression proofs. The layers of the chain are one proof per
+        // milestone bit plus the counters; each counter is a u32, so the sum cannot wrap.
+        function check_recursion_chain_state() {
+            let milestones := preimage_u32(mul(__TEMPLATE_CHAIN_MILESTONES_REGISTER, PREIMAGE_REGISTER_STRIDE))
+            if iszero(or(eq(milestones, __TEMPLATE_CHAIN_MILESTONES_0), eq(milestones, __TEMPLATE_CHAIN_MILESTONES_1))) { revert(0, 0) }
+            if iszero(eq(preimage_u32(mul(__TEMPLATE_CHAIN_COMPRESSION_COUNTER_REGISTER, PREIMAGE_REGISTER_STRIDE)), __TEMPLATE_CHAIN_COMPRESSION_PROOFS)) { revert(0, 0) }
+            let layers := 0
+            for { let m := milestones } m { m := shr(1, m) } { layers := add(layers, and(m, 1)) }
+            for { let i := 0 } lt(i, __TEMPLATE_CHAIN_COUNTERS) { i := add(i, 1) } {
+                layers := add(layers, preimage_u32(mul(add(__TEMPLATE_CHAIN_STATE_FIRST_REGISTER, i), PREIMAGE_REGISTER_STRIDE)))
+            }
+            if gt(layers, __TEMPLATE_MAX_RECURSION_LAYERS) { revert(0, 0) }
+        }
+
         // GKR→WHIR handoff: draw the PACK_LOG2 packing coords, merge the base-layer claims
         // (mem++wit NUM_MEMWIT→MERGED_MW, setup NUM_SETUP→SETUP_MERGED), draw the WHIR batching challenge
         // (PoW), form the batched opening, and write the WHIR half's start state straight into
@@ -690,8 +738,8 @@ contract GkrWhirVerifier {
             // draw WHIR batching (PoW fold: digest=keccak(seed||nonce_be8), top __TEMPLATE_WHIR_BATCH_POW_BITS
             // must be zero; nonce is the 8-byte BE word at the GKR stream cursor). Then draw.
             mstore(sp, seed)
-            mstore(add(sp, 32), calldataload(ptr)) // the hash covers the leading 8-byte nonce
-            seed := keccak256(sp, 40)
+            mstore(add(sp, 32), calldataload(ptr)) // the hash covers the seed and the leading nonce
+            seed := keccak256(sp, add(32, POW_NONCE_BYTES))
             if shr(sub(256, __TEMPLATE_WHIR_BATCH_POW_BITS), seed) {
             revert(0, 0) }
             mstore(sp, seed)
@@ -737,6 +785,9 @@ contract GkrWhirVerifier {
             // the stream cursor is a memory address inside the decoded GKR image
             // decode_calldata builds the preimage, including the setup cap from code, before hashing it.
             decode_calldata(encodedFinalPc)
+            // Checked first because it is cheap; the registers it reads are the ones that the
+            // rest of the verification authenticates.
+            check_recursion_chain_state()
             ptr := transcript_init(IMAGE_PTR())
             output_evals_ptr := ptr // base of the 10 GKR output columns (for the lookup-identity check)
             ptr := gkr_init(ptr)
@@ -752,7 +803,8 @@ contract GkrWhirVerifier {
         check_lookup_identities(output_evals_ptr)
 
         // The recursion chain hash (auxInput, registers x18..x25) is not checked here: the
-        // registry compares it with the expected chain of the program it accepts.
+        // registry compares it with the expected chain of the program it accepts. The state of
+        // the chain was checked by check_recursion_chain_state.
 
         // ── GKR→WHIR handoff in memory, then the WHIR proximity check ─────────────────
         // emit_gkr_mark draws the packing coords + WHIR batching, merges the base-layer claims and
@@ -761,7 +813,7 @@ contract GkrWhirVerifier {
         // section, and requires its cursor to land exactly at the end of the calldata — so the
         // whole stream (GKR ‖ nonce ‖ WHIR) is checked for exact consumption.
         emit_gkr_mark(ptr)
-        whir_verify(__WHIR_START__)
+        whir_verify(__TEMPLATE_GKR_CALLDATA_BYTES)
 
         // The verified statement, handed to Solidity: publicInput = registers x10..x17,
         // auxInput = x18..x25 (u32 LE each, concatenated, from the preimage).

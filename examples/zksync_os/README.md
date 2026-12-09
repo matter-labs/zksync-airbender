@@ -1,31 +1,6 @@
-# ZKsyncOS
+# ZKsync OS Ethereum STF test fixture
 
-This directory contains a binary built from ZKsyncOS repo.
-
-In the future, we should have a proper release pipeline there, so this will no longer be needed.
-
-
-Binary built from da43fa30036e9fd8d8ca3e350d9ecdc94d089686 (tag: 0.0.2) (June 9).
-
-
-To rebuild:
-* checkout zksync-os repo
-* cp app.bin zksync-airbender/examples/zksync_os/app.bin
-
-And in this repo:
-
-```
-cargo run --release -p cli generate-vk --bin app.bin --machine standard --output app.vk.json
-```
-
-You can also run:
-```
-cargo run --release -p cli generate-constants app.bin --universal-verifier
-```
-
-to see the final verification keys:
-
-```
-End params: [4250250141, 1573178321, 1385045928, 2825549767, 443732210, 3784997290, 3165410519, 1422234642]
-Aux values: [3936623182, 2900692497, 4203631053, 100485392, 1992734646, 1184593053, 345581557, 682509245]
-```
+- Use these sibling checkouts. [zksync-os](https://github.com/matter-labs/zksync-os/tree/c61c68b69efff70a49f2f2daae8d90ebeb3d5456), [airbender-platform](https://github.com/matter-labs/airbender-platform/tree/5987d11a44a283590add614cd373a7a448dc303f), and [zksync-airbender](https://github.com/matter-labs/zksync-airbender/tree/cfbdfc8470512b80ae27711e46081a6a883fc9cb)
+- From the `zksync_os` guest directory, build with `./dump_bin.sh --type eth-stf-fusaka --reproducible`.
+- Ethereum mainnet block `26079216` has hash `0x5dfdbfb9774d582ffc88078007b6663c5972637e029c1b29e1c77a1afe17408a`.
+- Copy `tests/instances/eth_runner/26079216/{block,witness}.json` to a scratch directory. From the ZKsync OS repository root, run `cargo run --locked --no-default-features --profile bench-fast -p eth_runner --features rig/eth_stf,fusaka-bpo-2 -- ethproofs-simulation-timing --block-dir "$fixture_dir" --runs 1 --app eth_stf`. Encode the resulting `prover_input.bincode` words as concatenated eight-digit hexadecimal values.

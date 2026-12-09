@@ -35,7 +35,9 @@ fn unified_recursion_layer_accepts_valid_proof() {
             mode,
         )
         .unwrap();
-        assert_eq!(output[8..16], artifact.chain_hash);
+        let (digest, state) = artifact.chain.record();
+        assert_eq!(output.0[8..16], digest, "artifact chain digest mismatch");
+        assert_eq!(output.1, state, "artifact chain state mismatch");
     });
 }
 
@@ -164,7 +166,13 @@ fn unified_recursion_layer_transpiler_accepts_valid_proof() {
                 mode,
             )
             .unwrap();
-            assert_eq!(expected_output[8..16], artifact.chain_hash);
+            let (digest, state) = artifact.chain.record();
+            assert_eq!(
+                expected_output.0[8..16],
+                digest,
+                "artifact chain digest mismatch"
+            );
+            assert_eq!(expected_output.1, state, "artifact chain state mismatch");
             let instructions: Vec<Instruction> =
                 preprocess_bytecode::<ReducedMachineDecoderConfig, true>(guest.text());
             let tape = SimpleTape::new(&instructions);
@@ -189,8 +197,12 @@ fn unified_recursion_layer_transpiler_accepts_valid_proof() {
                     &mut non_determinism,
                 );
             assert!(finished);
+            // registers 10-25 are the output, registers 26-29 the recursion chain state
             let actual_output: [u32; 16] = std::array::from_fn(|i| state.registers[10 + i].value);
-            assert_eq!(actual_output, expected_output);
+            let actual_counters: [u32;
+                full_statement_verifier::recursion_chain::RECURSION_CHAIN_REGISTER_WORDS] =
+                std::array::from_fn(|i| state.registers[26 + i].value);
+            assert_eq!((actual_output, actual_counters), expected_output);
             let cycles = (state.timestamp - common_constants::INITIAL_TIMESTAMP)
                 / common_constants::TIMESTAMP_STEP;
             println!("FSV unified recursion {mode:?} {chain}: {cycles} cycles");

@@ -2,7 +2,7 @@
 #![no_main]
 #![no_builtins]
 
-use riscv_common::{csr_read_word, zksync_os_finish_success};
+use riscv_common::{csr_read_word, guest_exit_success};
 
 extern "C" {
     // Boundaries of the heap
@@ -63,7 +63,7 @@ unsafe fn workload() -> ! {
         a = b;
         b = c;
     }
-    zksync_os_finish_success(&[b, n, 0, 0, 0, 0, 0, 0]);
+    guest_exit_success(&[b, n, 0, 0, 0, 0, 0, 0]);
 }
 
 #[inline(never)]

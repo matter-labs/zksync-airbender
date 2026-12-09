@@ -99,7 +99,22 @@ contract GkrWhirVerifier {
     uint256 constant __TEMPLATE_PREIMAGE_MEMORY_CAP_OFFSET     = 32 * 12 + 12 + 4 * 2 + 16 * 8 * 4;
     uint256 constant __TEMPLATE_PREIMAGE_CAP_BYTES             = 16 * 8 * 4;
     uint256 constant __TEMPLATE_GKR_INIT_PREIMAGE_BYTES    = 32 * 12 + 12 + 4 * 2 + 16 * 8 * 4 + 16 * 8 * 4; // registers ‖ final PC ‖ top bits ‖ setup cap ‖ memory cap
-    uint256 constant __TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET = 284;
+    uint256 constant __TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET = 4 * 32 + 157 - 1; // last byte of the packed timestamps
+    uint256 constant __TEMPLATE_CD_TIMESTAMP_PAD_MASK = (1 << 2) - 1; // the unused low bits of that byte
+    // The wire preimage at the start of the calldata: the register values (4 bytes each), the
+    // packed timestamps of the registers and the final PC, the memory cap as wire digests.
+    uint256 constant __TEMPLATE_CD_TIMESTAMPS_OFFSET = 4 * 32; // after the register values
+    uint256 constant __TEMPLATE_CD_MEMORY_CAP_OFFSET = 4 * 32 + 157; // after the packed timestamps
+    uint256 constant __TEMPLATE_CD_PREIMAGE_BYTES    = 4 * 32 + 157 + 16 * 25; // after the wire cap: the runs start here
+    uint256 constant POW_NONCE_BYTES = 8; // a BE u64 nonce, in the calldata and in the image
+    // Lanes (field elements) of the runs that the decoder walks, and the number of circuit layers.
+    uint256 constant __TEMPLATE_GKR_OUTPUT_EVAL_LANES = 10 * (1 << 2); // NUM_OUTPUTS * OUTPUT_EVALS
+    uint256 constant __TEMPLATE_GKR_BOUNDARY_LANES    = 2 * 10; // two per output poly at a dimension-reduction boundary
+    uint256 constant __TEMPLATE_GKR_CIRCUIT_LAYERS    = 5;
+    // The GKR section in the calldata and its decoded image: the preimage, the external PoW
+    // nonce, every run, the WHIR batching PoW nonce. The WHIR stream follows it in the calldata.
+    uint256 constant __TEMPLATE_GKR_CALLDATA_BYTES = 4 * 32 + 157 + 16 * 25 + 8 + 20870 + 8; // wire preimage (registers, timestamps, cap) + nonce + runs + nonce
+    uint256 constant __TEMPLATE_GKR_IMAGE_BYTES    = 32 * 12 + 12 + 4 * 2 + 16 * 8 * 4 + 16 * 8 * 4 + 8 + 11616 + 8; // preimage + nonce + runs + nonce
     uint256 constant __TEMPLATE_FACTORED_ROUND_SLOT_BYTES = 32; // image bytes of a factored-round run: its calldata bit offset
     // The inits/teardowns RAM-set base chunk indices (`top_bits`) follow from the circuit
     // geometry and the wrap guest's address space. The decoder writes them into the preimage
@@ -107,6 +122,23 @@ contract GkrWhirVerifier {
     uint8 constant __TEMPLATE_INITS_TEARDOWNS_TOP_BITS_0 = 0;
     uint8 constant __TEMPLATE_INITS_TEARDOWNS_TOP_BITS_1 = 1;
     uint256 constant __TEMPLATE_EXTERNAL_POW_BITS = 20; // external-challenge PoW difficulty
+
+    // ── Recursion chain state (full_statement_verifier::recursion_chain). The wrap guest ends
+    //    with it in the registers that follow auxInput: the proof counters of the positions
+    //    that a chain can repeat, then the milestones (one bit per position that a chain has
+    //    exactly one proof of). The two permitted milestones are the states of a chain that
+    //    went through all the steps before the wrap in this soundness mode: without unrolled
+    //    layers, and with them. The last counter is the one of the compression proofs, and
+    //    it is pinned: the milestones stay the same from the first compression proof on, unless
+    //    the mode has a final step. A recursion layer is a proof of a verifier program. ──
+    uint256 constant __TEMPLATE_CHAIN_STATE_FIRST_REGISTER = 26; // first counter
+    uint256 constant __TEMPLATE_CHAIN_COUNTERS             = 3; // one register each
+    uint256 constant __TEMPLATE_CHAIN_MILESTONES_REGISTER  = 29; // after the counters
+    uint256 constant __TEMPLATE_CHAIN_MILESTONES_0         = 6;
+    uint256 constant __TEMPLATE_CHAIN_MILESTONES_1         = 7;
+    uint256 constant __TEMPLATE_CHAIN_COMPRESSION_COUNTER_REGISTER = 28; // one of the counters
+    uint256 constant __TEMPLATE_CHAIN_COMPRESSION_PROOFS   = 2; // exact
+    uint256 constant __TEMPLATE_MAX_RECURSION_LAYERS       = 16; // base program and wrap not counted
 
     // ── GKR entry + dimension reduction (generated from the circuit / config) ─────────────────
     uint256 constant __TEMPLATE_GKR_NUM_OUTPUTS        = 5 * 2; // GKR output polys (global_output_map lines)
@@ -309,7 +341,18 @@ contract GkrWhirVerifier {
         function record_factored_run(cd, image, k) -> next_cd, next_image {
             mstore(add(IMAGE_PTR(), image), shl(3, cd))
             next_cd := run_end(cd, shl(1, k))
-            next_image := add(image, 32)
+            next_image := add(image, __TEMPLATE_FACTORED_ROUND_SLOT_BYTES)
+        }
+        // At-point lanes of the run of circuit layer l, top layer first: the claims that the
+        // layer below batches, and the base columns for layer 0. The counts are packed as
+        // 16-bit descriptors, run l in bits [16l, 16l + 16); 0xffff selects one.
+        function circuit_layer_lanes(l) -> n {
+            n := and(shr(mul(16, l),
+                or(__TEMPLATE_GKR_LAYER_3_CLAIMS,
+                or(shl(16, __TEMPLATE_GKR_LAYER_2_CLAIMS),
+                or(shl(32, __TEMPLATE_GKR_LAYER_1_CLAIMS),
+                or(shl(48, __TEMPLATE_GKR_LAYER_0_CLAIMS),
+                shl(64, add(__TEMPLATE_WHIR_NUM_MEMWIT, __TEMPLATE_WHIR_NUM_SETUP))))))), 0xffff)
         }
         function cd_load(off) -> w {
             w := calldataload(off)
@@ -323,7 +366,7 @@ contract GkrWhirVerifier {
         // Masks 0x3fffffffff/0x7ffff select 38/19 bits; bit&7 and bit>>3 address a byte.
         function cd_timestamp(i) -> lo, hi {
             let bit := mul(38, i)
-            let x := and(shr(sub(218, and(bit, 7)), calldataload(add(128, shr(3, bit)))), 0x3fffffffff)
+            let x := and(shr(sub(218, and(bit, 7)), calldataload(add(__TEMPLATE_CD_TIMESTAMPS_OFFSET, shr(3, bit)))), 0x3fffffffff)
             lo := shr(19, x)
             hi := and(x, 0x7ffff)
         }
@@ -355,37 +398,36 @@ contract GkrWhirVerifier {
             }
             // The packed timestamps end before a byte boundary. The unused low bits of
             // their last byte belong to no timestamp and must be zero for canonical calldata.
-            if and(byte(0, calldataload(__TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET)), 0x3) { revert(0, 0) }
+            if and(byte(0, calldataload(__TEMPLATE_CD_TIMESTAMP_PAD_BYTE_OFFSET)), __TEMPLATE_CD_TIMESTAMP_PAD_MASK) { revert(0, 0) }
             // pinned inits/teardowns top bits (the setup cap below overwrites the rest of the word)
-            mstore(add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), 0x0000000001000000000000000000000000000000000000000000000000000000)
+            mstore(add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_TOP_BITS_OFFSET), or(shl(248, __TEMPLATE_INITS_TEARDOWNS_TOP_BITS_0), shl(216, __TEMPLATE_INITS_TEARDOWNS_TOP_BITS_1)))
             extcodecopy(mload(SETUP_ADDRESS_PTR), add(IMAGE_PTR(), __TEMPLATE_PREIMAGE_SETUP_CAP_OFFSET), __TEMPLATE_SETUP_CAP_CODE_OFFSET, __TEMPLATE_PREIMAGE_CAP_BYTES)
-            // memory cap at calldata byte 285: 16 digests of 25 bytes, as preimage LE words and as the WHIR
+            // memory cap: one wire digest per cap entry, as preimage LE words and as the WHIR
             // half's BE base-oracle cap
-            for { let i := 0 } lt(i, 16) { i := add(i, 1) } {
-                let d := cd_digest(add(285, mul(25, i)))
+            for { let i := 0 } lt(i, __TEMPLATE_WHIR_CAP) { i := add(i, 1) } {
+                let d := cd_digest(add(__TEMPLATE_CD_MEMORY_CAP_OFFSET, mul(__TEMPLATE_DIGEST_BYTES, i)))
                 mstore(add(IMAGE_PTR(), add(__TEMPLATE_PREIMAGE_MEMORY_CAP_OFFSET, mul(32, i))), bswap32x8(d))
                 mstore(add(__TEMPLATE_WHIR_BCAP0_PTR, mul(32, i)), d)
             }
-            // Wire preimage: 685 bytes = register u32s + packed timestamps + wire cap.
-            // Decode 40 output-evaluation lanes, then layers with k=2..22 sumcheck rounds.
-            // Each dimension-reduction boundary has 20 lanes (two per output polynomial).
-            let cd := 685
+            // The runs follow the wire preimage (register u32s, packed timestamps, wire cap).
+            // Decode the output-evaluation lanes, then one factored-round run and the lanes of
+            // its boundary (two per output polynomial) per dimension-reduction layer.
+            let cd := __TEMPLATE_CD_PREIMAGE_BYTES
             let image := __TEMPLATE_GKR_INIT_PREIMAGE_BYTES
-            calldatacopy(add(IMAGE_PTR(), image), cd, 8) // external PoW nonce
-            cd, image := decode_next_run(add(cd, 8), add(image, 8), 40)
-            for { let k := 2 } lt(k, 22) { k := add(k, 1) } {
+            calldatacopy(add(IMAGE_PTR(), image), cd, POW_NONCE_BYTES) // external PoW nonce
+            cd, image := decode_next_run(add(cd, POW_NONCE_BYTES), add(image, POW_NONCE_BYTES), __TEMPLATE_GKR_OUTPUT_EVAL_LANES)
+            for { let k := __TEMPLATE_GKR_OUTPUT_LOG2 } lt(k, __TEMPLATE_GKR_CIRCUIT_LAYER_ROUNDS) { k := add(k, 1) } {
                 cd, image := record_factored_run(cd, image, k)
-                cd, image := decode_next_run(cd, image, 20)
+                cd, image := decode_next_run(cd, image, __TEMPLATE_GKR_BOUNDARY_LANES)
             }
-            // 5 circuit layers, top first; each at-point count is a 16-bit descriptor.
-            // widths_word stores layer l in bits 16*l..16*l+16; 0xffff selects that count.
-            for { let l := 0 } lt(l, 5) { l := add(l, 1) } {
-                cd, image := record_factored_run(cd, image, 22)
-                cd, image := decode_next_run(cd, image, and(shr(mul(16, l), 0x006a004a001a0012000c), 0xffff))
+            // The circuit layers, top first: a factored-round run, then the at-point lanes.
+            for { let l := 0 } lt(l, __TEMPLATE_GKR_CIRCUIT_LAYERS) { l := add(l, 1) } {
+                cd, image := record_factored_run(cd, image, __TEMPLATE_GKR_CIRCUIT_LAYER_ROUNDS)
+                cd, image := decode_next_run(cd, image, circuit_layer_lanes(l))
             }
-            calldatacopy(add(IMAGE_PTR(), image), cd, 8) // WHIR batching PoW nonce
-            // Include the trailing 8-byte nonce: calldata ends at 21571, image at 13060.
-            if iszero(and(eq(add(cd, 8), 21571), eq(add(image, 8), 13060))) { revert(0, 0) }
+            calldatacopy(add(IMAGE_PTR(), image), cd, POW_NONCE_BYTES) // WHIR batching PoW nonce
+            // Include the trailing nonce: both walks end exactly at the generated lengths.
+            if iszero(and(eq(add(cd, POW_NONCE_BYTES), __TEMPLATE_GKR_CALLDATA_BYTES), eq(add(image, POW_NONCE_BYTES), __TEMPLATE_GKR_IMAGE_BYTES))) { revert(0, 0) }
         }
 
         // Read one little-endian u32 from the transcript preimage (byte offset in the image).
@@ -419,12 +461,12 @@ contract GkrWhirVerifier {
             // then draw permutation and lookup challenges.
             let seed := keccak256(ptr, __TEMPLATE_GKR_INIT_PREIMAGE_BYTES)
 
-            // PoW fold: digest = keccak(seed(32) || nonce_be8); require top __TEMPLATE_EXTERNAL_POW_BITS zero.
-            // the 40-byte hash covers the seed and the word's leading 8-byte BE nonce; the rest of the
+            // PoW fold: digest = keccak(seed(32) || BE nonce); require top __TEMPLATE_EXTERNAL_POW_BITS zero.
+            // the hash covers the seed and the word's leading BE nonce; the rest of the
             // word stays behind, and every later absorb writes the bytes it hashes
             mstore(SEED_PTR(), seed)
             mstore(add(SEED_PTR(), 32), mload(add(ptr, __TEMPLATE_GKR_INIT_PREIMAGE_BYTES)))
-            seed := keccak256(SEED_PTR(), 40)
+            seed := keccak256(SEED_PTR(), add(32, POW_NONCE_BYTES))
             if shr(sub(256, __TEMPLATE_EXTERNAL_POW_BITS), seed) { revert(0, 0) } // PoW: top pow_bits must be zero
 
             // draw 9 challenges (each: seed=keccak(seed); take top 128 bits mod P)
@@ -458,7 +500,7 @@ contract GkrWhirVerifier {
             mstore(add(LOGUP_CHALLS_PTR(), 32),        mod(shr(128, seed), mload(P_PTR)))
 
             // SEED_PTR now holds the post-transcript-init seed; the GKR entry (gkr_init) absorbs output evals next.
-            next_ptr := add(ptr, add(__TEMPLATE_GKR_INIT_PREIMAGE_BYTES, 8)) // preimage + 8-byte PoW nonce
+            next_ptr := add(ptr, add(__TEMPLATE_GKR_INIT_PREIMAGE_BYTES, POW_NONCE_BYTES)) // preimage + PoW nonce
         }
 
 
@@ -2025,6 +2067,22 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             w := mload(0)
         }
 
+        // The recursion chain state in the final registers (read from the preimage, which the
+        // transcript binds to the proof). The milestones must be a permitted state, with the
+        // exact number of compression proofs. The layers of the chain are one proof per
+        // milestone bit plus the counters; each counter is a u32, so the sum cannot wrap.
+        function check_recursion_chain_state() {
+            let milestones := preimage_u32(mul(__TEMPLATE_CHAIN_MILESTONES_REGISTER, PREIMAGE_REGISTER_STRIDE))
+            if iszero(or(eq(milestones, __TEMPLATE_CHAIN_MILESTONES_0), eq(milestones, __TEMPLATE_CHAIN_MILESTONES_1))) { revert(0, 0) }
+            if iszero(eq(preimage_u32(mul(__TEMPLATE_CHAIN_COMPRESSION_COUNTER_REGISTER, PREIMAGE_REGISTER_STRIDE)), __TEMPLATE_CHAIN_COMPRESSION_PROOFS)) { revert(0, 0) }
+            let layers := 0
+            for { let m := milestones } m { m := shr(1, m) } { layers := add(layers, and(m, 1)) }
+            for { let i := 0 } lt(i, __TEMPLATE_CHAIN_COUNTERS) { i := add(i, 1) } {
+                layers := add(layers, preimage_u32(mul(add(__TEMPLATE_CHAIN_STATE_FIRST_REGISTER, i), PREIMAGE_REGISTER_STRIDE)))
+            }
+            if gt(layers, __TEMPLATE_MAX_RECURSION_LAYERS) { revert(0, 0) }
+        }
+
         // GKR→WHIR handoff: draw the PACK_LOG2 packing coords, merge the base-layer claims
         // (mem++wit NUM_MEMWIT→MERGED_MW, setup NUM_SETUP→SETUP_MERGED), draw the WHIR batching challenge
         // (PoW), form the batched opening, and write the WHIR half's start state straight into
@@ -2066,8 +2124,8 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             // draw WHIR batching (PoW fold: digest=keccak(seed||nonce_be8), top __TEMPLATE_WHIR_BATCH_POW_BITS
             // must be zero; nonce is the 8-byte BE word at the GKR stream cursor). Then draw.
             mstore(sp, seed)
-            mstore(add(sp, 32), mload(ptr)) // the hash covers the leading 8-byte nonce
-            seed := keccak256(sp, 40)
+            mstore(add(sp, 32), mload(ptr)) // the hash covers the seed and the leading nonce
+            seed := keccak256(sp, add(32, POW_NONCE_BYTES))
             if shr(sub(256, __TEMPLATE_WHIR_BATCH_POW_BITS), seed) {
             revert(0, 0) }
             mstore(sp, seed)
@@ -2142,15 +2200,16 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
         function cd_digest(cp) -> d {
             d := and(calldataload(cp), __TEMPLATE_DIGEST_MASK)
         }
-        // PoW preimage: seed32 || BE nonce8 = 40 bytes. 256 is the digest bit width.
+        // PoW preimage: seed32 || BE nonce of POW_NONCE_BYTES (declared in gkr.sol). 256 is the
+        // digest bit width.
         function verify_pow(cp, pow_bits) -> next_cd {
-            // the 40-byte hash covers the seed and the word's leading 8-byte BE nonce; the rest of the
+            // the hash covers the seed and the word's leading BE nonce; the rest of the
             // word stays behind, and every later absorb writes the bytes it hashes
             mstore(add(__TEMPLATE_WHIR_SEED_PTR, 32), calldataload(cp))
-            let h := keccak256(__TEMPLATE_WHIR_SEED_PTR, 40)
+            let h := keccak256(__TEMPLATE_WHIR_SEED_PTR, add(32, POW_NONCE_BYTES))
             mstore(__TEMPLATE_WHIR_SEED_PTR, h)
             sink2(shr(sub(256, pow_bits), h), 0)
-            next_cd := add(cp, 8)
+            next_cd := add(cp, POW_NONCE_BYTES)
         }
         // Draw `num_q` query indices exactly as the prover's `draw_query_bits`:
         // squeeze `padded` little-endian u32 words from the seed (8 words per
@@ -2655,6 +2714,9 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             // the stream cursor is a memory address inside the decoded GKR image
             // decode_calldata builds the preimage, including the setup cap from code, before hashing it.
             decode_calldata(encodedFinalPc)
+            // Checked first because it is cheap; the registers it reads are the ones that the
+            // rest of the verification authenticates.
+            check_recursion_chain_state()
             ptr := transcript_init(IMAGE_PTR())
             output_evals_ptr := ptr // base of the 10 GKR output columns (for the lookup-identity check)
             ptr := gkr_init(ptr)
@@ -2670,7 +2732,8 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
         check_lookup_identities(output_evals_ptr)
 
         // The recursion chain hash (auxInput, registers x18..x25) is not checked here: the
-        // registry compares it with the expected chain of the program it accepts.
+        // registry compares it with the expected chain of the program it accepts. The state of
+        // the chain was checked by check_recursion_chain_state.
 
         // ── GKR→WHIR handoff in memory, then the WHIR proximity check ─────────────────
         // emit_gkr_mark draws the packing coords + WHIR batching, merges the base-layer claims and
@@ -2679,7 +2742,7 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
         // section, and requires its cursor to land exactly at the end of the calldata — so the
         // whole stream (GKR ‖ nonce ‖ WHIR) is checked for exact consumption.
         emit_gkr_mark(ptr)
-        whir_verify(21571)
+        whir_verify(__TEMPLATE_GKR_CALLDATA_BYTES)
 
         // The verified statement, handed to Solidity: publicInput = registers x10..x17,
         // auxInput = x18..x25 (u32 LE each, concatenated, from the preimage).

@@ -2,7 +2,7 @@
 #![no_main]
 #![no_builtins]
 
-use riscv_common::zksync_os_finish_success;
+use riscv_common::guest_exit_success;
 
 #[no_mangle]
 extern "C" fn eh_personality() {}
@@ -103,5 +103,5 @@ unsafe fn workload() -> ! {
         assert_eq!(sub_from_zero_nc, sub_from_zero_canon);
     }
 
-    zksync_os_finish_success(&[b, 0, 0, 0, 0, 0, 0, 0]);
+    guest_exit_success(&[b, 0, 0, 0, 0, 0, 0, 0]);
 }

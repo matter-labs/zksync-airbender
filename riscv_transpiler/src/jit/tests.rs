@@ -184,11 +184,8 @@ fn test_jit_simple_fibonacci() {
     let path = std::env::current_dir().unwrap();
     println!("The current directory is {}", path.display());
 
-    // let (_, binary) = read_binary(&Path::new("riscv_transpiler/examples/fibonacci/app.bin"));
-    // let (_, text) = read_binary(&Path::new("riscv_transpiler/examples/fibonacci/app.text"));
-
-    // let (_, binary) = read_binary(&Path::new("examples/fibonacci/app.bin"));
-    // let (_, text) = read_binary(&Path::new("examples/fibonacci/app.text"));
+    // let (_, binary) = read_binary(&Path::new("../examples/basic_fibonacci/app.bin"));
+    // let (_, text) = read_binary(&Path::new("../examples/basic_fibonacci/app.text"));
 
     let (binary, text) = load_dumps(
         "examples/keccak_f1600/app.bin",
@@ -554,9 +551,12 @@ fn test_jit_full_block() {
     let path = std::env::current_dir().unwrap();
     println!("The current directory is {}", path.display());
 
-    let (binary, text) = load_dumps("examples/zksync_os/app.bin", "examples/zksync_os/app.text");
+    let (binary, text) = load_dumps(
+        "../examples/zksync_os/app.bin",
+        "../examples/zksync_os/app.text",
+    );
 
-    let witness = std::fs::read("examples/zksync_os/23620012_witness").unwrap();
+    let witness = std::fs::read("../examples/zksync_os/26079216_witness").unwrap();
     let witness = hex::decode(core::str::from_utf8(&witness).unwrap()).unwrap();
     let witness: Vec<_> = witness
         .as_chunks::<4>()
@@ -583,9 +583,12 @@ fn test_jit_full_block_with_flattened_responder() {
     let path = std::env::current_dir().unwrap();
     println!("The current directory is {}", path.display());
 
-    let (binary, text) = load_dumps("examples/zksync_os/app.bin", "examples/zksync_os/app.text");
+    let (binary, text) = load_dumps(
+        "../examples/zksync_os/app.bin",
+        "../examples/zksync_os/app.text",
+    );
 
-    let witness = std::fs::read("examples/zksync_os/23620012_witness").unwrap();
+    let witness = std::fs::read("../examples/zksync_os/26079216_witness").unwrap();
     let witness = hex::decode(core::str::from_utf8(&witness).unwrap()).unwrap();
     let witness: Vec<_> = witness
         .as_chunks::<4>()
@@ -678,8 +681,11 @@ fn assert_jit_matches_reference(
 #[test]
 #[serial_test::serial]
 fn packed_ts_vs_reference() {
-    let (binary, text) = load_dumps("examples/zksync_os/app.bin", "examples/zksync_os/app.text");
-    let witness = std::fs::read("examples/zksync_os/23620012_witness").unwrap();
+    let (binary, text) = load_dumps(
+        "../examples/zksync_os/app.bin",
+        "../examples/zksync_os/app.text",
+    );
+    let witness = std::fs::read("../examples/zksync_os/26079216_witness").unwrap();
     let witness = hex::decode(core::str::from_utf8(&witness).unwrap()).unwrap();
     let witness: Vec<u32> = witness
         .as_chunks::<4>()
@@ -689,8 +695,7 @@ fn packed_ts_vs_reference() {
         .collect();
 
     let source = QuasiUARTSource::new_with_reads(witness);
-    // Bound comfortably above the full block (~558M cycles); execution halts on its own.
-    let num_steps: u32 = 762314752;
+    let num_steps: u32 = 1 << 28;
 
     let (jit_state, jit_memory, _chunk) = JittedCode::run_alternative_simulator_with_last_snapshot(
         &text,
@@ -795,9 +800,12 @@ fn run_reference_for_num_cycles_with_snapshots(
 #[test]
 #[serial_test::serial]
 fn test_reference_block_exec() {
-    let (binary, text) = load_dumps("examples/zksync_os/app.bin", "examples/zksync_os/app.text");
+    let (binary, text) = load_dumps(
+        "../examples/zksync_os/app.bin",
+        "../examples/zksync_os/app.text",
+    );
 
-    let witness = std::fs::read("examples/zksync_os/23620012_witness").unwrap();
+    let witness = std::fs::read("../examples/zksync_os/26079216_witness").unwrap();
     let witness = hex::decode(core::str::from_utf8(&witness).unwrap()).unwrap();
     let witness: Vec<_> = witness
         .as_chunks::<4>()
@@ -842,10 +850,13 @@ fn test_reference_block_exec() {
 fn run_and_compare() {
     const CHECKPOINT_STEP: u32 = 1 << 22;
 
-    let (binary, text) = load_dumps("examples/zksync_os/app.bin", "examples/zksync_os/app.text");
+    let (binary, text) = load_dumps(
+        "../examples/zksync_os/app.bin",
+        "../examples/zksync_os/app.text",
+    );
     let ram_config = JitRunnerRam::Full;
 
-    let witness = std::fs::read("examples/zksync_os/23620012_witness").unwrap();
+    let witness = std::fs::read("../examples/zksync_os/26079216_witness").unwrap();
     let witness = hex::decode(core::str::from_utf8(&witness).unwrap()).unwrap();
     let witness: Vec<_> = witness
         .as_chunks::<4>()

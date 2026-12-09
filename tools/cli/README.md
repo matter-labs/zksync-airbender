@@ -101,7 +101,8 @@ Verification checks:
 
 - security level compatibility (`artifact.security_level` vs the compiled security level),
 - program hash binding (`program_bin_keccak`, `program_text_keccak`),
-- recursion chain hash consistency (for recursion targets),
+- agreement of `chain_end_params` with the trusted layer history and of the
+  recursion chain digest and state with the proof's authenticated output,
 - proof validity in the selected layer.
 
 ## Continue Proof
@@ -146,7 +147,7 @@ Compression and the L1 wrap support both modes.
 `--target compression` continues a `recursion-unified` proof with a compression chain.
 The pipeline selects the compression schedule for the artifact's soundness mode.
 
-Artifacts use schema 5. The optional `l1` bundle is serialized only when present, so
+Artifacts use schema 6. The optional `l1` bundle is serialized only when present, so
 an artifact without it has no `l1` field. The `compression` artifact is the input of
 the L1 wrap.
 
@@ -171,7 +172,7 @@ cargo run --release -p cli -- verify \
 `--target l1` continues a `compression` checkpoint (or runs through it) and
 proves the compression verifier's execution as one Proth120 packed unified proof
 with Keccak commitments, the proof shape the EVM verifier consumes. The
-artifact (schema 5) keeps the BabyBear compression sidecar and adds the `l1` bundle
+artifact (schema 6) keeps the BabyBear compression sidecar and adds the `l1` bundle
 (proof and operation-mode data).
 
 ```bash
@@ -241,10 +242,14 @@ cargo run --release -p cli -- run --bin examples/basic_fibonacci/app.bin --expec
 
 ## Proof Artifact Format
 
-`prove`, `prove-batch` and `continue-proof` write a schema 5 artifact as compact JSON without a
-trailing newline. An output filename ending in `.zlib` uses zlib-compressed JSON;
-`verify` and `continue-proof` select the decoder by the input filename's extension.
+`prove`, `prove-batch` and `continue-proof` write a schema 6 artifact as compact JSON without a
+trailing newline. An output filename ending in `.zlib` uses zlib-compressed JSON.
+`verify` and `continue-proof` select the decoder by the input filename's extension
+and reject artifacts with any other schema version. Regenerate older artifacts.
 A malformed compressed artifact fails decoding without a JSON fallback.
+
+Schema 6 replaces the top-level `chain_hash` and `chain_preimage` fields with
+the `chain` object.
 
 The stored fields include:
 
@@ -258,6 +263,9 @@ The stored fields include:
 - `program_bin_keccak`
 - `program_text_keccak`
 - `proof_counts`
+- `chain_end_params` (ordered layer end parameters, starting with the base layer)
+- `chain` (the base and per-position end parameters, counters, and milestones
+  after this artifact's layer, used by `continue-proof`)
 - `proof` (`ProgramProof`)
 
 Proving timings remain available in logs and the batch summary; they are not

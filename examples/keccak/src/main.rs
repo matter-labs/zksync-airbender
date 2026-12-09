@@ -3,7 +3,7 @@
 
 mod test_suite;
 
-use riscv_common::zksync_os_finish_success;
+use riscv_common::guest_exit_success;
 
 #[no_mangle]
 extern "C" fn eh_personality() {}
@@ -16,7 +16,7 @@ unsafe extern "C" fn start_rust() -> ! {
 
 unsafe fn workload() -> ! {
     test_suite::run_keccak_tests();
-    zksync_os_finish_success(&[0, 0, 0, 0, 0, 0, 0, 0]);
+    guest_exit_success(&[0, 0, 0, 0, 0, 0, 0, 0]);
 }
 
 #[inline(never)]

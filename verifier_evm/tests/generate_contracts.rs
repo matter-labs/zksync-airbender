@@ -1,6 +1,9 @@
 //! Regenerate the L1 wrap verifier and its ignored negative controls from the canonical bundle.
 mod common;
 use common::MERGED_VERIFIER;
+use full_statement_verifier::recursion_chain::{
+    check_chain_state_on_l1, compression_proofs_on_l1, ChainMilestones,
+};
 use prover::definitions::SoundnessMode;
 use sha3::{Digest, Keccak256};
 
@@ -47,6 +50,7 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     let contracts = verifier_evm::generate_wrap_verifier(
         &circuit,
         &config,
+        mode,
         &params,
         common::INITS_TEARDOWNS_TOP_BITS,
         &proof.whir_proof.setup_commitment.commitment.cap.cap,
@@ -180,6 +184,50 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
             ));
         }
     }
+    // Recursion chain state: the reference proof ends a chain that the verifier of its mode
+    // accepts. The controls permit the state of the other mode in place of the proof's one,
+    // expect one compression proof less than the chain has, and move the layer bound just
+    // below the chain (rejected) and onto it (accepted).
+    let chain_state = common::chain_state(&operation_mode);
+    let layers = check_chain_state_on_l1(mode, &chain_state)
+        .expect("the reference proof must end a chain that its verifier accepts");
+    let other_mode = *SoundnessMode::ALL
+        .iter()
+        .find(|other| **other != mode)
+        .unwrap();
+    assert!(check_chain_state_on_l1(other_mode, &chain_state).is_err());
+    let milestones = chain_state[chain_state.len() - 1];
+    let index = ChainMilestones::permitted_on_l1(mode)
+        .iter()
+        .position(|permitted| permitted.to_register_value() == milestones)
+        .unwrap();
+    let other_milestones = ChainMilestones::permitted_on_l1(other_mode)[index];
+    negative.extend([
+        (
+            "chain_milestones".to_owned(),
+            replaced_constant(
+                source,
+                &format!("__TEMPLATE_CHAIN_MILESTONES_{index}"),
+                other_milestones.to_register_value(),
+            ),
+        ),
+        (
+            "compression_proofs".to_owned(),
+            replaced_constant(
+                source,
+                "__TEMPLATE_CHAIN_COMPRESSION_PROOFS",
+                compression_proofs_on_l1(mode) - 1,
+            ),
+        ),
+        (
+            "recursion_layers".to_owned(),
+            replaced_constant(source, "__TEMPLATE_MAX_RECURSION_LAYERS", layers - 1),
+        ),
+        (
+            RECURSION_LAYERS_AT_BOUND.to_owned(),
+            replaced_constant(source, "__TEMPLATE_MAX_RECURSION_LAYERS", layers),
+        ),
+    ]);
     let mut files = Vec::new();
     // Share the compiler settings, omitting the main project's test file permissions.
     let foundry = include_str!("forge/foundry.toml")
@@ -237,6 +285,9 @@ fn generated_sources(mode: SoundnessMode) -> Vec<(String, String)> {
     files
 }
 
+/// The one control project that accepts the proof: its layer bound is the depth of the chain.
+const RECURSION_LAYERS_AT_BOUND: &str = "recursion_layers_at_bound";
+
 // Each control changes one line of the verifier source.
 fn assert_one_changed_line(source: &str, control: &str) {
     assert_eq!(source.lines().count(), control.lines().count());
@@ -248,6 +299,21 @@ fn assert_one_changed_line(source: &str, control: &str) {
             .count(),
         1
     );
+}
+
+fn replaced_constant(source: &str, name: &str, value: u32) -> String {
+    let line = source
+        .lines()
+        .find(|line| line.contains(&format!("constant {name} ")))
+        .unwrap();
+    let (prefix, rest) = line.split_once('=').unwrap();
+    let (old, suffix) = rest.split_once(';').unwrap();
+    assert_ne!(
+        value,
+        old.trim().parse::<u32>().unwrap(),
+        "control must change {name}"
+    );
+    source.replacen(line, &format!("{prefix}= {value};{suffix}"), 1)
 }
 
 fn raised_difficulty(source: &str, name: &str, bits: u32) -> String {
@@ -294,6 +360,7 @@ fn changing_setup_frontier_and_cap_preserves_verifier_source() {
         verifier_evm::generate_wrap_verifier(
             &circuit,
             &config,
+            mode,
             &params,
             common::INITS_TEARDOWNS_TOP_BITS,
             cap,
@@ -326,7 +393,7 @@ fn generator_rejects_invalid_inputs() {
     let params = common::format_params(mode);
     let cap = &proof.whir_proof.setup_commitment.commitment.cap.cap;
     let generate = |config: &ProverConfig, top: &[u32], cap: &[[u32; 8]], nodes: &[[u32; 8]]| {
-        verifier_evm::generate_wrap_verifier(&circuit, config, &params, top, cap, nodes)
+        verifier_evm::generate_wrap_verifier(&circuit, config, mode, &params, top, cap, nodes)
     };
     let rejects = |config: &ProverConfig,
                    top: &[u32],

@@ -63,7 +63,7 @@ fn assert_verifies_unrolled(proof: &ProgramProof, setups: &setups::Setups) {
     )
     .expect("unrolled proof must verify");
     assert_ne!(
-        output, [0u32; 16],
+        output.0, [0u32; 16],
         "native verification produced an empty output"
     );
 }
@@ -190,7 +190,7 @@ fn a_unified_execution_proves_and_natively_verifies() {
     )
     .expect("unified proof must verify");
     assert_ne!(
-        output, [0u32; 16],
+        output.0, [0u32; 16],
         "native verification produced an empty output"
     );
 }

@@ -57,7 +57,6 @@ pub(super) fn empty_proof() -> ProgramProof {
         final_pc: 0,
         final_timestamp: prover::common_constants::INITIAL_TIMESTAMP,
         end_params: [0; 8],
-        recursion_chain_hash: None,
         recursion_chain_preimage: None,
         pow_challenge: 0,
         num_it_circuits: None,
@@ -132,6 +131,7 @@ pub(super) fn compression_artifact(target: ProofTarget, n: usize) -> ProofArtifa
             },
             setups: BTreeMap::new(),
             chain_end_params: (1..=n).map(|i| [i as u32; 8]).collect(),
+            chain: FsvRecursionChain::begin(&[1; 8]),
             input_is_base: target == ProofTarget::Base,
             timings: ProofTimingsMs::default(),
             program_cycles: 0,
@@ -256,9 +256,13 @@ fn compression_continuation_requires_the_trusted_chain() {
         "compression",
     ));
     artifact.chain_end_params[0][0] ^= 1;
-    let chain = rebuild_chain(&artifact.chain_end_params).unwrap();
-    artifact.chain_hash = chain.hash();
-    artifact.chain_preimage = chain.preimage();
+    // the same chain over the altered base program, so that the artifact stays consistent
+    let mut end_params = *artifact.chain.end_params();
+    end_params[0][0] ^= 1;
+    artifact.chain = FsvRecursionChain::from_non_determinism_source_and_register_state(
+        &mut end_params.into_iter().flatten(),
+        &artifact.chain.record().1,
+    );
     validate_continuation_request(&artifact, ProofTarget::L1).unwrap();
     let error = verify_artifact_in_mode(&artifact, &source, SoundnessMode::PessimisticConjecture)
         .unwrap_err();

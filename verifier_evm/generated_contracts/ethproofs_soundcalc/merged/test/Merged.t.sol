@@ -327,6 +327,26 @@ contract MergedTest is MergedBase {
         }
     }
 
+    function test_rejects_chain_of_the_other_soundness_mode() external {
+        // permits the state of the other mode's chain in place of this proof's one
+        address control = _deploy("../negative/chain_milestones/out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
+        require(_rejects(control, proof), "chain milestones check missing");
+    }
+
+    function test_rejects_other_number_of_compression_proofs() external {
+        // expects one compression proof less than this proof's chain has
+        address control = _deploy("../negative/compression_proofs/out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
+        require(_rejects(control, proof), "compression proof count check missing");
+    }
+
+    function test_recursion_layer_bound() external {
+        // a bound one below the layers of this proof's chain, then a bound equal to them
+        address control = _deploy("../negative/recursion_layers/out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
+        require(_rejects(control, proof), "recursion layer bound missing");
+        control = _deploy("../negative/recursion_layers_at_bound/out/GkrWhirVerifier.sol/GkrWhirVerifier.json");
+        _accepts(control, proof);
+    }
+
     function test_refusing_registry_fails_verification() external {
         vm.etch(address(registry), type(RevertingRegistry).runtimeCode);
         require(_rejects(wrapVerifier, proof), "refused registry mark accepted");
