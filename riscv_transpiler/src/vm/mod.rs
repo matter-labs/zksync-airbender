@@ -792,10 +792,12 @@ pub(crate) mod test {
         use crate::abstractions::non_determinism::QuasiUARTSource;
         use crate::ir::*;
 
-        let (binary, text) =
-            load_dumps("examples/zksync_os/app.bin", "examples/zksync_os/app.text");
+        let (binary, text) = load_dumps(
+            "../examples/zksync_os/app.bin",
+            "../examples/zksync_os/app.text",
+        );
 
-        let witness = std::fs::read("examples/zksync_os/23620012_witness").unwrap();
+        let witness = std::fs::read("../examples/zksync_os/26079216_witness").unwrap();
         let witness = hex::decode(core::str::from_utf8(&witness).unwrap()).unwrap();
         let witness: Vec<_> = witness
             .as_chunks::<4>()
