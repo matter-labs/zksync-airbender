@@ -96,6 +96,9 @@ Check both addresses against the intended deployments and the setup hash and
 final PC against the manifest generated for the intended program. Verify
 the setup code hash at the selected address. The registry must authorize
 verifier callers and compare `auxInput` with the expected recursion chain hash.
+The verifier itself rejects a proof whose chain state (registers x26..x29) is
+not one that precedes the wrap in its soundness mode, including its number of
+compression proofs, or that has more recursion layers than the generated bound.
 
 `send_proof.sh` reads `single_tx_calldata.hex` from disk and sends one raw
 call. The verifier reports and returns the same 64 bytes, the final registers

@@ -16,7 +16,7 @@
 //! - [`GuestSource`] is the CSR source of a guest that first reads plain input words and then
 //!   sends queries.
 //! - [`zk_masking`] has the responder of the zero-knowledge masking query, which the exit
-//!   sequence `riscv_common::finish_execution_recursion_extended` sends.
+//!   sequence `riscv_common::exit_execution_recursion_zk_extended` sends.
 //!
 //! The querier side (the trait a querier is written against, its error type, the encodings of
 //! values, and the registry of the query IDs of programs) stays with the queriers' crates.

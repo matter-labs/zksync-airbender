@@ -12,6 +12,8 @@ pub use fsv::{
 };
 
 use crate::program_proof::ProgramProof;
+#[cfg(feature = "verifiers")]
+use crate::recursion_chain::RECURSION_CHAIN_REGISTER_WORDS;
 use crate::recursion_chain::{self, RecursionChain};
 use setups::Setups;
 use std::path::Path;
@@ -65,8 +67,10 @@ fn flattened_caps(setups: &Setups) -> impl Iterator<Item = &[u32]> {
 #[cfg(feature = "verifiers")]
 fn run_native_verifier(
     name: &str,
-    verify: impl FnOnce() -> Result<[u32; 16], String> + Send + 'static,
-) -> Result<[u32; 16], String> {
+    verify: impl FnOnce() -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), String>
+        + Send
+        + 'static,
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), String> {
     std::thread::Builder::new()
         .name(name.to_owned())
         .stack_size(1 << 27)
@@ -82,7 +86,7 @@ pub fn native_verify_unrolled_in_mode(
     stream: Vec<u32>,
     is_base: bool,
     mode: SoundnessMode,
-) -> Result<[u32; 16], String> {
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), String> {
     use verifier_common::errors::DebugErrorCreator;
     run_native_verifier("unrolled verifier", move || {
         let mut it = stream.into_iter();
@@ -112,7 +116,7 @@ pub fn native_verify_unrolled_in_mode(
 pub fn native_verify_unified_compression_in_mode(
     stream: Vec<u32>,
     mode: SoundnessMode,
-) -> Result<[u32; 16], String> {
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), String> {
     let joined = std::thread::Builder::new()
         .name("unified l1 compression verifier".to_string())
         .stack_size(1 << 27)
@@ -171,7 +175,7 @@ pub fn native_verify_unified_in_mode(
     stream: Vec<u32>,
     is_base: bool,
     mode: SoundnessMode,
-) -> Result<[u32; 16], String> {
+) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), String> {
     use verifier_common::errors::DebugErrorCreator;
     run_native_verifier("unified verifier", move || {
         let mut it = stream.into_iter();

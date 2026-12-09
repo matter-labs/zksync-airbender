@@ -153,7 +153,7 @@ pub(crate) fn test_single_unified_cycle_with_oracle<
     circuit_fn: impl FnOnce(&mut BasicAssembly<F, CSDebugWitnessEvaluator<F>, false>),
     wrap_oracle: impl FnOnce(UnifiedRiscvCircuitOracle<'static>) -> O,
 ) {
-    let mut t = process_binary_into_separate_tables_ext::<F, OPT, false, Global>(
+    let mut t = process_binary_into_separate_tables_ext::<F, OPT, true, Global>(
         binary,
         &[Box::new(decoder)],
         1 << 20,

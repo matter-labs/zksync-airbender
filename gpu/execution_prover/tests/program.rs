@@ -16,6 +16,8 @@ mod upstream {
         native_verify_unified_in_mode, native_verify_unrolled_in_mode,
     };
     pub use full_statement_verifier::program_proof::ProgramProof;
+    #[cfg(feature = "verifiers")]
+    pub use full_statement_verifier::recursion_chain::VerifiedProof;
     pub use prover::definitions::{SecurityLevel, SoundnessMode};
     pub use setups::Setups;
     pub use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProgram};
@@ -75,13 +77,10 @@ fn read_witness(path: &std::path::Path) -> Vec<u32> {
 
 #[cfg(all(not(no_cuda), feature = "verifiers"))]
 fn load_zksync_os_workload() -> (Vec<u32>, Vec<u32>, Vec<u32>) {
-    let root = artifact_root();
-    let witness = read_witness(&root.join("riscv_transpiler/examples/zksync_os/23620012_witness"));
-    let (binary_image, text_section) = ProgramSource::legacy_binaries(
-        root.join("riscv_transpiler/examples/zksync_os/app.bin"),
-        root.join("riscv_transpiler/examples/zksync_os/app.text"),
-    )
-    .load_unpadded();
+    let root = artifact_root().join("examples/zksync_os");
+    let witness = read_witness(&root.join("26079216_witness"));
+    let (binary_image, text_section) =
+        ProgramSource::legacy_binaries(root.join("app.bin"), root.join("app.text")).load_unpadded();
     (binary_image, text_section, witness)
 }
 
@@ -890,7 +889,7 @@ fn test_program_prover_recursive_pipeline_zksync_os() {
 /// Inputs run in lexicographic id order, each through the base and two recursion
 /// stages. The first keeps `base`/`recursion0`/`recursion1`; later inputs append
 /// `_<id>`. The existing synthetic fixtures and `base_alt` run once.
-/// Without this variable the committed block-23620012 guest/witness is used.
+/// Without this variable the committed block-26079216 guest/witness is used.
 /// Never commit local inputs or generated fixtures.
 #[test]
 #[cfg(all(not(no_cuda), feature = "verifiers", feature = "deterministic_pow"))]
@@ -1036,7 +1035,10 @@ fn test_generate_sec100_cost_model_fixtures() {
         );
         let recursion0_end_params =
             compute_end_params(&recursion0_setups, recursion0_proof.final_pc);
-        chain.extend(&recursion0_end_params);
+        chain.advance(
+            crate::upstream::VerifiedProof::Unrolled,
+            &recursion0_end_params,
+        );
         let (mut recursion1_proof, recursion1_setups) = prove_registered_on_gpu(
             &mut prover,
             &recursion_verifier,
@@ -1167,14 +1169,15 @@ fn test_generate_sec100_cost_model_fixtures() {
     );
 
     // Price i&t and the reduced machine's families in the recursion verifier as
-    // well as the base verifier. Supply a valid chain hash in x18..x25 so the
-    // synthetic reduced-machine program can be checked by the recursion
-    // statement verifier.
+    // well as the base verifier. Supply a valid chain hash in x18..x25 and the
+    // state of that chain in x26..x29 so the synthetic reduced-machine program
+    // can be checked by the recursion statement verifier.
     let mut memory_binary = memory_program(&[
         0x0063_c3b3, // xor x7, x7, x6
         0x0064_a023, // sw x6, 0(x9)
     ]);
-    for (i, word) in chain.hash().into_iter().enumerate() {
+    let (chain_hash, chain_state) = chain.record();
+    for (i, word) in chain_hash.into_iter().chain(chain_state).enumerate() {
         let reg = (18 + i) as u32;
         let upper = word.wrapping_add(0x800) & !0xfff;
         memory_binary.push(upper | (reg << 7) | 0x37);
@@ -1352,7 +1355,7 @@ fn run_gpu_recursive_pipeline(
         );
 
         let end_params = compute_end_params(&new_setups, new_proof.final_pc);
-        chain.extend(&end_params);
+        chain.advance(crate::upstream::VerifiedProof::Unrolled, &end_params);
         proof = new_proof;
         setups = new_setups;
         input_is_base = false;
@@ -1384,7 +1387,10 @@ fn run_gpu_recursive_pipeline(
     );
 
     let bridge_end_params = compute_end_params(&bridge_setups, bridge_proof.final_pc);
-    chain.extend(&bridge_end_params);
+    chain.advance(
+        crate::upstream::VerifiedProof::UnifiedWithDelegation,
+        &bridge_end_params,
+    );
 
     // === Stage 5: final — fsv_unified_recursion_layer in unified mode. ===
     let (mut final_proof, final_setups) = prove_registered_on_gpu(

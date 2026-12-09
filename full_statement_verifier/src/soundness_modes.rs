@@ -25,7 +25,7 @@ macro_rules! soundness_mode_statements {
             const REDUCED_ROUNDS: bool,
         >(
             nd_source: &mut I,
-        ) -> Result<[u32; 16], E::Error> {
+        ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
             use crate::unrolled_circuit_params::NUM_BASE_LAYER_CIRCUITS;
             unsafe {
                 let circuits_setups: [MerkleTreeCap<DEFAULT_CAP_SIZE>; NUM_BASE_LAYER_CIRCUITS] =
@@ -54,7 +54,7 @@ macro_rules! soundness_mode_statements {
             const REDUCED_ROUNDS: bool,
         >(
             nd_source: &mut I,
-        ) -> Result<[u32; 16], E::Error> {
+        ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
             use crate::unrolled_circuit_params::NUM_RECURSION_LAYER_CIRCUITS;
             unsafe {
                 let circuits_setups: [MerkleTreeCap<DEFAULT_CAP_SIZE>; NUM_RECURSION_LAYER_CIRCUITS] =
@@ -83,7 +83,7 @@ macro_rules! soundness_mode_statements {
             const REDUCED_ROUNDS: bool,
         >(
             nd_source: &mut I,
-        ) -> Result<[u32; 16], E::Error> {
+        ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
             use crate::definitions::*;
             // we just branch
             let op_type = nd_source.read_word();
@@ -106,7 +106,7 @@ macro_rules! soundness_mode_statements {
             const REDUCED_ROUNDS: bool,
         >(
             nd_source: &mut I,
-        ) -> Result<[u32; 16], E::Error> {
+        ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
             unsafe {
                 let unified_setup = read_setup_cap::<I, DEFAULT_CAP_SIZE>(nd_source);
                 crate::unified_circuit_statement::verify_full_statement_for_unified_circuit::<
@@ -132,7 +132,7 @@ macro_rules! soundness_mode_statements {
             const REDUCED_ROUNDS: bool,
         >(
             nd_source: &mut I,
-        ) -> Result<[u32; 16], E::Error> {
+        ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
             unsafe {
                 let unified_setup = read_setup_cap::<I, DEFAULT_CAP_SIZE>(nd_source);
                 crate::unified_circuit_statement::verify_full_statement_for_unified_circuit::<
@@ -158,7 +158,7 @@ macro_rules! soundness_mode_statements {
             const REDUCED_ROUNDS: bool,
         >(
             nd_source: &mut I,
-        ) -> Result<[u32; 16], E::Error> {
+        ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
             use crate::definitions::*;
             // we just branch
             let op_type = nd_source.read_word();

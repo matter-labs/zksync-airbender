@@ -3,7 +3,7 @@
 
 use field::baby_bear::base::BabyBearField;
 use field::{Field, PrimeField};
-use riscv_common::zksync_os_finish_success;
+use riscv_common::guest_exit_success;
 
 #[no_mangle]
 extern "C" fn eh_personality() {}
@@ -45,5 +45,5 @@ fn main() -> ! {
         c.as_u32_raw_repr_reduced(),
         sentinel,
     ];
-    zksync_os_finish_success(&out)
+    guest_exit_success(&out)
 }

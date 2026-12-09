@@ -1,5 +1,6 @@
 use super::fixture_artifact::ChainArtifact;
-use super::{canonical_fsv_dir, fsv_stream, load_fsv_exact, VerifiedFsvProgram};
+use super::{canonical_fsv_dir, fsv_stream, load_fsv_exact, FsvRecursionChain, VerifiedFsvProgram};
+use crate::recursion_chain::RECURSION_CHAIN_REGISTER_WORDS;
 use common_constants::rom::ROM_SECOND_WORD_BITS;
 use riscv_transpiler::abstractions::non_determinism::QuasiUARTSource;
 use riscv_transpiler::ir::simple_instruction_set::preprocess_bytecode;
@@ -21,7 +22,7 @@ use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProgram, Soundn
 
 const RAM_CONFIG: JitRunnerRam = JitRunnerRam::Medium;
 
-fn recursion_fixture() -> (VerifiedFsvProgram, Vec<u32>, [u32; 8]) {
+fn recursion_fixture() -> (VerifiedFsvProgram, Vec<u32>, FsvRecursionChain) {
     let mode = SoundnessMode::PessimisticConjecture;
     let artifact = ChainArtifact::load(mode, "unrolled");
     let descriptor = FsvDescriptor::new(
@@ -31,7 +32,7 @@ fn recursion_fixture() -> (VerifiedFsvProgram, Vec<u32>, [u32; 8]) {
     );
     let guest = load_fsv_exact(canonical_fsv_dir(), &descriptor);
     let responses = fsv_stream(&artifact.setups, &artifact.proof, &descriptor);
-    (guest, responses, artifact.chain_hash)
+    (guest, responses, artifact.chain)
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -64,14 +65,21 @@ fn run_jit(
 #[cfg(target_arch = "x86_64")]
 #[test]
 fn test_jit_recursive_verifier() {
-    let (guest, responses, chain_hash) = recursion_fixture();
+    let (guest, responses, chain) = recursion_fixture();
     let (state, _, _) = run_jit(&guest, responses, None);
-    assert_eq!(state.materialized_registers()[18..26], chain_hash);
+    let registers = state.materialized_registers();
+    let (digest, chain_state) = chain.record();
+    assert_eq!(registers[18..26], digest, "artifact chain digest mismatch");
+    assert_eq!(
+        registers[26..30],
+        chain_state,
+        "artifact chain state mismatch"
+    );
 }
 
 #[test]
 fn test_ensure_proof_correctness() {
-    let (guest, responses, chain_hash) = recursion_fixture();
+    let (guest, responses, chain) = recursion_fixture();
     let instructions =
         preprocess_bytecode::<ReducedMachineDecoderConfig, true>(guest.unpadded_text());
     let tape = SimpleTape::new(&instructions);
@@ -91,9 +99,18 @@ fn test_ensure_proof_correctness() {
         &mut source,
     );
     assert!(finished);
+    let (digest, chain_state) = chain.record();
     assert_eq!(
         std::array::from_fn::<_, 8, _>(|i| state.registers[18 + i].value),
-        chain_hash
+        digest,
+        "artifact chain digest mismatch"
+    );
+    assert_eq!(
+        std::array::from_fn::<_, RECURSION_CHAIN_REGISTER_WORDS, _>(|i| {
+            state.registers[26 + i].value
+        }),
+        chain_state,
+        "artifact chain state mismatch"
     );
 }
 

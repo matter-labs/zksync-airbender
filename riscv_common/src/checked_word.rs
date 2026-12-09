@@ -4,7 +4,7 @@
 #[cfg(target_arch = "riscv32")]
 #[inline(always)]
 pub(crate) fn refuse() -> ! {
-    crate::zksync_os_finish_error()
+    crate::guest_exit_error()
 }
 
 #[cfg(not(target_arch = "riscv32"))]

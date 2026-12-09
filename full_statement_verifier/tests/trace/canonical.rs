@@ -136,7 +136,6 @@ pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<
         final_timestamp: common_constants::INITIAL_TIMESTAMP,
         end_params: [0; 8],
         recursion_chain_preimage: None,
-        recursion_chain_hash: None,
         pow_challenge: 0,
         num_it_circuits: None,
     };

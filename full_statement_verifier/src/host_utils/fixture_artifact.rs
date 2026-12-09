@@ -1,10 +1,14 @@
 //! Read-only projection of a committed CLI chain artifact.
 
+use super::FsvRecursionChain;
 use crate::program_proof::ProgramProof;
 use serde::Deserialize;
 use setups::Setups;
 use sha3::{Digest, Keccak256};
 use verifier_common::prover::definitions::{SecurityLevel, SoundnessMode};
+
+/// The current proof artifact schema.
+pub const ARTIFACT_SCHEMA_VERSION: u32 = 6;
 
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 pub enum ProofTarget {
@@ -22,7 +26,7 @@ pub struct ChainArtifact {
     pub target: ProofTarget,
     pub program_bin_keccak: [u8; 32],
     pub program_text_keccak: [u8; 32],
-    pub chain_hash: [u32; 8],
+    pub chain: FsvRecursionChain,
     pub proof: ProgramProof,
     pub setups: Setups,
 }
@@ -31,7 +35,10 @@ impl ChainArtifact {
     pub fn load(mode: SoundnessMode, chain: &str) -> Self {
         let artifact: Self =
             proof_fixtures::read_file(proof_fixtures::chain_artifact(mode.file_suffix(), chain));
-        assert_eq!(artifact.schema_version, 5);
+        assert_eq!(
+            artifact.schema_version, ARTIFACT_SCHEMA_VERSION,
+            "unsupported proof artifact schema version"
+        );
         assert_eq!(artifact.soundness_mode, mode);
         let target = match chain {
             "base" => ProofTarget::Base,

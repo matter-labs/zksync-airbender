@@ -162,7 +162,9 @@ fn cpu_compression_rejects_tampered_streams() {
         native_verify_unified_compression_in_mode(stream, SoundnessMode::PessimisticConjecture)
     };
     verify(stream.clone()).unwrap();
-    let count_end = stream.len() - 2 - 16;
+    let count_end = stream.len()
+        - 2
+        - full_statement_verifier::recursion_chain::RECURSION_CHAIN_PREIMAGE_U32_WORDS;
     let count_start = count_end - full_statement_verifier::definitions::DELEGATION_TYPES.len();
     for offset in count_start..count_end {
         let mut bad = stream.clone();

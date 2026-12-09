@@ -4,13 +4,22 @@ This document focuses on the Airbender side of the flow: starting from a RISC-V 
 
 ## 1. Prepare the binary and input
 
+Use `riscv_common::guest_exit_success` for program output and `guest_exit_error`
+to abort. Recursion guests use `exit_execution_recursion_extended` or
+`exit_execution_recursion_zk_extended`. Rebuild programs compiled with an
+earlier `riscv_common` so the prover can find the current `EXIT_TAIL_SEQUENCE`.
+
 If you want to prove a custom program, start by checking that it runs and returns the expected output:
 
 ```shell
 cargo run --release -p cli -- run --bin examples/hashed_fibonacci/app.bin --input-file examples/hashed_fibonacci/input.txt
 ```
 
-Keep the final register outputs handy so you can compare them with the verified proof output later.
+Compare x10–x17, the program output, with the verified proof output later.
+The remaining words printed by `run`, x18–x25, hold the recursion chain digest.
+Registers x26–x29 hold the recursion chain state. The state contains the counts
+of extra unrolled layers, standard unified rounds, and recurrent compression
+steps, followed by the milestone mask. `guest_exit_success` zeros x18–x29.
 
 ## 2. Generate a proof artifact
 
