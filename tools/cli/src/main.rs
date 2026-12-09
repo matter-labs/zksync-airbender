@@ -267,6 +267,17 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Write the GkrWhirVerifier calldata and verified statement of an L1-target artifact
+    /// (local e2e helper).
+    L1Calldata {
+        #[arg(short, long)]
+        proof: String,
+        #[clap(flatten)]
+        soundness: SoundnessArgs,
+        /// Directory for `calldata.hex` (raw, no selector) and `mark.json`.
+        #[arg(long)]
+        output_dir: String,
+    },
     /// Run binary via the transpiler VM.
     Run {
         /// Flat ROM image (`objcopy -O binary`); pair with `--text`, or use `--elf` instead.
@@ -539,6 +550,39 @@ fn run_cli() {
 
             write_artifact(&artifact, &output_dir, &output_file);
         }
+        Commands::L1Calldata {
+            proof,
+            soundness: SoundnessArgs { soundness_mode },
+            output_dir,
+        } => {
+            let artifact = read_artifact(&proof);
+            assert_eq!(artifact.target, ProofTarget::L1, "artifact is not an L1-target proof");
+            let bundle = artifact.l1.as_ref().expect("L1 artifact carries no wrap bundle");
+            let calldata = verifier_evm::l1_wrap_calldata(
+                soundness_mode,
+                &bundle.proof,
+                &bundle.operation_mode,
+            );
+            let mark = verifier_evm::verified_mark(&bundle.operation_mode);
+            fs::create_dir_all(&output_dir).unwrap();
+            let out = Path::new(&output_dir);
+            fs::write(out.join("calldata.hex"), to_hex(&calldata)).unwrap();
+            let chain_le: Vec<u8> = artifact
+                .chain_hash
+                .iter()
+                .flat_map(|w| w.to_le_bytes())
+                .collect();
+            let json = serde_json::json!({
+                "public_input": format!("0x{}", to_hex(&mark.public_input)),
+                "aux_input": format!("0x{}", to_hex(&mark.aux_input)),
+                "artifact_chain_hash_le": format!("0x{}", to_hex(&chain_le)),
+                "calldata_bytes": calldata.len(),
+                "program_cycles": artifact.program_cycles,
+                "batch_id": artifact.batch_id,
+            });
+            fs::write(out.join("mark.json"), serde_json::to_string_pretty(&json).unwrap()).unwrap();
+            println!("{json}");
+        }
         Commands::Verify {
             proof,
             bin,
@@ -783,4 +827,8 @@ fn run_binary_with_decoder<D: DecodingOptions>(
     );
 
     (state.registers.map(|register| register.value), finished)
+}
+
+fn to_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

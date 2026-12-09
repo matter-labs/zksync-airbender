@@ -26,6 +26,7 @@ riscv_transpiler = { workspace = true }
 field = { workspace = true }
 
 verifier_common = { workspace = true }
+verifier_evm = { path = "../../verifier_evm" }
 
 reqwest = { version = "0.12.12", features = ["blocking", "json"] }
 
