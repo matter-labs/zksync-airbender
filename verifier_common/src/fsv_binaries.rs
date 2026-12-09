@@ -53,7 +53,7 @@ pub enum FsvExit {
     #[default]
     Plain,
     /// `riscv_common::exit_execution_recursion_zk_extended`: the zero-knowledge masking sequence
-    /// (`riscv_common::zk_masking`) runs before the final registers are set. Never an
+    /// (`riscv_common::zk_masking`) runs after(!) the final registers are set (as it touches RAM). Never an
     /// [`FsvProfile::L1Wrap`] guest.
     ZkMasking,
 }
