@@ -113,6 +113,22 @@ struct SoundnessArgs {
         default_value = SoundnessMode::DEFAULT.cli_name()
     )]
     soundness_mode: SoundnessMode,
+    /// Zero-knowledge compression: the repeatable compression layers run the guest with the
+    /// masking exit, which changes the L1 chain hashes. The default in `ethproofs-soundcalc`;
+    /// `pessimistic-conjecture` has no such guest. Every command of one proof needs the same
+    /// choice.
+    #[arg(long, overrides_with = "no_zk")]
+    zk: bool,
+    /// Plain compression, the default in `pessimistic-conjecture`.
+    #[arg(long, overrides_with = "zk")]
+    no_zk: bool,
+}
+
+impl SoundnessArgs {
+    /// `--zk` or `--no-zk`; `None` keeps the mode's default (`prover_pipeline::zk_compression`).
+    fn zk_compression(&self) -> Option<bool> {
+        (self.zk || self.no_zk).then_some(self.zk)
+    }
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -373,13 +389,14 @@ fn parse_input_data(
 
 /// Construct the prover configuration from CLI backend settings.
 fn make_prover_config(
-    soundness_mode: SoundnessMode,
+    soundness: &SoundnessArgs,
     target: ProofTarget,
     backend: Option<ProverBackend>,
     settings: BackendSettings,
 ) -> ProgramProverConfig {
     ProgramProverConfig {
-        soundness_mode,
+        soundness_mode: soundness.soundness_mode,
+        zk_compression: soundness.zk_compression(),
         target,
         backend: backend.unwrap_or_else(default_backend_for_build),
         cycles_bound: settings.cycles_bound,
@@ -455,11 +472,11 @@ fn run_cli() {
             target,
             backend,
             batch_id,
-            soundness: SoundnessArgs { soundness_mode },
+            soundness,
             settings,
         } => {
             let source = program_source(bin, text, elf);
-            let prover_config = make_prover_config(soundness_mode, target, backend, settings);
+            let prover_config = make_prover_config(&soundness, target, backend, settings);
 
             let mut prover = ProgramProver::new(source, prover_config)
                 .unwrap_or_else(|e| panic!("Failed to create prover: {}", e));
@@ -482,11 +499,11 @@ fn run_cli() {
             target,
             backend,
             batch_id_base,
-            soundness: SoundnessArgs { soundness_mode },
+            soundness,
             settings,
         } => {
             let source = program_source(bin, text, elf);
-            let prover_config = make_prover_config(soundness_mode, target, backend, settings);
+            let prover_config = make_prover_config(&soundness, target, backend, settings);
 
             let mut prover = ProgramProver::new(source, prover_config)
                 .unwrap_or_else(|e| panic!("Failed to create prover: {}", e));
@@ -494,7 +511,7 @@ fn run_cli() {
             fs::create_dir_all(&output_dir).expect("Failed to create output directory");
 
             let mut summary = BatchSummary {
-                soundness_mode: soundness_mode.cli_name(),
+                soundness_mode: soundness.soundness_mode.cli_name(),
                 items: Vec::new(),
             };
 
@@ -536,10 +553,10 @@ fn run_cli() {
             output_file,
             target,
             backend,
-            soundness: SoundnessArgs { soundness_mode },
+            soundness,
             settings,
         } => {
-            let prover_config = make_prover_config(soundness_mode, target, backend, settings);
+            let prover_config = make_prover_config(&soundness, target, backend, settings);
             let input_artifact = read_artifact(&proof);
             let source = program_source(bin, text, elf);
 
@@ -556,7 +573,7 @@ fn run_cli() {
             bin,
             text,
             elf,
-            soundness: SoundnessArgs { soundness_mode },
+            soundness,
             trusted_params,
         } => {
             let artifact = read_artifact(&proof);
@@ -567,8 +584,9 @@ fn run_cli() {
             let output = prover_pipeline::verify_artifact_with_trusted_params_in_mode(
                 &artifact,
                 &source,
-                soundness_mode,
+                soundness.soundness_mode,
                 trusted.as_ref(),
+                soundness.zk_compression(),
             )
             .unwrap_or_else(|e| panic!("Verification failed: {}", e));
             if artifact.target == ProofTarget::L1 {
@@ -584,7 +602,7 @@ fn run_cli() {
             bin,
             text,
             elf,
-            soundness: SoundnessArgs { soundness_mode },
+            soundness,
             target,
             backend,
             output,
@@ -592,9 +610,10 @@ fn run_cli() {
             let source = program_source(bin, text, elf);
             let params = prover_pipeline::compute_trusted_params(
                 &source,
-                soundness_mode,
+                soundness.soundness_mode,
                 target,
                 backend.unwrap_or_else(default_backend_for_build),
+                soundness.zk_compression(),
             )
             .unwrap_or_else(|error| panic!("Trusted parameter construction failed: {error}"));
             prover_pipeline::serialize_to_file(&params, &output);
@@ -603,19 +622,26 @@ fn run_cli() {
             bin,
             text,
             elf,
-            soundness: SoundnessArgs { soundness_mode },
+            soundness,
             target,
             json,
         } => {
+            let soundness_mode = soundness.soundness_mode;
+            let zk = prover_pipeline::zk_compression(soundness_mode, soundness.zk_compression())
+                .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
             let source = program_source(bin, text, elf);
             let proof_target = match target {
                 ChainHashTarget::RecursionUnified => ProofTarget::RecursionUnified,
                 ChainHashTarget::L1 => ProofTarget::L1,
             };
-            let paths =
-                prover_pipeline::recursion_paths_in_mode(&source, soundness_mode, proof_target)
-                    .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
-            print_chain_hashes(&paths, soundness_mode, target, json);
+            let paths = prover_pipeline::recursion_paths_in_mode(
+                &source,
+                soundness_mode,
+                proof_target,
+                Some(zk),
+            )
+            .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
+            print_chain_hashes(&paths, soundness_mode, target, zk, json);
         }
         Commands::Run {
             bin,
@@ -668,8 +694,11 @@ fn print_chain_hashes(
     paths: &[RecursionPath],
     soundness_mode: SoundnessMode,
     target: ChainHashTarget,
+    zk: bool,
     json: bool,
 ) {
+    // Only the compression chain depends on zero-knowledge compression.
+    let zk = matches!(target, ChainHashTarget::L1).then_some(zk);
     let target = target
         .to_possible_value()
         .expect("no skipped variants")
@@ -686,13 +715,19 @@ fn print_chain_hashes(
             labelled.map(|(label, hash)| (label, hash.into())).collect();
         let output = serde_json::json!({
             "soundness_mode": soundness_mode.cli_name(),
+            "zk": zk,
             "target": target,
             "chain_hashes": chain_hashes,
         });
         println!("{}", serde_json::to_string_pretty(&output).unwrap());
     } else {
+        let compression = match zk {
+            Some(true) => ", zero-knowledge compression",
+            Some(false) => ", plain compression",
+            None => "",
+        };
         println!(
-            "soundness mode {}, target {target}",
+            "soundness mode {}, target {target}{compression}",
             soundness_mode.cli_name()
         );
         for (label, hash) in labelled {

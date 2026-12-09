@@ -66,7 +66,8 @@ fn malformed_l1_envelopes_fail_verify_and_continuation_before_loading_programs()
         assert!(verify_artifact_in_mode(
             &checkpoint,
             &unused_source(),
-            SoundnessMode::PessimisticConjecture
+            SoundnessMode::PessimisticConjecture,
+            None
         )
         .unwrap_err()
         .contains(expected));
@@ -93,6 +94,7 @@ fn malformed_l1_envelopes_fail_verify_and_continuation_before_loading_programs()
             fsv: FsvPrograms::load(
                 ProofTarget::Base,
                 prover::definitions::SoundnessMode::DEFAULT,
+                false,
             ),
         };
         let error = session.verify(&checkpoint).unwrap_err();

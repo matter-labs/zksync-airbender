@@ -148,9 +148,13 @@ Compression and the L1 wrap support both modes.
 `--target compression` continues a `recursion-unified` proof with a compression chain.
 The pipeline selects the compression schedule for the artifact's soundness mode.
 In `ethproofs-soundcalc` every repeatable compression layer runs the guest with the
-zero-knowledge masking exit, with fresh OS entropy for every proof;
+zero-knowledge masking exit by default, with fresh OS entropy for every proof;
 `--zk-masking-seed <u64>` makes the proofs reproducible for tests and fixtures, and
-removes the zero knowledge.
+removes the zero knowledge. `--no-zk` proves with the plain guest instead, and `--zk`
+selects the masking guest explicitly; `pessimistic-conjecture` has no such guest and
+refuses `--zk`. The choice changes the program the recursion chain records for
+compression, so `prove`, `continue-proof`, `verify`, `trusted-params` and
+`l1-chain-hashes` take the same flags and need the same choice for one proof.
 
 Artifacts use schema 6. The optional `l1` bundle is serialized only when present, so
 an artifact without it has no `l1` field. The `compression` artifact is the input of
@@ -246,7 +250,13 @@ unrolled layers of its runs.
   compression proof and outputs its chain, unextended, in registers x18..x25.
 - `--target recursion-unified` prints the chain of a final unified-layer proof, the value a
   program that verifies such proofs accepts (`output[8..16]` of the unified verifier).
-- `--json` prints a JSON object, `chain_hashes` keyed by unrolled layers (`"0"`, `"1"`, `"2+"`).
+- `--zk` / `--no-zk` select zero-knowledge or plain compression, as for `prove`. The default
+  is the prover's: zero-knowledge in `ethproofs-soundcalc`, plain in `pessimistic-conjecture`,
+  which refuses `--zk`. Only the L1 hashes depend on it; the unified chain ends before
+  compression.
+- `--json` prints a JSON object, `chain_hashes` keyed by unrolled layers (`"0"`, `"1"`, `"2+"`),
+  and `zk`: whether the L1 hashes are those of zero-knowledge compression proofs (`null` for
+  `--target recursion-unified`).
 
 Each hash is printed as a 0x-prefixed bytes32: the eight words, each little-endian, in register
 order. This is how the EVM verifier returns `auxInput` and how L1 compares it. The result is

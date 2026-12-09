@@ -294,6 +294,7 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
             &source,
             trusted.soundness_mode,
             Some(&trusted),
+            None,
         )
     }))
     .expect_err("missing L1 records must refuse");
@@ -413,9 +414,10 @@ fn recursion_paths_match_committed_chain_fixtures() {
         let fixture = |chain| -> ProofArtifact {
             proof_fixtures::read_file(proof_fixtures::chain_artifact(mode.file_suffix(), chain))
         };
+        // the fixtures are proven with the mode's default `zk_compression`
         let unified =
-            recursion_paths_in_mode(&source(), mode, ProofTarget::RecursionUnified).unwrap();
-        let l1 = recursion_paths_in_mode(&source(), mode, ProofTarget::L1).unwrap();
+            recursion_paths_in_mode(&source(), mode, ProofTarget::RecursionUnified, None).unwrap();
+        let l1 = recursion_paths_in_mode(&source(), mode, ProofTarget::L1, None).unwrap();
         assert_eq!(unified.len(), 3, "{mode:?}");
         assert_eq!(l1.len(), 3, "{mode:?}");
 
@@ -466,4 +468,42 @@ fn recursion_paths_match_committed_chain_fixtures() {
             .collect();
         assert_eq!(verified_mark[64..], aux_input_hex, "{mode:?}");
     }
+}
+
+/// Zero-knowledge compression puts another program at [5], so it changes the L1 chain hashes of
+/// the Ethproofs mode, still three of them; the unified chain ends before compression and is the
+/// same either way. The default is zero-knowledge, and the conjecture mode refuses it.
+#[test]
+fn zk_compression_changes_only_the_l1_chain_hashes() {
+    let mode = SoundnessMode::EthproofsSoundnessCalc;
+    let hashes = |target, zk| -> Vec<[u32; 8]> {
+        recursion_paths_in_mode(&source(), mode, target, Some(zk))
+            .unwrap()
+            .iter()
+            .map(RecursionPath::chain_hash)
+            .collect()
+    };
+    let [zk_l1, plain_l1] = [true, false].map(|zk| hashes(ProofTarget::L1, zk));
+    assert_eq!((zk_l1.len(), plain_l1.len()), (3, 3));
+    assert!(zk_l1.iter().all(|hash| !plain_l1.contains(hash)));
+    assert_eq!(
+        l1_verification_chain_hashes_in_mode(&source(), mode, None).unwrap()[..],
+        zk_l1
+    );
+    assert_eq!(
+        hashes(ProofTarget::RecursionUnified, true),
+        hashes(ProofTarget::RecursionUnified, false)
+    );
+
+    let error = recursion_paths_in_mode(
+        &source(),
+        SoundnessMode::PessimisticConjecture,
+        ProofTarget::RecursionUnified,
+        Some(true),
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("no zero-knowledge compression guest"),
+        "{error}"
+    );
 }

@@ -150,9 +150,11 @@ pub struct ProgramProverConfig {
     /// GPU device arena preset; Auto selects according to available device memory.
     #[cfg(feature = "gpu")]
     pub gpu_memory_preset: MemoryPreset,
-    /// Seed of the zero-knowledge masking of the Ethproofs compression proofs. `None` draws
-    /// fresh OS entropy for every proof. A seed makes the proofs reproducible and removes the
-    /// zero knowledge: for tests and fixtures only.
+    /// Zero-knowledge compression proofs, [`zk_compression`]: `None` is the mode's default.
+    pub zk_compression: Option<bool>,
+    /// Seed of the zero-knowledge masking of the compression proofs. `None` draws fresh OS
+    /// entropy for every proof. A seed makes the proofs reproducible and removes the zero
+    /// knowledge: for tests and fixtures only.
     pub zk_masking_seed: Option<u64>,
 }
 
@@ -169,8 +171,28 @@ impl Default for ProgramProverConfig {
             replay_threads: None,
             #[cfg(feature = "gpu")]
             gpu_memory_preset: MemoryPreset::Auto,
+            zk_compression: None,
             zk_masking_seed: None,
         }
+    }
+}
+
+/// Whether the compression proofs of `mode` are zero-knowledge: their repeatable compression
+/// program (`FsvProfile::Compression`, at chain position [5]) then runs the guest with the
+/// masking exit, so it is also the program that their recursion chains record. `zk` overrides
+/// the default, which is on in the Ethproofs mode; the conjecture mode has no such guest.
+///
+/// The prover, the verifiers, the trusted parameters and the chain hashes take the same `zk`,
+/// so the chain hashes that an L1 verifier pins are those of the proofs the prover makes. The
+/// unified chain ends before compression and does not depend on it.
+pub fn zk_compression(mode: SoundnessMode, zk: Option<bool>) -> Result<bool, String> {
+    match (mode, zk) {
+        (SoundnessMode::EthproofsSoundnessCalc, zk) => Ok(zk.unwrap_or(true)),
+        (SoundnessMode::PessimisticConjecture, Some(true)) => Err(format!(
+            "the {} soundness mode has no zero-knowledge compression guest",
+            mode.cli_name()
+        )),
+        (SoundnessMode::PessimisticConjecture, _) => Ok(false),
     }
 }
 
@@ -1023,7 +1045,8 @@ impl ProgramProver {
         // Resolve source errors before creating the backend's worker pools and buffers.
         let program = load_program(&source)?;
         let exit_pc = setups::program_setups::find_binary_exit_point(&program.bin_u32);
-        let fsv = FsvPrograms::load(config.target, config.soundness_mode);
+        let zk = zk_compression(config.soundness_mode, config.zk_compression)?;
+        let fsv = FsvPrograms::load(config.target, config.soundness_mode, zk);
         let backend = match config.backend {
             ProverBackend::Cpu => BackendImpl::Cpu(PipelineBackend::new(&config)),
             ProverBackend::Gpu => {
@@ -1295,7 +1318,8 @@ fn finalize_artifact(
 
 /// Trusted unified chain hashes, under a caller-selected standard soundness mode, for zero, one,
 /// or at least two unrolled recursion layers: the hashes of [`recursion_paths_in_mode`] for
-/// [`ProofTarget::RecursionUnified`].
+/// [`ProofTarget::RecursionUnified`]. The unified chain ends before compression, so they are the
+/// same with and without [`zk_compression`].
 pub fn unified_verification_chain_hashes_in_mode(
     source: &ProgramSource,
     mode: SoundnessMode,
@@ -1304,6 +1328,7 @@ pub fn unified_verification_chain_hashes_in_mode(
         source,
         mode,
         ProofTarget::RecursionUnified,
+        None,
     )?)
 }
 
@@ -1313,12 +1338,14 @@ pub fn unified_verification_chain_hashes_in_mode(
 ///
 /// Each is the chain an L1 proof reports: the wrap verifies the last compression proof and
 /// outputs its chain, unextended, in registers x18..x25. The EVM verifier returns those registers
-/// as `auxInput`, [`chain_hash_bytes32`].
+/// as `auxInput`, [`chain_hash_bytes32`]. They depend on [`zk_compression`], which `zk` selects
+/// as it does for the prover.
 pub fn l1_verification_chain_hashes_in_mode(
     source: &ProgramSource,
     mode: SoundnessMode,
+    zk: Option<bool>,
 ) -> Result<[[u32; 8]; 3], String> {
-    three_chain_hashes(recursion_paths_in_mode(source, mode, ProofTarget::L1)?)
+    three_chain_hashes(recursion_paths_in_mode(source, mode, ProofTarget::L1, zk)?)
 }
 
 fn three_chain_hashes(paths: Vec<RecursionPath>) -> Result<[[u32; 8]; 3], String> {
@@ -1373,18 +1400,22 @@ impl RecursionPath {
 /// requires it to end in a state that the L1 verifier accepts (`check_chain_state_on_l1`,
 /// `ChainMilestones::permitted_on_l1`). The chain of a `target` proof is the start of that walk:
 /// up to the final unified-layer proof for `RecursionUnified`, the whole of it for `Compression`
-/// and `L1`, as the wrap reports the chain of the last compression proof unextended.
+/// and `L1`, as the wrap reports the chain of the last compression proof unextended. `zk` selects
+/// [`zk_compression`] as it does for the prover; only the `Compression` and `L1` chains depend on
+/// it.
 pub fn recursion_paths_in_mode(
     source: &ProgramSource,
     mode: SoundnessMode,
     target: ProofTarget,
+    zk: Option<bool>,
 ) -> Result<Vec<RecursionPath>, String> {
     if target < ProofTarget::RecursionUnified {
         return Err(format!("{target:?} proofs carry no final chain"));
     }
+    let zk = zk_compression(mode, zk)?;
     let loaded = load_program(source)?;
     let worker = worker::Worker::new();
-    let mut end_params = recomputed_end_params(&loaded, &worker, mode);
+    let mut end_params = recomputed_end_params(&loaded, &worker, mode, zk);
     recursion_paths(mode, target, &mut end_params)
 }
 
@@ -1479,16 +1510,19 @@ fn compute_trusted_program_params(
 }
 
 /// Compute trusted records from the user program through `target`, excluding the L1 wrap.
+/// `zk` selects [`zk_compression`] as it does for the prover.
 pub fn compute_trusted_params(
     source: &ProgramSource,
     soundness_mode: SoundnessMode,
     target: ProofTarget,
     backend: ProverBackend,
+    zk: Option<bool>,
 ) -> Result<TrustedParams, String> {
+    let zk = zk_compression(soundness_mode, zk)?;
     let loaded = load_program(source)?;
     let worker = worker::Worker::new();
     let target = target.min(ProofTarget::Compression);
-    let fsv = FsvPrograms::load(target, soundness_mode);
+    let fsv = FsvPrograms::load(target, soundness_mode, zk);
     #[cfg(feature = "gpu")]
     let mut gpu = (backend == ProverBackend::Gpu)
         .then(gpu_execution_prover::baby_bear::trusted_params::TrustedSetupCommitter::new);
@@ -1575,11 +1609,17 @@ impl TrustedParams {
         );
     }
 
-    fn resolve(&self, program: ChainProgram) -> &TrustedProgramParams {
+    fn resolve(&self, program: ChainProgram, zk_compression: bool) -> &TrustedProgramParams {
         let (hash, machine) = match program {
             ChainProgram::User => (self.program_hash, SetupMachine::UnrolledFullUnsigned),
             ChainProgram::Fsv(program, profile, blake, machine) => {
-                let guest = load_fsv(&pipeline_fsv(self.soundness_mode, program, profile, blake));
+                let guest = load_fsv(&pipeline_fsv(
+                    self.soundness_mode,
+                    program,
+                    profile,
+                    blake,
+                    zk_compression,
+                ));
                 (fsv_digest(guest.bin(), guest.text()).0, machine)
             }
         };
@@ -1595,13 +1635,15 @@ impl TrustedParams {
     }
 }
 
-/// Verify with a caller-supplied acceptance mode, before loading the source or setups.
+/// Verify with a caller-supplied acceptance mode, before loading the source or setups. `zk`
+/// selects [`zk_compression`] as it does for the prover.
 pub fn verify_artifact_in_mode(
     artifact: &ProofArtifact,
     source: &ProgramSource,
     expected_mode: SoundnessMode,
+    zk: Option<bool>,
 ) -> Result<[u32; 16], String> {
-    verify_artifact_with_trusted_params_in_mode(artifact, source, expected_mode, None)
+    verify_artifact_with_trusted_params_in_mode(artifact, source, expected_mode, None, zk)
 }
 
 /// Verify using an optional caller-trusted parameter file. Without it, derive
@@ -1611,11 +1653,13 @@ pub fn verify_artifact_with_trusted_params_in_mode(
     source: &ProgramSource,
     expected_mode: SoundnessMode,
     trusted: Option<&TrustedParams>,
+    zk: Option<bool>,
 ) -> Result<[u32; 16], String> {
     artifact.validate_expected_mode(expected_mode)?;
+    let zk = zk_compression(expected_mode, zk)?;
     validate_artifact_envelope(artifact)?;
     let loaded = load_and_validate_program(source, artifact)?;
-    verify_accepted_artifact(artifact, &loaded, expected_mode, trusted)
+    verify_accepted_artifact(artifact, &loaded, expected_mode, trusted, zk)
 }
 
 /// [`verify_artifact_in_mode`] after the acceptance check, with the artifact's program already
@@ -1625,6 +1669,7 @@ fn verify_accepted_artifact(
     loaded: &LoadedProgram,
     expected_mode: SoundnessMode,
     trusted: Option<&TrustedParams>,
+    zk_compression: bool,
 ) -> Result<[u32; 16], String> {
     validate_artifact_chain(artifact)?;
 
@@ -1639,7 +1684,7 @@ fn verify_accepted_artifact(
     }
     let mut recompute = worker
         .as_ref()
-        .map(|worker| recomputed_end_params(loaded, worker, expected_mode));
+        .map(|worker| recomputed_end_params(loaded, worker, expected_mode, zk_compression));
     let mut trusted_setups = None;
     let expected = expected_chain_end_params(
         artifact.target,
@@ -1650,7 +1695,7 @@ fn verify_accepted_artifact(
         &artifact.blake_final,
         &mut |program| match trusted {
             Some(trusted) => {
-                let record = trusted.resolve(program);
+                let record = trusted.resolve(program, zk_compression);
                 trusted_setups = Some(&record.setups);
                 Ok(record.end_params)
             }
@@ -2009,6 +2054,7 @@ fn recomputed_end_params<'a>(
     loaded: &'a LoadedProgram,
     worker: &'a worker::Worker,
     soundness_mode: prover::definitions::SoundnessMode,
+    zk_compression: bool,
 ) -> impl FnMut(ChainProgram) -> Result<[u32; 8], String> + 'a {
     move |program| match program {
         ChainProgram::User => trusted_end_params_in_mode(
@@ -2019,7 +2065,13 @@ fn recomputed_end_params<'a>(
             worker,
         ),
         ChainProgram::Fsv(program, profile, blake, setup_machine) => {
-            let guest = load_fsv(&pipeline_fsv(soundness_mode, program, profile, blake));
+            let guest = load_fsv(&pipeline_fsv(
+                soundness_mode,
+                program,
+                profile,
+                blake,
+                zk_compression,
+            ));
             trusted_end_params_in_mode(
                 guest.bin(),
                 guest.text(),

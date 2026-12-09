@@ -264,8 +264,13 @@ fn compression_continuation_requires_the_trusted_chain() {
         &artifact.chain.record().1,
     );
     validate_continuation_request(&artifact, ProofTarget::L1).unwrap();
-    let error = verify_artifact_in_mode(&artifact, &source, SoundnessMode::PessimisticConjecture)
-        .unwrap_err();
+    let error = verify_artifact_in_mode(
+        &artifact,
+        &source,
+        SoundnessMode::PessimisticConjecture,
+        None,
+    )
+    .unwrap_err();
     assert!(
         error.contains("do not match the trusted per-layer end-params"),
         "{error}"
@@ -336,17 +341,46 @@ fn ethproofs_compression_envelope_uses_its_last_step_profile() {
 }
 
 #[test]
-fn ethproofs_masks_its_repeatable_compression_layers_only() {
+fn zk_compression_masks_the_repeatable_compression_layers_only() {
     use verifier_common::fsv_binaries::FsvExit;
+    let (ethproofs, conjecture) = (
+        SoundnessMode::EthproofsSoundnessCalc,
+        SoundnessMode::PessimisticConjecture,
+    );
+    assert_eq!(zk_compression(ethproofs, None), Ok(true));
+    assert_eq!(zk_compression(ethproofs, Some(false)), Ok(false));
+    assert_eq!(zk_compression(conjecture, None), Ok(false));
+    let config = ProgramProverConfig {
+        soundness_mode: conjecture,
+        zk_compression: Some(true),
+        ..Default::default()
+    };
+    for error in [
+        zk_compression(conjecture, Some(true)).unwrap_err(),
+        ProgramProver::new(
+            ProgramSource::legacy_binaries_from_bin(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/basic_fibonacci/app.bin"),
+            ),
+            config,
+        )
+        .err()
+        .unwrap(),
+    ] {
+        assert!(
+            error.contains("no zero-knowledge compression guest"),
+            "{error}"
+        );
+    }
+
     let trace_len_log2 = CompressionProfile::Step.circuit().get_domain_size_log2();
-    for &mode in SoundnessMode::ALL {
-        let fsv = FsvPrograms::load(ProofTarget::L1, mode);
+    for (mode, zk) in [(ethproofs, true), (ethproofs, false), (conjecture, false)] {
+        let fsv = FsvPrograms::load(ProofTarget::L1, mode, zk);
         let wrap = fsv.compression_wrap.as_ref().unwrap();
         assert_eq!(wrap.descriptor().exit, FsvExit::Plain);
         for role in [CompressionRole::First, CompressionRole::Recurrent] {
             let guest = fsv.compression_guest(role);
             let response = |seed, layer| zk_masking_response(guest, trace_len_log2, seed, layer);
-            if mode != SoundnessMode::EthproofsSoundnessCalc || role == CompressionRole::First {
+            if !zk || role == CompressionRole::First {
                 assert_eq!(guest.descriptor().exit, FsvExit::Plain);
                 assert!(response(None, 1).is_empty());
                 continue;

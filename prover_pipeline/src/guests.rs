@@ -12,18 +12,20 @@ use setups::Setups;
 use std::collections::HashMap;
 use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvExit, FsvProfile, FsvProgram};
 
-/// The guest of a pipeline program. The Ethproofs mode proves its repeatable compression program
-/// (`FsvProfile::Compression`) with the zero-knowledge masking exit; every other guest, and every
-/// guest of the conjecture mode, has the plain exit.
+/// The guest of a pipeline program. With `zk_compression` (see [`super::zk_compression`]) the
+/// repeatable compression program (`FsvProfile::Compression`) has the zero-knowledge masking
+/// exit; every other guest has the plain exit.
 pub(super) fn pipeline_fsv(
     soundness_mode: SoundnessMode,
     program: FsvProgram,
     profile: FsvProfile,
     blake: BlakeMode,
+    zk_compression: bool,
 ) -> FsvDescriptor {
-    let exit = match (soundness_mode, profile) {
-        (SoundnessMode::EthproofsSoundnessCalc, FsvProfile::Compression) => FsvExit::ZkMasking,
-        _ => FsvExit::Plain,
+    let exit = if zk_compression && profile == FsvProfile::Compression {
+        FsvExit::ZkMasking
+    } else {
+        FsvExit::Plain
     };
     FsvDescriptor {
         profile,
@@ -49,14 +51,24 @@ pub(super) struct FsvPrograms {
 }
 
 impl FsvPrograms {
-    pub(super) fn load(target: ProofTarget, soundness_mode: SoundnessMode) -> Self {
+    pub(super) fn load(
+        target: ProofTarget,
+        soundness_mode: SoundnessMode,
+        zk_compression: bool,
+    ) -> Self {
         let recursion = target != ProofTarget::Base;
         let unified = target >= ProofTarget::RecursionUnified;
         let compression = target >= ProofTarget::Compression;
         let mut exit_pcs = HashMap::new();
         let mut load = |needed: bool, program, profile, blake| {
             needed.then(|| {
-                let guest = load_fsv(&pipeline_fsv(soundness_mode, program, profile, blake));
+                let guest = load_fsv(&pipeline_fsv(
+                    soundness_mode,
+                    program,
+                    profile,
+                    blake,
+                    zk_compression,
+                ));
                 exit_pcs
                     .entry(guest.digest())
                     .or_insert_with(|| setups::program_setups::find_binary_exit_point(guest.bin()));
