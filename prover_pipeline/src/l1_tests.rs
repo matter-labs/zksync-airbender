@@ -344,7 +344,8 @@ fn recursion_paths_follow_the_chain_diagram() {
     let max_unrolled_layers = MAX_RECURSION_LAYERS_ON_L1 as usize - 5;
     for &mode in SoundnessMode::ALL {
         let mut end_params = program_tags();
-        let mut paths = |target| recursion_paths(mode, target, &mut end_params).unwrap();
+        let mut paths =
+            |target| recursion_paths(mode, target, FsvExit::Plain, &mut end_params).unwrap();
         let unified = paths(ProofTarget::RecursionUnified);
         let l1 = paths(ProofTarget::L1);
         // the wrap reports the chain of the last compression proof
@@ -416,9 +417,15 @@ fn recursion_paths_match_committed_chain_fixtures() {
         let fixture = |chain| -> ProofArtifact {
             proof_fixtures::read_file(proof_fixtures::chain_artifact(mode.file_suffix(), chain))
         };
-        let unified =
-            recursion_paths_in_mode(&source(), mode, ProofTarget::RecursionUnified).unwrap();
-        let l1 = recursion_paths_in_mode(&source(), mode, ProofTarget::L1).unwrap();
+        // the fixtures are proven with the plain compression exit
+        let unified = recursion_paths_in_mode(
+            &source(),
+            mode,
+            ProofTarget::RecursionUnified,
+            FsvExit::Plain,
+        )
+        .unwrap();
+        let l1 = recursion_paths_in_mode(&source(), mode, ProofTarget::L1, FsvExit::Plain).unwrap();
         assert_eq!(unified.len(), 3, "{mode:?}");
         assert_eq!(l1.len(), 3, "{mode:?}");
 
@@ -469,4 +476,68 @@ fn recursion_paths_match_committed_chain_fixtures() {
             .collect();
         assert_eq!(verified_mark[64..], aux_input_hex, "{mode:?}");
     }
+}
+
+/// The masking exit makes the repeatable compression guest another program, at [5] of the
+/// Ethproofs chains: the three L1 paths keep their unrolled layers and chain states but get three
+/// other hashes. Every position a unified chain records is the same for both exits, so the
+/// unified hashes are unaffected. A unified chain has no compression guest to take the masking
+/// exit, and the conjecture mode has no masking guest; both are errors.
+#[test]
+fn zk_compression_exit_changes_only_the_l1_chain_hashes() {
+    let mode = SoundnessMode::EthproofsSoundnessCalc;
+    let mut end_params = program_tags();
+    let mut paths = |target, exit| recursion_paths(mode, target, exit, &mut end_params);
+    let unified = paths(ProofTarget::RecursionUnified, FsvExit::Plain).unwrap();
+    let plain = paths(ProofTarget::L1, FsvExit::Plain).unwrap();
+    let zk = paths(ProofTarget::L1, FsvExit::ZkMasking).unwrap();
+    assert_eq!((unified.len(), plain.len(), zk.len()), (3, 3, 3));
+    let error = paths(ProofTarget::RecursionUnified, FsvExit::ZkMasking).unwrap_err();
+    assert!(error.contains("has no compression guest"), "{error}");
+
+    for ((unified_path, plain_path), zk_path) in unified.iter().zip(&plain).zip(&zk) {
+        assert_eq!(zk_path.unrolled_layers, plain_path.unrolled_layers);
+        assert_eq!(zk_path.chain.record().1, plain_path.chain.record().1);
+        assert!(plain
+            .iter()
+            .all(|path| path.chain_hash() != zk_path.chain_hash()));
+        let (zk_user, zk_positions) = zk_path.chain.end_params().split_first().unwrap();
+        let (plain_user, plain_positions) = plain_path.chain.end_params().split_first().unwrap();
+        assert_eq!(zk_user, plain_user);
+        let changed: Vec<usize> = (0..zk_positions.len())
+            .filter(|&position| zk_positions[position] != plain_positions[position])
+            .collect();
+        assert_eq!(changed, [5]);
+        let (unified_user, unified_positions) =
+            unified_path.chain.end_params().split_first().unwrap();
+        assert_eq!(zk_user, unified_user);
+        for position in recorded_positions(&unified_path.chain) {
+            assert_eq!(zk_positions[position], unified_positions[position]);
+        }
+    }
+
+    let error = l1_verification_chain_hashes_in_mode(
+        &source(),
+        SoundnessMode::PessimisticConjecture,
+        FsvExit::ZkMasking,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("no compression guest with the ZkMasking exit"),
+        "{error}"
+    );
+}
+
+/// With the checked-in guests: the L1 chain hashes of basic_fibonacci in the Ethproofs mode are
+/// those of the build of the compression guest that the exit selects, three per exit, and no
+/// two alike.
+#[test]
+fn l1_chain_hashes_follow_the_compression_exit() {
+    let mode = SoundnessMode::EthproofsSoundnessCalc;
+    let [plain, zk] = [FsvExit::Plain, FsvExit::ZkMasking]
+        .map(|exit| l1_verification_chain_hashes_in_mode(&source(), mode, exit).unwrap());
+    let mut all = [plain, zk].concat();
+    all.sort();
+    all.dedup();
+    assert_eq!(all.len(), 6);
 }

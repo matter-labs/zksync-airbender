@@ -1,5 +1,5 @@
 use base64::Engine;
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand, ValueEnum};
 use prover_pipeline::{
     default_backend_for_build, deserialize_from_file, load_program_words, serialize_to_file,
     u32_from_hex_string, FsvExit, ProgramProver, ProgramProverConfig, ProgramSource, ProofArtifact,
@@ -279,6 +279,11 @@ enum Commands {
         /// `recursion-unified` the chain of a final unified-layer proof.
         #[arg(long, value_enum, default_value = "l1")]
         target: ChainHashTarget,
+        /// The chains of the proofs made with `--zk-compression-exit`: the repeatable
+        /// compression guest ends with the zero-knowledge masking sequence. Only for
+        /// `--target l1`, in a soundness mode that has such a guest.
+        #[arg(long)]
+        zk_compression_exit: bool,
         /// Print a JSON object instead of one line per recursion path.
         #[arg(long)]
         json: bool,
@@ -620,17 +625,35 @@ fn run_cli() {
             elf,
             soundness: SoundnessArgs { soundness_mode },
             target,
+            zk_compression_exit,
             json,
         } => {
             let source = program_source(bin, text, elf);
-            let proof_target = match target {
-                ChainHashTarget::RecursionUnified => ProofTarget::RecursionUnified,
-                ChainHashTarget::L1 => ProofTarget::L1,
+            let (proof_target, exit) = match target {
+                ChainHashTarget::RecursionUnified => {
+                    if zk_compression_exit {
+                        Cli::command()
+                            .error(
+                                ErrorKind::ArgumentConflict,
+                                "--zk-compression-exit needs --target l1: the unified chain \
+                                 ends before compression and is the same for both exits",
+                            )
+                            .exit();
+                    }
+                    (ProofTarget::RecursionUnified, None)
+                }
+                ChainHashTarget::L1 => {
+                    (ProofTarget::L1, Some(compression_exit(zk_compression_exit)))
+                }
             };
-            let paths =
-                prover_pipeline::recursion_paths_in_mode(&source, soundness_mode, proof_target)
-                    .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
-            print_chain_hashes(&paths, soundness_mode, target, json);
+            let paths = prover_pipeline::recursion_paths_in_mode(
+                &source,
+                soundness_mode,
+                proof_target,
+                exit.unwrap_or(FsvExit::Plain),
+            )
+            .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
+            print_chain_hashes(&paths, soundness_mode, target, exit, json);
         }
         Commands::Run {
             bin,
@@ -678,11 +701,13 @@ fn chain_hash_bytes32_hex(hash: &[u32; 8]) -> String {
     format!("0x{hex}")
 }
 
-/// The result goes to stdout alone; progress and timing output goes to stderr.
+/// The result goes to stdout alone; progress and timing output goes to stderr. `exit` is the
+/// compression exit of the chains, `None` for the unified chains, which end before compression.
 fn print_chain_hashes(
     paths: &[RecursionPath],
     soundness_mode: SoundnessMode,
     target: ChainHashTarget,
+    exit: Option<FsvExit>,
     json: bool,
 ) {
     let target = target
@@ -702,12 +727,16 @@ fn print_chain_hashes(
         let output = serde_json::json!({
             "soundness_mode": soundness_mode.cli_name(),
             "target": target,
+            "compression_exit": exit,
             "chain_hashes": chain_hashes,
         });
         println!("{}", serde_json::to_string_pretty(&output).unwrap());
     } else {
+        let exit = exit
+            .map(|exit| format!(", compression exit {exit:?}"))
+            .unwrap_or_default();
         println!(
-            "soundness mode {}, target {target}",
+            "soundness mode {}, target {target}{exit}",
             soundness_mode.cli_name()
         );
         for (label, hash) in labelled {
