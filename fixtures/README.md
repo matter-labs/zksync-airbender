@@ -151,6 +151,11 @@ done
 git status --porcelain -- fixtures/chains
 ```
 
+The Ethproofs compression proofs run the zero-knowledge masking exit, whose
+oracle words are random. The recipe fixes them with `--zk-masking-seed 0`, so
+the fixtures stay reproducible; such a seeded proof is not zero-knowledge, and
+production proofs omit the flag to draw fresh OS entropy.
+
 CPU CI checks compression currency. GPU CI checks both compression and L1
 currency in both modes. CLI verification checks the L1 envelope, chain and
 compression sidecar. The generated EVM verifier checks the Proth120 proof.

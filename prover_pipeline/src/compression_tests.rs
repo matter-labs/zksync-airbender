@@ -334,3 +334,32 @@ fn ethproofs_compression_envelope_uses_its_last_step_profile() {
         .unwrap_err()
         .contains("WHIR schedule"));
 }
+
+#[test]
+fn ethproofs_masks_its_repeatable_compression_layers_only() {
+    use verifier_common::fsv_binaries::FsvExit;
+    let trace_len_log2 = CompressionProfile::Step.circuit().get_domain_size_log2();
+    for &mode in SoundnessMode::ALL {
+        let fsv = FsvPrograms::load(ProofTarget::L1, mode);
+        let wrap = fsv.compression_wrap.as_ref().unwrap();
+        assert_eq!(wrap.descriptor().exit, FsvExit::Plain);
+        for role in [CompressionRole::First, CompressionRole::Recurrent] {
+            let guest = fsv.compression_guest(role);
+            let response = |seed, layer| zk_masking_response(guest, trace_len_log2, seed, layer);
+            if mode != SoundnessMode::EthproofsSoundnessCalc || role == CompressionRole::First {
+                assert_eq!(guest.descriptor().exit, FsvExit::Plain);
+                assert!(response(None, 1).is_empty());
+                continue;
+            }
+            assert_eq!(guest.descriptor().exit, FsvExit::ZkMasking);
+            let seeded = response(Some(0), 1);
+            assert_eq!(
+                seeded.len(),
+                riscv_common::zk_masking::ORACLE_WORDS as usize
+            );
+            assert_eq!(seeded, response(Some(0), 1));
+            assert_ne!(seeded, response(Some(0), 2));
+            assert_ne!(response(None, 1), response(None, 1));
+        }
+    }
+}

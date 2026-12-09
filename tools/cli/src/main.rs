@@ -68,6 +68,11 @@ struct BackendSettings {
     #[cfg(feature = "gpu")]
     #[arg(long, value_enum, default_value = "auto")]
     gpu_memory_preset: GpuMemoryPreset,
+    /// Seed of the zero-knowledge masking of Ethproofs compression proofs, for reproducible
+    /// fixtures and tests: a seeded proof is NOT zero-knowledge. Fresh OS entropy for every
+    /// proof when absent.
+    #[arg(long)]
+    zk_masking_seed: Option<u64>,
 }
 
 #[cfg(feature = "gpu")]
@@ -349,6 +354,7 @@ fn make_prover_config(
         replay_threads: settings.replay_threads,
         #[cfg(feature = "gpu")]
         gpu_memory_preset: settings.gpu_memory_preset.into(),
+        zk_masking_seed: settings.zk_masking_seed,
         ..ProgramProverConfig::default()
     }
 }

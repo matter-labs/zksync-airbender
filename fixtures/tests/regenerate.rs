@@ -51,10 +51,11 @@ fn checks_read_committed_parents_and_compare_only_their_stage() {
         r##"#!/usr/bin/env bash
 set -euo pipefail
 action=$1; shift
-proof= output_dir= output_file= backend= trusted= output= target= soundness=
+proof= output_dir= output_file= backend= trusted= output= target= soundness= seed=
 while (($#)); do
   case $1 in
     --proof) proof=$2 ;;
+    --zk-masking-seed) seed=$2 ;;
     --target) target=$2 ;;
     --trusted-params) trusted=$2 ;;
     --output) output=$2 ;;
@@ -84,6 +85,7 @@ if [[ $action == verify ]]; then
   exit
 fi
 [[ $backend == "${EXPECTED_FIXTURE_BACKEND:-cpu}" ]]
+[[ $seed == 0 ]]
 if [[ $action == continue-proof ]]; then
   case $target in
     compression) parent=unified ;;

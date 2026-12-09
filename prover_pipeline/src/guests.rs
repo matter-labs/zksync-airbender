@@ -5,9 +5,32 @@ use full_statement_verifier::host_utils::cost_model::estimate_verifier_cycles_fo
 use full_statement_verifier::host_utils::{fsv_stream, load_fsv, FsvDigest, VerifiedFsvProgram};
 use full_statement_verifier::program_proof::ProgramProof;
 use prover::definitions::SoundnessMode;
+use rand::rngs::StdRng;
+use rand::SeedableRng;
+use riscv_transpiler::oracle::zk_masking::{MaskingMemoryLayout, MaskingResponder};
 use setups::Setups;
 use std::collections::HashMap;
-use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProfile, FsvProgram};
+use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvExit, FsvProfile, FsvProgram};
+
+/// The guest of a pipeline program. The Ethproofs mode proves its repeatable compression program
+/// (`FsvProfile::Compression`) with the zero-knowledge masking exit; every other guest, and every
+/// guest of the conjecture mode, has the plain exit.
+pub(super) fn pipeline_fsv(
+    soundness_mode: SoundnessMode,
+    program: FsvProgram,
+    profile: FsvProfile,
+    blake: BlakeMode,
+) -> FsvDescriptor {
+    let exit = match (soundness_mode, profile) {
+        (SoundnessMode::EthproofsSoundnessCalc, FsvProfile::Compression) => FsvExit::ZkMasking,
+        _ => FsvExit::Plain,
+    };
+    FsvDescriptor {
+        profile,
+        exit,
+        ..FsvDescriptor::new(soundness_mode, program, blake)
+    }
+}
 
 /// Loaded once, before backend initialization. Unused guests remain absent.
 pub(super) struct FsvPrograms {
@@ -33,10 +56,7 @@ impl FsvPrograms {
         let mut exit_pcs = HashMap::new();
         let mut load = |needed: bool, program, profile, blake| {
             needed.then(|| {
-                let guest = load_fsv(&FsvDescriptor {
-                    profile,
-                    ..FsvDescriptor::new(soundness_mode, program, blake)
-                });
+                let guest = load_fsv(&pipeline_fsv(soundness_mode, program, profile, blake));
                 exit_pcs
                     .entry(guest.digest())
                     .or_insert_with(|| setups::program_setups::find_binary_exit_point(guest.bin()));
@@ -99,13 +119,17 @@ impl FsvPrograms {
         }
     }
 
-    pub(super) fn compression_program(&self, role: CompressionRole) -> (&[u32], &[u32]) {
-        let guest = match role {
+    pub(super) fn compression_guest(&self, role: CompressionRole) -> &VerifiedFsvProgram {
+        match role {
             CompressionRole::First => &self.compression_first,
             CompressionRole::Recurrent => &self.compression_step,
         }
         .as_ref()
-        .expect("compression guest was not loaded for this target");
+        .expect("compression guest was not loaded for this target")
+    }
+
+    pub(super) fn compression_program(&self, role: CompressionRole) -> (&[u32], &[u32]) {
+        let guest = self.compression_guest(role);
         (guest.bin(), guest.text())
     }
 
@@ -185,4 +209,31 @@ pub(super) fn fsv_input(
     proof: &ProgramProof,
 ) -> Vec<u32> {
     fsv_stream(setups, proof, guest.descriptor())
+}
+
+/// The words that `guest` reads after its `fsv_input`: with the zero-knowledge exit, the response
+/// to its masking query on a `2^trace_len_log2` trace, drawn by `MaskingResponder`; nothing with
+/// the plain exit. The pipeline's sources are flat (`FlatResponsesSource` drops the guest's writes),
+/// so the response follows the verifier input, which the guest reads in full before its exit.
+///
+/// `seed: None` draws fresh OS entropy, as every production proof must. A seed, mixed with
+/// `layer` so that the masked layers of a chain differ, makes the proof reproducible and hides
+/// nothing: for tests and fixtures only.
+pub(super) fn zk_masking_response(
+    guest: &VerifiedFsvProgram,
+    trace_len_log2: u32,
+    seed: Option<u64>,
+    layer: usize,
+) -> Vec<u32> {
+    if guest.descriptor().exit != FsvExit::ZkMasking {
+        return Vec::new();
+    }
+    let layout = MaskingMemoryLayout::for_trace_len_log2(trace_len_log2);
+    let mut responder = match seed {
+        None => MaskingResponder::from_os_entropy(layout),
+        Some(seed) => {
+            MaskingResponder::with_rng(layout, StdRng::seed_from_u64(seed ^ layer as u64))
+        }
+    };
+    responder.masking_stream()
 }

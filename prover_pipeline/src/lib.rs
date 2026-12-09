@@ -30,7 +30,7 @@
 mod artifact;
 mod guests;
 pub use artifact::{ProofArtifact, ARTIFACT_SCHEMA_VERSION};
-use guests::{fsv_input, unrolled_verifier_cost, FsvPrograms};
+use guests::{fsv_input, pipeline_fsv, unrolled_verifier_cost, zk_masking_response, FsvPrograms};
 pub use program_prover::{deserialize_from_file, serialize_to_file};
 pub use prover::definitions::SoundnessMode;
 
@@ -59,7 +59,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 use std::path::Path;
 use std::time::Instant;
-use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProfile, FsvProgram};
+use verifier_common::fsv_binaries::{BlakeMode, FsvProfile, FsvProgram};
 
 #[cfg(feature = "gpu")]
 pub use gpu_execution_prover::MemoryPreset;
@@ -147,6 +147,10 @@ pub struct ProgramProverConfig {
     /// GPU device arena preset; Auto selects according to available device memory.
     #[cfg(feature = "gpu")]
     pub gpu_memory_preset: MemoryPreset,
+    /// Seed of the zero-knowledge masking of the Ethproofs compression proofs. `None` draws
+    /// fresh OS entropy for every proof. A seed makes the proofs reproducible and removes the
+    /// zero knowledge: for tests and fixtures only.
+    pub zk_masking_seed: Option<u64>,
 }
 
 impl Default for ProgramProverConfig {
@@ -162,6 +166,7 @@ impl Default for ProgramProverConfig {
             replay_threads: None,
             #[cfg(feature = "gpu")]
             gpu_memory_preset: MemoryPreset::Auto,
+            zk_masking_seed: None,
         }
     }
 }
@@ -588,6 +593,7 @@ fn advance_to_target(
     mut state: RecursionState,
     target: ProofTarget,
     mode: SoundnessMode,
+    zk_masking_seed: Option<u64>,
     batch_id: u64,
 ) -> RecursionState {
     if state.stage < target && state.stage < ProofTarget::RecursionUnified {
@@ -600,7 +606,7 @@ fn advance_to_target(
         );
     }
     if state.stage < ProofTarget::Compression && target >= ProofTarget::Compression {
-        state = advance_compression_stages(backend, fsv, state, mode, batch_id);
+        state = advance_compression_stages(backend, fsv, state, mode, zk_masking_seed, batch_id);
     }
     if state.stage < ProofTarget::L1 && target == ProofTarget::L1 {
         state = advance_l1_wrap(backend, fsv, state, batch_id);
@@ -613,6 +619,7 @@ fn advance_compression_stages(
     fsv: &FsvPrograms,
     mut state: RecursionState,
     mode: SoundnessMode,
+    zk_masking_seed: Option<u64>,
     batch_id: u64,
 ) -> RecursionState {
     assert!(
@@ -620,20 +627,24 @@ fn advance_compression_stages(
         "compression seed must be a converged unified proof"
     );
     for (layer, &(role, profile, instances)) in compression_schedule(mode).iter().enumerate() {
-        let (bin, text) = fsv.compression_program(role);
+        let guest = fsv.compression_guest(role);
         let spec = compression_stage(role, profile);
         let start = Instant::now();
+        let mut nd_words =
+            build_unified_stream(&state.setups, &state.proof, BlakeMode::BlakeSpecialOpcodes);
+        nd_words.extend(zk_masking_response(
+            guest,
+            profile.circuit().get_domain_size_log2(),
+            zk_masking_seed,
+            layer,
+        ));
         let (mut proof, setups) = backend.prove(ProveRequest {
             batch_id,
-            bin,
-            text,
+            bin: guest.bin(),
+            text: guest.text(),
             kind: spec.kind,
             machine: MachineType::Reduced,
-            nd_words: build_unified_stream(
-                &state.setups,
-                &state.proof,
-                BlakeMode::BlakeSpecialOpcodes,
-            ),
+            nd_words,
             profile: spec.profile,
         });
         validate_compression_proof(&proof, profile, instances, mode)
@@ -1177,6 +1188,7 @@ impl ProgramProver {
             state,
             self.config.target,
             self.config.soundness_mode,
+            self.config.zk_masking_seed,
             batch_id,
         );
 
@@ -1216,6 +1228,7 @@ impl ProgramProver {
             state,
             self.config.target,
             self.config.soundness_mode,
+            self.config.zk_masking_seed,
             batch_id,
         );
 
@@ -1449,10 +1462,7 @@ impl TrustedParams {
         let (hash, machine) = match program {
             ChainProgram::User => (self.program_hash, SetupMachine::UnrolledFullUnsigned),
             ChainProgram::Fsv(program, profile, blake, machine) => {
-                let guest = load_fsv(&FsvDescriptor {
-                    profile,
-                    ..FsvDescriptor::new(self.soundness_mode, program, blake)
-                });
+                let guest = load_fsv(&pipeline_fsv(self.soundness_mode, program, profile, blake));
                 (fsv_digest(guest.bin(), guest.text()).0, machine)
             }
         };
@@ -1888,11 +1898,7 @@ fn recomputed_end_params<'a>(
             worker,
         ),
         ChainProgram::Fsv(program, profile, blake, setup_machine) => {
-            let descriptor = FsvDescriptor {
-                profile,
-                ..FsvDescriptor::new(soundness_mode, program, blake)
-            };
-            let guest = load_fsv(&descriptor);
+            let guest = load_fsv(&pipeline_fsv(soundness_mode, program, profile, blake));
             trusted_end_params_in_mode(
                 guest.bin(),
                 guest.text(),

@@ -3,6 +3,7 @@ use setups::unrolled_circuits::{
     unified_reduced_machine_proth120_2_21, unified_reduced_machine_proth120_2_22,
 };
 use std::fs;
+use verifier_common::fsv_binaries::FsvDescriptor;
 
 fn source() -> ProgramSource {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

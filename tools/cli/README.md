@@ -146,6 +146,10 @@ Compression and the L1 wrap support both modes.
 
 `--target compression` continues a `recursion-unified` proof with a compression chain.
 The pipeline selects the compression schedule for the artifact's soundness mode.
+In `ethproofs-soundcalc` every repeatable compression layer runs the guest with the
+zero-knowledge masking exit, with fresh OS entropy for every proof;
+`--zk-masking-seed <u64>` makes the proofs reproducible for tests and fixtures, and
+removes the zero knowledge.
 
 Artifacts use schema 6. The optional `l1` bundle is serialized only when present, so
 an artifact without it has no `l1` field. The `compression` artifact is the input of

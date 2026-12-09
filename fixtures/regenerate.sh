@@ -121,7 +121,10 @@ for mode in "${modes[@]}"; do
   bin="$repo/examples/basic_fibonacci/app.bin"
   chain_out="$out_repo/fixtures/chains/$mode"
   chain_parent="$repo/fixtures/chains/$mode"
-  common=(--bin "$bin" --backend "$backend" --soundness-mode "$cli_mode" --output-dir "$chain_out")
+  # The Ethproofs compression proofs mask with random oracle words; the fixed seed keeps the
+  # fixtures reproducible (and not zero-knowledge). Production proofs draw OS entropy.
+  common=(--bin "$bin" --backend "$backend" --soundness-mode "$cli_mode" --output-dir "$chain_out"
+    --zk-masking-seed 0)
   stages=(circuits base_unified unrolled compression l1)
   [[ -z $stage_filter ]] || stages=("$stage_filter")
   for stage in "${stages[@]}"; do

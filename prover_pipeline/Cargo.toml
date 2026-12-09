@@ -22,6 +22,8 @@ worker = { path = "../worker" }
 clap = { workspace = true }
 riscv_transpiler = { path = "../riscv_transpiler", default-features = false }
 riscv_common = { path = "../riscv_common", default-features = false }
+# Seeds the zero-knowledge masking responder (`zk_masking_seed`).
+rand = { workspace = true, features = ["std", "std_rng"] }
 
 verifier_common = { workspace = true }
 
