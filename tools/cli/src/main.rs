@@ -2,7 +2,7 @@ use base64::Engine;
 use clap::{Parser, Subcommand, ValueEnum};
 use prover_pipeline::{
     default_backend_for_build, deserialize_from_file, load_program_words, serialize_to_file,
-    u32_from_hex_string, ProgramProver, ProgramProverConfig, ProgramSource, ProofArtifact,
+    u32_from_hex_string, FsvExit, ProgramProver, ProgramProverConfig, ProgramSource, ProofArtifact,
     ProofTarget, ProverBackend, RamSize, RecursionPath, SoundnessMode,
 };
 use reqwest::blocking::Client;
@@ -58,6 +58,12 @@ struct BackendSettings {
     cycles_bound: Option<u32>,
     #[arg(long, value_enum, default_value = "1gib")]
     ram_size: RamSize,
+    /// Prove the repeatable compression guest in its build that ends with the zero-knowledge
+    /// masking sequence. Only for targets with compression, in a soundness mode that has such
+    /// a guest. The sequence writes anywhere in the 64 MiB that the inits and teardowns of the
+    /// 2^23 trace cover, so `--ram-size 32mib` is rejected.
+    #[arg(long)]
+    zk_compression_exit: bool,
     /// Proving thread pool size; every core when absent.
     #[arg(long)]
     worker_threads: Option<usize>,
@@ -242,6 +248,10 @@ enum Commands {
         target: ProofTarget,
         #[arg(long, value_enum)]
         backend: Option<ProverBackend>,
+        /// Record the compression guest that ends with the zero-knowledge masking sequence,
+        /// for the proofs made with `--zk-compression-exit`.
+        #[arg(long)]
+        zk_compression_exit: bool,
         #[arg(short, long)]
         output: String,
     },
@@ -379,11 +389,20 @@ fn make_prover_config(
         backend: backend.unwrap_or_else(default_backend_for_build),
         cycles_bound: settings.cycles_bound,
         ram_size: settings.ram_size,
+        compression_exit: compression_exit(settings.zk_compression_exit),
         worker_threads: settings.worker_threads,
         replay_threads: settings.replay_threads,
         #[cfg(feature = "gpu")]
         gpu_memory_preset: settings.gpu_memory_preset.into(),
         ..ProgramProverConfig::default()
+    }
+}
+
+fn compression_exit(zk_compression_exit: bool) -> FsvExit {
+    if zk_compression_exit {
+        FsvExit::ZkMasking
+    } else {
+        FsvExit::Plain
     }
 }
 
@@ -581,6 +600,7 @@ fn run_cli() {
             soundness: SoundnessArgs { soundness_mode },
             target,
             backend,
+            zk_compression_exit,
             output,
         } => {
             let source = program_source(bin, text, elf);
@@ -589,6 +609,7 @@ fn run_cli() {
                 soundness_mode,
                 target,
                 backend.unwrap_or_else(default_backend_for_build),
+                compression_exit(zk_compression_exit),
             )
             .unwrap_or_else(|error| panic!("Trusted parameter construction failed: {error}"));
             prover_pipeline::serialize_to_file(&params, &output);

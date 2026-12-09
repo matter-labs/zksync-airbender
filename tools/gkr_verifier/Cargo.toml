@@ -78,6 +78,13 @@ path = "src/bin/full_statement_verifiers/ethproofs_soundcalc/fsv_unified_recursi
 name = "fsv_unified_recursion_layer_sec_100_compression_ethproofs_soundcalc"
 path = "src/bin/full_statement_verifiers/ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression.rs"
 
+# The compression statement ending with `riscv_common::exit_execution_recursion_zk_extended`
+# (the zero-knowledge masking sequence): `FsvExit::ZkMasking` in the registry. Only this mode's
+# regular-ROM compression guest has such a build; the L1 wrap guests never do.
+[[bin]]
+name = "fsv_unified_recursion_layer_sec_100_compression_zk_exit_ethproofs_soundcalc"
+path = "src/bin/full_statement_verifiers/ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression_zk_exit.rs"
+
 # --- Per-circuit test verifiers, pessimistic_conjecture (`circuit_verifiers/pessimistic_conjecture/<circuit>.elf`) ---
 [[bin]]
 name = "add_sub_lui_auipc_mop_pessimistic_conjecture"

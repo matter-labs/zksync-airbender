@@ -1,13 +1,15 @@
 //! Selected guests and the inputs whose executions recursion proves.
 
-use super::{compression_stage, CompressionProfile, CompressionRole, ProofTarget, SetupMachine};
+use super::{
+    compression_stage, guest_exit, CompressionProfile, CompressionRole, ProofTarget, SetupMachine,
+};
 use full_statement_verifier::host_utils::cost_model::estimate_verifier_cycles_for;
 use full_statement_verifier::host_utils::{fsv_stream, load_fsv, FsvDigest, VerifiedFsvProgram};
 use full_statement_verifier::program_proof::ProgramProof;
 use prover::definitions::SoundnessMode;
 use setups::Setups;
 use std::collections::HashMap;
-use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProfile, FsvProgram};
+use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvExit, FsvProfile, FsvProgram};
 
 /// Loaded once, before backend initialization. Unused guests remain absent.
 pub(super) struct FsvPrograms {
@@ -20,13 +22,21 @@ pub(super) struct FsvPrograms {
     compression_first: Option<VerifiedFsvProgram>,
     /// Every later compression layer verifies Compression proofs (`FsvProfile::Compression`).
     compression_step: Option<VerifiedFsvProgram>,
+    /// How `compression_step` exits; every other guest has the plain exit.
+    compression_exit: FsvExit,
     /// The mode's last compression statement linked for the L1 wrap ROM.
     pub(super) compression_wrap: Option<VerifiedFsvProgram>,
     exit_pcs: HashMap<FsvDigest, u32>,
 }
 
 impl FsvPrograms {
-    pub(super) fn load(target: ProofTarget, soundness_mode: SoundnessMode) -> Self {
+    /// `compression_exit` selects the build of the repeatable compression guest. Panics if no
+    /// such guest is built for the mode: `ProgramProverConfig::validate` rules that out.
+    pub(super) fn load(
+        target: ProofTarget,
+        soundness_mode: SoundnessMode,
+        compression_exit: FsvExit,
+    ) -> Self {
         let recursion = target != ProofTarget::Base;
         let unified = target >= ProofTarget::RecursionUnified;
         let compression = target >= ProofTarget::Compression;
@@ -35,6 +45,7 @@ impl FsvPrograms {
             needed.then(|| {
                 let guest = load_fsv(&FsvDescriptor {
                     profile,
+                    exit: guest_exit(profile, compression_exit),
                     ..FsvDescriptor::new(soundness_mode, program, blake)
                 });
                 exit_pcs
@@ -95,8 +106,17 @@ impl FsvPrograms {
                 FsvProfile::L1Wrap,
                 BlakeMode::BlakeSpecialOpcodes,
             ),
+            compression_exit,
             exit_pcs,
         }
+    }
+
+    /// How the guest of a compression layer exits.
+    pub(super) fn compression_exit(&self, role: CompressionRole) -> FsvExit {
+        guest_exit(
+            compression_stage(role, CompressionProfile::Step).fsv_profile,
+            self.compression_exit,
+        )
     }
 
     pub(super) fn compression_program(&self, role: CompressionRole) -> (&[u32], &[u32]) {

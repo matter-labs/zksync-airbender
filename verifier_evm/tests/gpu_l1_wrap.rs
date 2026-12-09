@@ -14,7 +14,7 @@ use setups::unrolled_circuits::{
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProfile, FsvProgram};
+use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvExit, FsvProfile, FsvProgram};
 use verifier_evm::encoding::{encode_single_tx, FormatParams};
 use worker::Worker;
 
@@ -185,6 +185,7 @@ fn alternate_case(case: WrapCase) {
         profile: FsvProfile::L1Wrap,
         program: FsvProgram::UnifiedRecursionLayer,
         blake: BlakeMode::BlakeSpecialOpcodes,
+        exit: FsvExit::Plain,
     };
     let image = read_elf_from_path_with_rom(
         &root

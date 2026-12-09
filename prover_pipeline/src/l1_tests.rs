@@ -244,6 +244,7 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
         &artifact.blake_unrolled,
         &artifact.blake_bridge,
         &artifact.blake_final,
+        artifact.compression_exit,
         &mut |program| {
             let end_params = artifact.chain_end_params[layer];
             layer += 1;
@@ -253,13 +254,14 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
                     SetupMachine::UnrolledFullUnsigned,
                     find_binary_exit_point(&loaded.bin_u32)?,
                 ),
-                ChainProgram::Fsv(_, _, _, SetupMachine::Compression(_)) => return Ok(end_params),
-                ChainProgram::Fsv(program, profile, blake, machine) => {
+                ChainProgram::Fsv(_, _, _, _, SetupMachine::Compression(_)) => {
+                    return Ok(end_params)
+                }
+                ChainProgram::Fsv(program, profile, blake, exit, machine) => {
                     let guest = load_fsv(&FsvDescriptor {
-                        soundness_mode: trusted.soundness_mode,
-                        program,
                         profile,
-                        blake,
+                        exit,
+                        ..FsvDescriptor::new(trusted.soundness_mode, program, blake)
                     });
                     (
                         fsv_digest(guest.bin(), guest.text()).0,
@@ -315,8 +317,8 @@ fn program_tags() -> impl FnMut(ChainProgram) -> Result<[u32; 8], String> {
     move |program| {
         let name = match program {
             ChainProgram::User => "user".to_string(),
-            ChainProgram::Fsv(program, profile, blake, machine) => {
-                format!("{program:?} {profile:?} {blake:?} {machine:?}")
+            ChainProgram::Fsv(program, profile, blake, fsv_exit, machine) => {
+                format!("{program:?} {profile:?} {blake:?} {fsv_exit:?} {machine:?}")
             }
         };
         let next = tags.len() as u32 + 1;
