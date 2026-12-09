@@ -1378,6 +1378,9 @@ fn finalize_artifact(
 /// Trusted unified chain hashes, under a caller-selected standard soundness mode, for zero, one,
 /// or at least two unrolled recursion layers: the hashes of [`recursion_paths_in_mode`] for
 /// [`ProofTarget::RecursionUnified`].
+///
+/// They do not depend on the compression exit: the unified chain ends before compression, and
+/// the compression proofs of either exit continue the same unified proofs.
 pub fn unified_verification_chain_hashes_in_mode(
     source: &ProgramSource,
     mode: SoundnessMode,
@@ -1386,6 +1389,7 @@ pub fn unified_verification_chain_hashes_in_mode(
         source,
         mode,
         ProofTarget::RecursionUnified,
+        FsvExit::Plain,
     )?)
 }
 
@@ -1396,11 +1400,21 @@ pub fn unified_verification_chain_hashes_in_mode(
 /// Each is the chain an L1 proof reports: the wrap verifies the last compression proof and
 /// outputs its chain, unextended, in registers x18..x25. The EVM verifier returns those registers
 /// as `auxInput`, [`chain_hash_bytes32`].
+///
+/// `compression_exit` is the exit of the repeatable compression guest that proved the chain,
+/// [`ProgramProverConfig::compression_exit`]. The two exits are different programs, so they
+/// have different hashes; an L1 verifier pins those of the proofs it accepts.
 pub fn l1_verification_chain_hashes_in_mode(
     source: &ProgramSource,
     mode: SoundnessMode,
+    compression_exit: FsvExit,
 ) -> Result<[[u32; 8]; 3], String> {
-    three_chain_hashes(recursion_paths_in_mode(source, mode, ProofTarget::L1)?)
+    three_chain_hashes(recursion_paths_in_mode(
+        source,
+        mode,
+        ProofTarget::L1,
+        compression_exit,
+    )?)
 }
 
 fn three_chain_hashes(paths: Vec<RecursionPath>) -> Result<[[u32; 8]; 3], String> {
@@ -1456,10 +1470,16 @@ impl RecursionPath {
 /// `ChainMilestones::permitted_on_l1`). The chain of a `target` proof is the start of that walk:
 /// up to the final unified-layer proof for `RecursionUnified`, the whole of it for `Compression`
 /// and `L1`, as the wrap reports the chain of the last compression proof unextended.
+///
+/// `compression_exit` is the exit of the repeatable compression guest,
+/// [`ProgramProverConfig::compression_exit`]. A `RecursionUnified` chain has no compression
+/// guest, so it takes [`FsvExit::Plain`] only; the masking exit needs a mode that has such a
+/// guest. Either mismatch is an error.
 pub fn recursion_paths_in_mode(
     source: &ProgramSource,
     mode: SoundnessMode,
     target: ProofTarget,
+    compression_exit: FsvExit,
 ) -> Result<Vec<RecursionPath>, String> {
     if target < ProofTarget::RecursionUnified {
         return Err(format!("{target:?} proofs carry no final chain"));
@@ -1467,14 +1487,22 @@ pub fn recursion_paths_in_mode(
     let loaded = load_program(source)?;
     let worker = worker::Worker::new();
     let mut end_params = recomputed_end_params(&loaded, &worker, mode);
-    recursion_paths(mode, target, &mut end_params)
+    recursion_paths(mode, target, compression_exit, &mut end_params)
 }
 
 fn recursion_paths(
     mode: SoundnessMode,
     target: ProofTarget,
+    compression_exit: FsvExit,
     end_params: &mut dyn FnMut(ChainProgram) -> Result<[u32; 8], String>,
 ) -> Result<Vec<RecursionPath>, String> {
+    // The walk below always goes up to the L1 wrap, so `expected_chain_end_params` sees the L1
+    // target; the exit of a chain that ends before compression is refused here.
+    if target < ProofTarget::Compression && !compression_exit.is_plain() {
+        return Err(format!(
+            "a {target:?} chain has no compression guest to exit with {compression_exit:?}"
+        ));
+    }
     let tag = BlakeMode::Compression.tag();
     let mut paths: Vec<RecursionPath> = Vec::new();
     // Every unrolled layer is a recursion layer of the chain: the L1 bound ends the walk.
@@ -1487,7 +1515,7 @@ fn recursion_paths(
             tag,
             tag,
             tag,
-            FsvExit::Plain,
+            compression_exit,
             end_params,
         )?;
         let (_, l1_state) = rebuild_chain(&layers)?.record();

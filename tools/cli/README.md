@@ -187,7 +187,8 @@ The artifact records the choice as `compression_exit` (absent for the plain exit
 `verify` needs no flag; continuing a `compression` artifact needs the same flag it was
 made with. The recursion chain of such a proof differs from the plain one, because the
 compression guest is a different program. `trusted-params --zk-compression-exit` writes
-the records for these proofs.
+the records for these proofs, and `l1-chain-hashes --zk-compression-exit` prints their L1
+chain hashes.
 
 ## L1 Proof
 
@@ -263,7 +264,15 @@ unrolled layers of its runs.
   compression proof and outputs its chain, unextended, in registers x18..x25.
 - `--target recursion-unified` prints the chain of a final unified-layer proof, the value a
   program that verifies such proofs accepts (`output[8..16]` of the unified verifier).
-- `--json` prints a JSON object, `chain_hashes` keyed by unrolled layers (`"0"`, `"1"`, `"2+"`).
+- `--zk-compression-exit` prints the L1 chains of the proofs made with that flag (see
+  [Zero-knowledge exit](#zero-knowledge-exit)): the masking build of the repeatable compression
+  guest is a different program, so the three hashes differ from the plain ones. Without the
+  flag the hashes are those of the plain exit. It needs `--target l1` and a soundness mode that
+  has the masking guest (`ethproofs-soundcalc`); the unified chain ends before compression and
+  is the same for both exits.
+- `--json` prints a JSON object, `chain_hashes` keyed by unrolled layers (`"0"`, `"1"`, `"2+"`),
+  and `compression_exit`: `"Plain"` or `"ZkMasking"`, as the artifact names it, or `null` for
+  `--target recursion-unified`.
 
 Each hash is printed as a 0x-prefixed bytes32: the eight words, each little-endian, in register
 order. This is how the EVM verifier returns `auxInput` and how L1 compares it. The result is
