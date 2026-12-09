@@ -1245,20 +1245,46 @@ pub fn unified_verification_chain_hashes_in_mode(
     source: &ProgramSource,
     mode: SoundnessMode,
 ) -> Result<[[u32; 8]; 3], String> {
+    verification_chain_hashes_in_mode(source, mode, ProofTarget::RecursionUnified)
+}
+
+/// The chain hashes an L1 verifier pins for a program, under a caller-selected standard soundness
+/// mode, for proofs whose base run took zero, one, or at least two unrolled recursion layers.
+///
+/// Each is the chain an L1 proof reports: the wrap verifies the last compression proof and
+/// outputs its chain, unextended, in registers x18..x25. The EVM verifier returns those registers
+/// as `auxInput`, a bytes32 of the eight words, each little-endian, in register order.
+pub fn l1_verification_chain_hashes_in_mode(
+    source: &ProgramSource,
+    mode: SoundnessMode,
+) -> Result<[[u32; 8]; 3], String> {
+    verification_chain_hashes_in_mode(source, mode, ProofTarget::L1)
+}
+
+/// Trusted chain hashes of a `target` artifact, derived from the supplied program and the
+/// checked-in fsv binaries, for zero, one, or at least two unrolled recursion layers. More layers
+/// repeat the unrolled recursion program, which leaves the chain unchanged.
+fn verification_chain_hashes_in_mode(
+    source: &ProgramSource,
+    mode: SoundnessMode,
+    target: ProofTarget,
+) -> Result<[[u32; 8]; 3], String> {
+    assert!(
+        target >= ProofTarget::RecursionUnified,
+        "{target:?} proofs carry no single final chain"
+    );
     let loaded = load_program(source)?;
     let worker = worker::Worker::new();
-    let unrolled_blake = BlakeMode::Compression;
-    let bridge_blake = BlakeMode::Compression;
-    let final_blake = BlakeMode::Compression;
+    let tag = BlakeMode::Compression.tag();
     let mut hashes = [[0; 8]; 3];
-    for (i, hash) in hashes.iter_mut().enumerate() {
+    for (unrolled_layers, hash) in hashes.iter_mut().enumerate() {
         let expected = expected_chain_end_params(
-            ProofTarget::RecursionUnified,
+            target,
             mode,
-            i + 3,
-            unrolled_blake.tag(),
-            bridge_blake.tag(),
-            final_blake.tag(),
+            fixed_chain_layers(target, mode) + unrolled_layers,
+            tag,
+            tag,
+            tag,
             &mut recomputed_end_params(&loaded, &worker, mode),
         )?;
         *hash = rebuild_chain(&expected)?.hash();
@@ -1760,19 +1786,23 @@ fn claimed_unrolled_layers(
     mode: SoundnessMode,
     n: usize,
 ) -> Result<usize, String> {
-    let tail = match target {
-        ProofTarget::Base => {
-            if n != 1 {
-                return Err(format!("Base artifact must claim exactly 1 layer, got {n}"));
-            }
-            1
-        }
-        ProofTarget::RecursionUnrolled => 1,
-        ProofTarget::RecursionUnified => 3,
-        ProofTarget::Compression | ProofTarget::L1 => 3 + compression_schedule(mode).len(),
-    };
+    if target == ProofTarget::Base && n != 1 {
+        return Err(format!("Base artifact must claim exactly 1 layer, got {n}"));
+    }
+    let tail = fixed_chain_layers(target, mode);
     n.checked_sub(tail)
         .ok_or_else(|| format!("{target:?} artifact must claim at least {tail} layers, got {n}"))
+}
+
+/// The chain entries of a `target` artifact other than its unrolled recursion layers: the user
+/// program, then the bridge and final unified layers and the compression schedule, as reached.
+fn fixed_chain_layers(target: ProofTarget, mode: SoundnessMode) -> usize {
+    match target {
+        ProofTarget::Base | ProofTarget::RecursionUnrolled => 1,
+        ProofTarget::RecursionUnified => 3,
+        // The L1 wrap reports the compression chain without extending it.
+        ProofTarget::Compression | ProofTarget::L1 => 3 + compression_schedule(mode).len(),
+    }
 }
 
 fn chain_unrolled_layers(artifact: &ProofArtifact) -> Result<usize, String> {

@@ -47,6 +47,7 @@ cargo build --release -p cli --features embedded_fsv
 - `continue-proof`
 - `verify`
 - `trusted-params`
+- `l1-chain-hashes`
 - `run`
 
 ## Program Input Files
@@ -208,6 +209,33 @@ mode through `--target` (default `recursion-unified`); `--backend cpu|gpu` selec
 how setup caps are computed. Compression records are available in both modes;
 the L1 wrap has no trusted record. `verify --trusted-params <file>` uses these
 records instead of recomputing setups.
+
+## L1 Chain Hashes
+
+A proof's recursion chain hash commits to its program and to every recursion program above it.
+A base run takes zero, one, or at least two unrolled recursion layers, depending on its cycle
+count, so each program has three chain hashes per proof target. An L1 verifier pins the three of
+every program it accepts. `l1-chain-hashes` derives them from the program and the checked-in
+full-statement verifier programs, without proving:
+
+```bash
+cargo run --release -p cli -- l1-chain-hashes \
+  --bin examples/basic_fibonacci/app.bin \
+  --soundness-mode ethproofs-soundcalc
+```
+
+- `--bin`/`--text` or `--elf` select the program, as for `prove`.
+- `--target l1` (default) prints the chain an L1 proof reports. The wrap verifies the last
+  compression proof and outputs its chain, unextended, in registers x18..x25.
+- `--target recursion-unified` prints the chain of a final unified-layer proof, the value a
+  program that verifies such proofs accepts (`output[8..16]` of the unified verifier).
+- `--json` prints a JSON object, `chain_hashes` keyed by unrolled layers (`"0"`, `"1"`, `"2+"`).
+
+Each hash is printed as a 0x-prefixed bytes32: the eight words, each little-endian, in register
+order. This is how the EVM verifier returns `auxInput` and how L1 compares it.
+
+The setup commitments print `[timing]` lines to stdout first; the result always comes last, so
+`sed -n '/^{/,$p'` extracts the `--json` object.
 
 ## Prove Batch
 

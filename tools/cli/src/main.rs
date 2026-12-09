@@ -110,6 +110,12 @@ struct SoundnessArgs {
     soundness_mode: SoundnessMode,
 }
 
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum ChainHashTarget {
+    RecursionUnified,
+    L1,
+}
+
 #[derive(Clone, Debug, ValueEnum)]
 enum RunMachine {
     FullUnsigned,
@@ -238,6 +244,28 @@ enum Commands {
         backend: Option<ProverBackend>,
         #[arg(short, long)]
         output: String,
+    },
+    /// Print the recursion chain hashes of a program's proofs, one per recursion path: proofs
+    /// whose base run took 0, 1 or 2+ unrolled recursion layers.
+    L1ChainHashes {
+        /// Flat ROM image (`objcopy -O binary`); pair with `--text`, or use `--elf` instead.
+        #[arg(short, long, required_unless_present = "elf", conflicts_with = "elf")]
+        bin: Option<String>,
+        /// Text section dump; derived from `--bin` when omitted.
+        #[arg(long, conflicts_with = "elf")]
+        text: Option<String>,
+        /// The linked ELF file, replacing `--bin`/`--text`.
+        #[arg(long)]
+        elf: Option<String>,
+        #[clap(flatten)]
+        soundness: SoundnessArgs,
+        /// Stage whose chain is printed: `l1` is the `auxInput` the EVM verifier reports,
+        /// `recursion-unified` the chain of a final unified-layer proof.
+        #[arg(long, value_enum, default_value = "l1")]
+        target: ChainHashTarget,
+        /// Print a JSON object instead of one line per recursion path.
+        #[arg(long)]
+        json: bool,
     },
     /// Run binary via the transpiler VM.
     Run {
@@ -559,6 +587,29 @@ fn run_cli() {
             .unwrap_or_else(|error| panic!("Trusted parameter construction failed: {error}"));
             prover_pipeline::serialize_to_file(&params, &output);
         }
+        Commands::L1ChainHashes {
+            bin,
+            text,
+            elf,
+            soundness: SoundnessArgs { soundness_mode },
+            target,
+            json,
+        } => {
+            let source = program_source(bin, text, elf);
+            let hashes = match target {
+                ChainHashTarget::RecursionUnified => {
+                    prover_pipeline::unified_verification_chain_hashes_in_mode(
+                        &source,
+                        soundness_mode,
+                    )
+                }
+                ChainHashTarget::L1 => {
+                    prover_pipeline::l1_verification_chain_hashes_in_mode(&source, soundness_mode)
+                }
+            }
+            .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
+            print_chain_hashes(&hashes, soundness_mode, target, json);
+        }
         Commands::Run {
             bin,
             text,
@@ -579,6 +630,55 @@ fn run_cli() {
                 expected_results,
                 machine,
             );
+        }
+    }
+}
+
+/// The recursion paths, by unrolled recursion layers of the base run.
+const RECURSION_PATHS: [&str; 3] = ["0", "1", "2+"];
+
+/// A chain hash as the bytes32 L1 reads from registers x18..x25: every word little-endian, in
+/// register order.
+fn chain_hash_bytes32_hex(hash: &[u32; 8]) -> String {
+    let hex: String = hash
+        .iter()
+        .flat_map(|word| word.to_le_bytes())
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("0x{hex}")
+}
+
+fn print_chain_hashes(
+    hashes: &[[u32; 8]; 3],
+    soundness_mode: SoundnessMode,
+    target: ChainHashTarget,
+    json: bool,
+) {
+    let target = target
+        .to_possible_value()
+        .expect("no skipped variants")
+        .get_name()
+        .to_string();
+    if json {
+        let chain_hashes: serde_json::Map<String, Value> = RECURSION_PATHS
+            .iter()
+            .zip(hashes)
+            .map(|(path, hash)| (path.to_string(), chain_hash_bytes32_hex(hash).into()))
+            .collect();
+        let output = serde_json::json!({
+            "soundness_mode": soundness_mode.cli_name(),
+            "target": target,
+            "chain_hashes": chain_hashes,
+        });
+        println!("{}", serde_json::to_string_pretty(&output).unwrap());
+    } else {
+        println!(
+            "soundness mode {}, target {target}",
+            soundness_mode.cli_name()
+        );
+        for (path, hash) in RECURSION_PATHS.iter().zip(hashes) {
+            let label = format!("unrolled layers {path}:");
+            println!("{label:<20}{}", chain_hash_bytes32_hex(hash));
         }
     }
 }

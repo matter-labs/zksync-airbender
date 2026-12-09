@@ -1,4 +1,5 @@
 use super::*;
+use execution_prover::OperationMode;
 use setups::unrolled_circuits::{
     unified_reduced_machine_proth120_2_21, unified_reduced_machine_proth120_2_22,
 };
@@ -301,4 +302,46 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
         message.contains("trusted params have no record for this program hash and machine"),
         "{message}"
     );
+}
+
+/// The derived chain hashes match the committed basic_fibonacci chain fixtures: `unified` took no
+/// unrolled layer and `unrolled_unified` one; `compression` continues `unified`, and `l1` wraps
+/// `compression`, so its final registers x18..x25 are the `auxInput` an EVM verifier reports.
+#[test]
+fn chain_hashes_match_committed_chain_fixtures() {
+    for &mode in SoundnessMode::ALL {
+        let fixture = |chain| -> ProofArtifact {
+            proof_fixtures::read_file(proof_fixtures::chain_artifact(mode.file_suffix(), chain))
+        };
+        let unified = unified_verification_chain_hashes_in_mode(&source(), mode).unwrap();
+        let l1 = l1_verification_chain_hashes_in_mode(&source(), mode).unwrap();
+
+        assert_eq!(unified[0], fixture("unified").chain_hash, "{mode:?}");
+        assert_eq!(
+            unified[1],
+            fixture("unrolled_unified").chain_hash,
+            "{mode:?}"
+        );
+        assert_eq!(l1[0], fixture("compression").chain_hash, "{mode:?}");
+        let wrapped = fixture("l1");
+        assert_eq!(l1[0], wrapped.chain_hash, "{mode:?}");
+        let Some(L1Bundle {
+            operation_mode:
+                OperationMode::SingleChunk {
+                    register_final_state,
+                    ..
+                },
+            ..
+        }) = wrapped.l1
+        else {
+            panic!("{mode:?}: the l1 fixture carries no single-chunk wrap");
+        };
+        let aux_input: [u32; 8] = std::array::from_fn(|i| register_final_state[18 + i].value);
+        assert_eq!(l1[0], aux_input, "{mode:?}");
+
+        let mut all = unified.iter().chain(&l1).collect::<Vec<_>>();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), 6, "{mode:?}: chain hashes must be distinct");
+    }
 }
