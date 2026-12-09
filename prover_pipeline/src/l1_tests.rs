@@ -317,8 +317,8 @@ fn program_tags() -> impl FnMut(ChainProgram) -> Result<[u32; 8], String> {
     move |program| {
         let name = match program {
             ChainProgram::User => "user".to_string(),
-            ChainProgram::Fsv(program, profile, blake, machine) => {
-                format!("{program:?} {profile:?} {blake:?} {machine:?}")
+            ChainProgram::Fsv(program, profile, blake, fsv_exit, machine) => {
+                format!("{program:?} {profile:?} {blake:?} {fsv_exit:?} {machine:?}")
             }
         };
         let next = tags.len() as u32 + 1;
