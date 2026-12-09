@@ -53,7 +53,7 @@ deterministic_pow = [
 debug_logs = ["prover/debug_logs", "program_prover/debug_logs"]
 # if enabled - allow GPU for proving.
 gpu = ["dep:gpu_execution_prover"]
-# Compile the full-statement verifier ELFs (~51 MB) into the binary and load only those;
+# Compile the full-statement verifier ELFs (~55 MB) into the binary and load only those;
 # `FSV_DIR` is then ignored. Off: `FSV_DIR`, else the source checkout the binary was built from.
 embedded_fsv = ["verifier_common/embedded_fsv"]
 

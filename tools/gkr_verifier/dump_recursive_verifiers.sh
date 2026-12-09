@@ -47,5 +47,8 @@ for soundness in $MODES; do
     done
     build_variant "fsv_unified_recursion_layer_sec_100_compression" "${soundness}" "special_opcodes_extension"
 done
+# The ethproofs mode's compression guest with the zero-knowledge masking exit. It is the only
+# guest with that exit: neither the conjecture mode nor the L1 wrap guests have one.
+build_variant "fsv_unified_recursion_layer_sec_100_compression_zk_exit" "ethproofs_soundcalc" "special_opcodes_extension"
 
 echo "==> all recursive verifier variants built (sec: ${SEC})"

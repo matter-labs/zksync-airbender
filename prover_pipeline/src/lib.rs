@@ -1450,10 +1450,8 @@ impl TrustedParams {
             ChainProgram::User => (self.program_hash, SetupMachine::UnrolledFullUnsigned),
             ChainProgram::Fsv(program, profile, blake, machine) => {
                 let guest = load_fsv(&FsvDescriptor {
-                    soundness_mode: self.soundness_mode,
-                    program,
                     profile,
-                    blake,
+                    ..FsvDescriptor::new(self.soundness_mode, program, blake)
                 });
                 (fsv_digest(guest.bin(), guest.text()).0, machine)
             }

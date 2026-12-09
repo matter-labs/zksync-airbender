@@ -44,7 +44,7 @@ verifier_program = ["modular_ops"]
 proof_utils = ["prover/prover", "dep:proof_fixtures", "dep:serde_json", "dep:quote", "dep:proc-macro2"]
 # Use no-caches circuit descriptors (default for testing)
 no_caches = []
-# Compile every `fsv_binaries::FSV_REGISTRY` ELF (~51 MB) into the binary. Host loaders then
+# Compile every `fsv_binaries::FSV_REGISTRY` ELF (~55 MB) into the binary. Host loaders then
 # use only these bytes and ignore `FSV_DIR`.
 embedded_fsv = ["proof_utils"]
 # Instrument verifier to collect per-phase field-op / NDS-read / blake-hash counts

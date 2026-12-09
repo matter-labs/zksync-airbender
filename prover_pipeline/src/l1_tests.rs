@@ -252,10 +252,8 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
                 ChainProgram::Fsv(_, _, _, SetupMachine::Compression(_)) => return Ok(end_params),
                 ChainProgram::Fsv(program, profile, blake, machine) => {
                     let guest = load_fsv(&FsvDescriptor {
-                        soundness_mode: trusted.soundness_mode,
-                        program,
                         profile,
-                        blake,
+                        ..FsvDescriptor::new(trusted.soundness_mode, program, blake)
                     });
                     (
                         fsv_digest(guest.bin(), guest.text()).0,
