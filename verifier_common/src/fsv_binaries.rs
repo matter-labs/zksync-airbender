@@ -45,14 +45,24 @@ impl FsvProfile {
 }
 
 /// How a guest ends its execution. The statement it verifies is the same for both.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, Hash, Debug, Default, serde::Serialize, serde::Deserialize,
+)]
 pub enum FsvExit {
     /// `riscv_common::exit_execution_recursion_extended`.
+    #[default]
     Plain,
     /// `riscv_common::exit_execution_recursion_zk_extended`: the zero-knowledge masking sequence
     /// (`riscv_common::zk_masking`) runs before the final registers are set. Never an
     /// [`FsvProfile::L1Wrap`] guest.
     ZkMasking,
+}
+
+impl FsvExit {
+    #[must_use]
+    pub const fn is_plain(&self) -> bool {
+        matches!(self, Self::Plain)
+    }
 }
 
 /// Exact identity of a full-statement verifier guest.
@@ -88,6 +98,12 @@ impl FsvDescriptor {
             blake: BlakeMode::BlakeSpecialOpcodes,
             exit: FsvExit::Plain,
         }
+    }
+
+    /// Whether a guest is built for this descriptor, that is whether [`FSV_REGISTRY`] has it.
+    #[must_use]
+    pub fn is_built(&self) -> bool {
+        FSV_REGISTRY.iter().any(|entry| entry.descriptor == *self)
     }
 
     /// Path relative to the FSV root. Panics if this descriptor has no built guest.

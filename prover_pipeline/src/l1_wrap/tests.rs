@@ -93,6 +93,7 @@ fn malformed_l1_envelopes_fail_verify_and_continuation_before_loading_programs()
             fsv: FsvPrograms::load(
                 ProofTarget::Base,
                 prover::definitions::SoundnessMode::DEFAULT,
+                crate::FsvExit::Plain,
             ),
         };
         let error = session.verify(&checkpoint).unwrap_err();

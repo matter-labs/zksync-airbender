@@ -50,6 +50,7 @@ pub use l1_wrap::L1Bundle;
 use l1_wrap::{
     advance_l1_wrap, validate_artifact_envelope, validate_compression_proof, L1_WRAP_KIND,
 };
+use riscv_transpiler::oracle::zk_masking::{MaskingMemoryLayout, MaskingResponder};
 use riscv_transpiler::vm::FlatResponsesSource;
 use serde::{Deserialize, Serialize};
 use setups::Setups;
@@ -59,6 +60,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 use std::path::Path;
 use std::time::Instant;
+pub use verifier_common::fsv_binaries::FsvExit;
 use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProfile, FsvProgram};
 
 #[cfg(feature = "gpu")]
@@ -139,6 +141,12 @@ pub struct ProgramProverConfig {
     /// Use only if every program the session proves never feeds a non-canonical
     /// value into a field operation.
     pub assume_canonical_mop_inputs: bool,
+    /// How the repeatable compression guest exits, see [`guest_exit`]. With
+    /// [`FsvExit::ZkMasking`] every proof made by that guest is of an execution that ends with
+    /// the zero-knowledge masking sequence, on fresh randomness of the operating system. It
+    /// needs a target with compression, a soundness mode that has such a guest, and guest RAM
+    /// that holds the memory the sequence writes to: [`ProgramProverConfig::validate`].
+    pub compression_exit: FsvExit,
     pub ram_size: RamSize,
     /// `None` uses every core.
     pub worker_threads: Option<usize>,
@@ -157,11 +165,83 @@ impl Default for ProgramProverConfig {
             backend: default_backend_for_build(),
             cycles_bound: None,
             assume_canonical_mop_inputs: true,
+            compression_exit: FsvExit::Plain,
             ram_size: RamSize::default(),
             worker_threads: None,
             replay_threads: None,
             #[cfg(feature = "gpu")]
             gpu_memory_preset: MemoryPreset::Auto,
+        }
+    }
+}
+
+impl ProgramProverConfig {
+    /// The checks of the options that depend on each other.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.compression_exit.is_plain() {
+            return Ok(());
+        }
+        if self.target < ProofTarget::Compression {
+            return Err(format!(
+                "the {:?} compression exit needs a target with compression, not {:?}",
+                self.compression_exit, self.target
+            ));
+        }
+        validate_compression_exit(self.soundness_mode, self.compression_exit)?;
+        let masked_bytes = compression_schedule(self.soundness_mode)
+            .iter()
+            .map(|&(_, profile, _)| masking_layout(profile).total_init_memory_bytes as usize)
+            .max()
+            .expect("a compression schedule has layers");
+        if self.ram_size.jit().ram_size() < masked_bytes {
+            return Err(format!(
+                "the masking exit writes to the low {masked_bytes} bytes of guest memory, \
+                 above the selected RAM size"
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// The exit of a guest of the chain. Only the repeatable compression guest
+/// (`FsvProfile::Compression`) has a choice: the positions of the chain that repeat hold one
+/// program, so all the proofs of that guest are of the same build. The first compression layer
+/// (the Standard guest) and the L1 wrap guest always have the plain exit.
+pub(crate) const fn guest_exit(profile: FsvProfile, compression_exit: FsvExit) -> FsvExit {
+    match profile {
+        FsvProfile::Compression => compression_exit,
+        FsvProfile::Standard | FsvProfile::L1Wrap => FsvExit::Plain,
+    }
+}
+
+/// A compression guest with this exit has to be built for the mode.
+fn validate_compression_exit(mode: SoundnessMode, compression_exit: FsvExit) -> Result<(), String> {
+    let guest = FsvDescriptor {
+        exit: compression_exit,
+        ..FsvDescriptor::compression(mode, FsvProfile::Compression)
+    };
+    if guest.is_built() {
+        Ok(())
+    } else {
+        Err(format!(
+            "no compression guest with the {compression_exit:?} exit is built for {mode:?}"
+        ))
+    }
+}
+
+/// Memory that the masking exit of a guest proven with `profile` may write to.
+fn masking_layout(profile: CompressionProfile) -> MaskingMemoryLayout {
+    MaskingMemoryLayout::for_trace_len_log2(profile.circuit().get_domain_size_log2())
+}
+
+/// The words that a guest with `exit` reads after its input: nothing, or the response to the
+/// masking query of the exit sequence. The sequence reads them from the same stream as the
+/// proof, and its two writes of the query are ignored by the flat source of the backends.
+fn exit_words(exit: FsvExit, profile: CompressionProfile) -> Vec<u32> {
+    match exit {
+        FsvExit::Plain => Vec::new(),
+        FsvExit::ZkMasking => {
+            MaskingResponder::from_os_entropy(masking_layout(profile)).masking_stream()
         }
     }
 }
@@ -623,17 +703,16 @@ fn advance_compression_stages(
         let (bin, text) = fsv.compression_program(role);
         let spec = compression_stage(role, profile);
         let start = Instant::now();
+        let mut nd_words =
+            build_unified_stream(&state.setups, &state.proof, BlakeMode::BlakeSpecialOpcodes);
+        nd_words.extend(exit_words(fsv.compression_exit(role), profile));
         let (mut proof, setups) = backend.prove(ProveRequest {
             batch_id,
             bin,
             text,
             kind: spec.kind,
             machine: MachineType::Reduced,
-            nd_words: build_unified_stream(
-                &state.setups,
-                &state.proof,
-                BlakeMode::BlakeSpecialOpcodes,
-            ),
+            nd_words,
             profile: spec.profile,
         });
         validate_compression_proof(&proof, profile, instances, mode)
@@ -1009,7 +1088,12 @@ impl ProgramProver {
         // Resolve source errors before creating the backend's worker pools and buffers.
         let program = load_program(&source)?;
         let exit_pc = setups::program_setups::find_binary_exit_point(&program.bin_u32);
-        let fsv = FsvPrograms::load(config.target, config.soundness_mode);
+        config.validate()?;
+        let fsv = FsvPrograms::load(
+            config.target,
+            config.soundness_mode,
+            config.compression_exit,
+        );
         let backend = match config.backend {
             ProverBackend::Cpu => BackendImpl::Cpu(PipelineBackend::new(&config)),
             ProverBackend::Gpu => {
@@ -1068,6 +1152,15 @@ impl ProgramProver {
         if artifact.target != self.config.target {
             validate_continuation_request(artifact, self.config.target)?;
         }
+        // the guests of this session are loaded for its own exit
+        if artifact.target >= ProofTarget::Compression
+            && artifact.compression_exit != self.config.compression_exit
+        {
+            return Err(format!(
+                "artifact compression exit {:?} does not match the session's {:?}",
+                artifact.compression_exit, self.config.compression_exit
+            ));
+        }
         validate_artifact_envelope(artifact)?;
         validate_program_security_level(artifact)?;
         validate_program_hashes(&self.program, &self.source, artifact)?;
@@ -1083,6 +1176,7 @@ impl ProgramProver {
             BlakeMode::Compression.tag(),
             BlakeMode::Compression.tag(),
             BlakeMode::Compression.tag(),
+            artifact.compression_exit,
             &mut |program| {
                 let (kind, machine, profile, (bin, text, exit_pc)) = match program {
                     ChainProgram::User => (
@@ -1095,7 +1189,7 @@ impl ProgramProver {
                             self.exit_pc,
                         ),
                     ),
-                    ChainProgram::Fsv(program, fsv_profile, _, setup_machine) => {
+                    ChainProgram::Fsv(program, fsv_profile, _, _, setup_machine) => {
                         let words = fsv.words_with_exit_pc(program, fsv_profile, setup_machine);
                         let (kind, profile) = match setup_machine {
                             SetupMachine::Unified => {
@@ -1267,6 +1361,7 @@ fn finalize_artifact(
         blake_unrolled: BlakeMode::Compression.tag().to_string(),
         blake_bridge: BlakeMode::Compression.tag().to_string(),
         blake_final: BlakeMode::Compression.tag().to_string(),
+        compression_exit: config.compression_exit,
         l1: state.l1,
         proof: state.proof,
         setups: state.setups,
@@ -1297,6 +1392,7 @@ pub fn unified_verification_chain_hashes_in_mode(
             unrolled_blake.tag(),
             bridge_blake.tag(),
             final_blake.tag(),
+            FsvExit::Plain,
             &mut recomputed_end_params(&loaded, &worker, mode),
         )?;
         *hash = rebuild_chain(&expected)?.record().0;
@@ -1349,16 +1445,27 @@ fn compute_trusted_program_params(
 }
 
 /// Compute trusted records from the user program through `target`, excluding the L1 wrap.
+/// `compression_exit` selects the compression guest that gets a record, as
+/// [`ProgramProverConfig::compression_exit`] does for proving.
 pub fn compute_trusted_params(
     source: &ProgramSource,
     soundness_mode: SoundnessMode,
     target: ProofTarget,
     backend: ProverBackend,
+    compression_exit: FsvExit,
 ) -> Result<TrustedParams, String> {
     let loaded = load_program(source)?;
     let worker = worker::Worker::new();
     let target = target.min(ProofTarget::Compression);
-    let fsv = FsvPrograms::load(target, soundness_mode);
+    if !compression_exit.is_plain() {
+        if target < ProofTarget::Compression {
+            return Err(format!(
+                "the {compression_exit:?} compression exit needs a target with compression"
+            ));
+        }
+        validate_compression_exit(soundness_mode, compression_exit)?;
+    }
+    let fsv = FsvPrograms::load(target, soundness_mode, compression_exit);
     #[cfg(feature = "gpu")]
     let mut gpu = (backend == ProverBackend::Gpu)
         .then(gpu_execution_prover::baby_bear::trusted_params::TrustedSetupCommitter::new);
@@ -1448,9 +1555,10 @@ impl TrustedParams {
     fn resolve(&self, program: ChainProgram) -> &TrustedProgramParams {
         let (hash, machine) = match program {
             ChainProgram::User => (self.program_hash, SetupMachine::UnrolledFullUnsigned),
-            ChainProgram::Fsv(program, profile, blake, machine) => {
+            ChainProgram::Fsv(program, profile, blake, exit, machine) => {
                 let guest = load_fsv(&FsvDescriptor {
                     profile,
+                    exit,
                     ..FsvDescriptor::new(self.soundness_mode, program, blake)
                 });
                 (fsv_digest(guest.bin(), guest.text()).0, machine)
@@ -1521,6 +1629,7 @@ fn verify_accepted_artifact(
         &artifact.blake_unrolled,
         &artifact.blake_bridge,
         &artifact.blake_final,
+        artifact.compression_exit,
         &mut |program| match trusted {
             Some(trusted) => {
                 let record = trusted.resolve(program);
@@ -1870,7 +1979,7 @@ fn chain_unrolled_layers(artifact: &ProofArtifact) -> Result<usize, String> {
 
 enum ChainProgram {
     User,
-    Fsv(FsvProgram, FsvProfile, BlakeMode, SetupMachine),
+    Fsv(FsvProgram, FsvProfile, BlakeMode, FsvExit, SetupMachine),
 }
 
 /// End params recomputed from the supplied program and the checked-in fsv binaries.
@@ -1887,9 +1996,10 @@ fn recomputed_end_params<'a>(
             soundness_mode,
             worker,
         ),
-        ChainProgram::Fsv(program, profile, blake, setup_machine) => {
+        ChainProgram::Fsv(program, profile, blake, exit, setup_machine) => {
             let descriptor = FsvDescriptor {
                 profile,
+                exit,
                 ..FsvDescriptor::new(soundness_mode, program, blake)
             };
             let guest = load_fsv(&descriptor);
@@ -1906,7 +2016,9 @@ fn recomputed_end_params<'a>(
 
 /// Reconstruct the pipeline's per-layer `end_params` from trusted inputs only, which
 /// `end_params` supplies per chain program. The artifact contributes only the CLAIM shape:
-/// target, number of chain entries, and blake tags.
+/// target, number of chain entries, blake tags, and the exit of the compression guest. The
+/// claims only select among the built guests, so a lie makes the chain comparison fail.
+#[allow(clippy::too_many_arguments)]
 fn expected_chain_end_params(
     target: ProofTarget,
     mode: SoundnessMode,
@@ -1914,14 +2026,23 @@ fn expected_chain_end_params(
     blake_unrolled: &str,
     blake_bridge: &str,
     blake_final: &str,
+    compression_exit: FsvExit,
     end_params: &mut dyn FnMut(ChainProgram) -> Result<[u32; 8], String>,
 ) -> Result<Vec<ChainLayer>, String> {
     let unrolled_layers = claimed_unrolled_layers(target, mode, n)?;
+    if !compression_exit.is_plain() {
+        if target < ProofTarget::Compression {
+            return Err(format!(
+                "a {target:?} artifact has no compression guest to exit with {compression_exit:?}"
+            ));
+        }
+        validate_compression_exit(mode, compression_exit)?;
+    }
 
     let mut chain_layer = |program: ChainProgram| -> Result<ChainLayer, String> {
         let machine = match program {
             ChainProgram::User => SetupMachine::UnrolledFullUnsigned,
-            ChainProgram::Fsv(_, _, _, machine) => machine,
+            ChainProgram::Fsv(_, _, _, _, machine) => machine,
         };
         Ok(ChainLayer {
             machine,
@@ -1948,6 +2069,7 @@ fn expected_chain_end_params(
             program,
             FsvProfile::Standard,
             unrolled_blake,
+            FsvExit::Plain,
             SetupMachine::UnrolledReduced,
         ))?);
     }
@@ -1968,6 +2090,7 @@ fn expected_chain_end_params(
         bridge_program,
         FsvProfile::Standard,
         bridge_blake,
+        FsvExit::Plain,
         SetupMachine::Unified,
     ))?);
 
@@ -1977,6 +2100,7 @@ fn expected_chain_end_params(
         FsvProgram::UnifiedRecursionLayer,
         FsvProfile::Standard,
         final_blake,
+        FsvExit::Plain,
         SetupMachine::Unified,
     ))?);
 
@@ -1987,6 +2111,7 @@ fn expected_chain_end_params(
                 spec.program,
                 spec.fsv_profile,
                 BlakeMode::BlakeSpecialOpcodes,
+                guest_exit(spec.fsv_profile, compression_exit),
                 spec.setup_machine,
             ))?);
         }
@@ -2274,6 +2399,7 @@ mod recursion_binding_tests {
             tag,
             tag,
             tag,
+            FsvExit::Plain,
             &mut |_| Ok([1; 8]),
         )
         .unwrap();
@@ -2452,6 +2578,172 @@ mod configuration_tests {
                 assume_canonical_mop_inputs
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod compression_exit_tests {
+    use super::*;
+    use riscv_transpiler::oracle::zk_masking::parameters::ORACLE_WORDS;
+
+    const ZK_MODE: SoundnessMode = SoundnessMode::EthproofsSoundnessCalc;
+
+    fn zk_config(
+        soundness_mode: SoundnessMode,
+        target: ProofTarget,
+        ram_size: RamSize,
+    ) -> ProgramProverConfig {
+        ProgramProverConfig {
+            soundness_mode,
+            target,
+            ram_size,
+            compression_exit: FsvExit::ZkMasking,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn masking_exit_needs_compression_a_built_guest_and_ram() {
+        for target in [ProofTarget::Compression, ProofTarget::L1] {
+            for ram_size in [RamSize::Mib128, RamSize::Gib1, RamSize::Gib4] {
+                zk_config(ZK_MODE, target, ram_size).validate().unwrap();
+            }
+        }
+        for (config, expected) in [
+            (
+                zk_config(ZK_MODE, ProofTarget::RecursionUnified, RamSize::Gib1),
+                "needs a target with compression",
+            ),
+            (
+                zk_config(
+                    SoundnessMode::PessimisticConjecture,
+                    ProofTarget::L1,
+                    RamSize::Gib1,
+                ),
+                "no compression guest with the ZkMasking exit is built",
+            ),
+            (
+                zk_config(ZK_MODE, ProofTarget::L1, RamSize::Mib32),
+                "above the selected RAM size",
+            ),
+        ] {
+            let error = config.validate().unwrap_err();
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+        // the plain exit has no requirement
+        for &soundness_mode in SoundnessMode::ALL {
+            ProgramProverConfig {
+                soundness_mode,
+                target: ProofTarget::Base,
+                ram_size: RamSize::Mib32,
+                ..Default::default()
+            }
+            .validate()
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn masking_exit_selects_only_the_repeatable_compression_guest() {
+        let plain = FsvPrograms::load(ProofTarget::L1, ZK_MODE, FsvExit::Plain);
+        let zk = FsvPrograms::load(ProofTarget::L1, ZK_MODE, FsvExit::ZkMasking);
+        let masking_guest = load_fsv(&FsvDescriptor {
+            exit: FsvExit::ZkMasking,
+            ..FsvDescriptor::compression(ZK_MODE, FsvProfile::Compression)
+        });
+        assert_eq!(
+            zk.compression_program(CompressionRole::Recurrent),
+            (masking_guest.bin(), masking_guest.text())
+        );
+        assert_ne!(
+            zk.compression_program(CompressionRole::Recurrent),
+            plain.compression_program(CompressionRole::Recurrent)
+        );
+        assert_eq!(
+            zk.compression_program(CompressionRole::First),
+            plain.compression_program(CompressionRole::First)
+        );
+        let wrap = |fsv: &FsvPrograms| fsv.compression_wrap.as_ref().unwrap().digest();
+        assert_eq!(wrap(&zk), wrap(&plain));
+        assert_eq!(zk.compression_exit(CompressionRole::First), FsvExit::Plain);
+        assert_eq!(
+            zk.compression_exit(CompressionRole::Recurrent),
+            FsvExit::ZkMasking
+        );
+        assert_eq!(
+            plain.compression_exit(CompressionRole::Recurrent),
+            FsvExit::Plain
+        );
+    }
+
+    fn chain_guests(
+        target: ProofTarget,
+        mode: SoundnessMode,
+        n: usize,
+        compression_exit: FsvExit,
+    ) -> Result<Vec<(FsvProfile, FsvExit)>, String> {
+        let tag = BlakeMode::Compression.tag();
+        let mut guests = Vec::new();
+        expected_chain_end_params(
+            target,
+            mode,
+            n,
+            tag,
+            tag,
+            tag,
+            compression_exit,
+            &mut |program| {
+                if let ChainProgram::Fsv(_, profile, _, exit, _) = program {
+                    guests.push((profile, exit));
+                }
+                Ok([1; 8])
+            },
+        )?;
+        Ok(guests)
+    }
+
+    #[test]
+    fn expected_chain_has_the_claimed_exit_at_the_repeatable_compression_layers() {
+        use FsvExit::{Plain, ZkMasking};
+        use FsvProfile::{Compression, Standard};
+        // no unrolled layer: bridge, final, then the three compression layers
+        assert_eq!(
+            chain_guests(ProofTarget::Compression, ZK_MODE, 6, ZkMasking).unwrap(),
+            [
+                (Standard, Plain),
+                (Standard, Plain),
+                (Standard, Plain),
+                (Compression, ZkMasking),
+                (Compression, ZkMasking),
+            ]
+        );
+        assert!(chain_guests(ProofTarget::Compression, ZK_MODE, 6, Plain)
+            .unwrap()
+            .iter()
+            .all(|(_, exit)| *exit == Plain));
+        // a claim that no built guest backs is an error, not a panic
+        let error = chain_guests(
+            ProofTarget::Compression,
+            SoundnessMode::PessimisticConjecture,
+            6,
+            ZkMasking,
+        )
+        .unwrap_err();
+        assert!(error.contains("no compression guest"), "{error}");
+        let error = chain_guests(ProofTarget::RecursionUnified, ZK_MODE, 3, ZkMasking).unwrap_err();
+        assert!(error.contains("has no compression guest"), "{error}");
+    }
+
+    #[test]
+    fn exit_words_are_the_response_to_the_masking_query() {
+        for profile in CompressionProfile::ALL {
+            assert!(exit_words(FsvExit::Plain, profile).is_empty());
+        }
+        let profile = CompressionProfile::Step;
+        let words = exit_words(FsvExit::ZkMasking, profile);
+        assert_eq!(words.len(), ORACLE_WORDS as usize);
+        // fresh randomness for every proof
+        assert_ne!(words, exit_words(FsvExit::ZkMasking, profile));
     }
 }
 

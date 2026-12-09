@@ -38,6 +38,13 @@ pub struct ProofArtifact {
     pub blake_unrolled: String,
     pub blake_bridge: String,
     pub blake_final: String,
+    /// How the repeatable compression guest exits (`ProgramProverConfig::compression_exit`).
+    /// A CLAIM like the tags above. Absent from the JSON for the plain exit.
+    #[serde(
+        default,
+        skip_serializing_if = "verifier_common::fsv_binaries::FsvExit::is_plain"
+    )]
+    pub compression_exit: verifier_common::fsv_binaries::FsvExit,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub l1: Option<L1Bundle>,
     pub proof: ProgramProof,
@@ -100,6 +107,7 @@ mod tests {
             blake_unrolled: BlakeMode::Compression.tag().to_owned(),
             blake_bridge: BlakeMode::Compression.tag().to_owned(),
             blake_final: BlakeMode::Compression.tag().to_owned(),
+            compression_exit: Default::default(),
             proof: ProgramProof {
                 riscv_proofs: Default::default(),
                 compiled_riscv_circuits: Default::default(),
@@ -128,6 +136,22 @@ mod tests {
         assert!(value.get("timings_ms").is_none());
         let decoded: ProofArtifact = serde_json::from_value(value).unwrap();
         assert_eq!(decoded.timings_ms.total_ms, 0);
+    }
+
+    #[test]
+    fn compression_exit_is_stored_only_for_the_masking_exit() {
+        use verifier_common::fsv_binaries::FsvExit;
+        let mut artifact = artifact(SoundnessMode::DEFAULT);
+        let value = serde_json::to_value(&artifact).unwrap();
+        assert!(value.get("compression_exit").is_none());
+        let decoded: ProofArtifact = serde_json::from_value(value).unwrap();
+        assert_eq!(decoded.compression_exit, FsvExit::Plain);
+
+        artifact.compression_exit = FsvExit::ZkMasking;
+        let value = serde_json::to_value(&artifact).unwrap();
+        assert_eq!(value["compression_exit"], "ZkMasking");
+        let decoded: ProofArtifact = serde_json::from_value(value).unwrap();
+        assert_eq!(decoded.compression_exit, FsvExit::ZkMasking);
     }
 
     #[test]

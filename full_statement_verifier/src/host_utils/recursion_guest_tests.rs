@@ -18,7 +18,9 @@ use riscv_transpiler::vm::{SimpleSnapshotter, RAM};
 #[cfg(target_arch = "x86_64")]
 use std::ptr::NonNull;
 use verifier_common::field::baby_bear::base::BabyBearField;
-use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProgram, SoundnessMode};
+use verifier_common::fsv_binaries::{
+    BlakeMode, FsvDescriptor, FsvExit, FsvProfile, FsvProgram, SoundnessMode,
+};
 
 const RAM_CONFIG: JitRunnerRam = JitRunnerRam::Medium;
 
@@ -111,6 +113,79 @@ fn test_ensure_proof_correctness() {
         }),
         chain_state,
         "artifact chain state mismatch"
+    );
+}
+
+/// Registers and executed cycles of a guest run to its end over `responses`, all of which it
+/// has to read.
+fn run_to_end(descriptor: &FsvDescriptor, responses: Vec<u32>) -> ([u32; 32], u32) {
+    let guest = load_fsv_exact(canonical_fsv_dir(), descriptor);
+    let instructions =
+        preprocess_bytecode::<ReducedMachineDecoderConfig, true>(guest.unpadded_text());
+    let tape = SimpleTape::new(&instructions);
+    let mut ram = RamWithRomRegion::<ROM_SECOND_WORD_BITS>::from_rom_content(
+        guest.bin(),
+        RAM_CONFIG.ram_size(),
+    );
+    let mut source = QuasiUARTSource::new_with_reads(responses);
+    let mut state = State::initial_with_counters(DelegationsAndFamiliesCounters::default());
+    let finished = VM::<DelegationsAndFamiliesCounters>::run_basic_unrolled::<_, _, _, BabyBearField>(
+        &mut state,
+        &mut ram,
+        &mut (),
+        &tape,
+        1 << 24,
+        &mut source,
+    );
+    assert!(finished);
+    assert!(source.oracle.is_empty(), "the guest left input unread");
+    let cycles =
+        (state.timestamp - common_constants::INITIAL_TIMESTAMP) / common_constants::TIMESTAMP_STEP;
+    (
+        std::array::from_fn(|i| state.registers[i].value),
+        cycles as u32,
+    )
+}
+
+/// The compression guest with the zero-knowledge masking exit over the stream that the pipeline
+/// gives it: the proof, then the response to the masking query. It proves the statement of the
+/// plain guest and ends with the same registers. The fixture is the proof of the last
+/// compression layer, whose one 2^23 trace still has room for the masking cycles.
+#[test]
+fn masking_exit_compression_guest_matches_the_plain_one_within_its_trace() {
+    use riscv_transpiler::oracle::zk_masking::parameters::{
+        MAX_MASKING_CYCLES, MIN_MASKING_CYCLES,
+    };
+    use riscv_transpiler::oracle::zk_masking::{MaskingMemoryLayout, MaskingResponder};
+    const TRACE_LEN_LOG2: u32 = 23;
+
+    let mode = SoundnessMode::EthproofsSoundnessCalc;
+    let artifact = ChainArtifact::load(mode, "compression");
+    let plain = FsvDescriptor::compression(mode, FsvProfile::Compression);
+    let masking = FsvDescriptor {
+        exit: FsvExit::ZkMasking,
+        ..plain
+    };
+    let proof = fsv_stream(&artifact.setups, &artifact.proof, &plain);
+    let (plain_registers, plain_cycles) = run_to_end(&plain, proof.clone());
+
+    let mut responses = proof;
+    let layout = MaskingMemoryLayout::for_trace_len_log2(TRACE_LEN_LOG2);
+    responses.extend(MaskingResponder::from_os_entropy(layout).masking_stream());
+    let (registers, cycles) = run_to_end(&masking, responses);
+
+    assert_eq!(registers[10..], plain_registers[10..]);
+    let masking_cycles = cycles - plain_cycles;
+    println!("{plain_cycles} cycles, and {masking_cycles} of masking");
+    assert!(cycles < 1 << TRACE_LEN_LOG2);
+    assert!(
+        (MIN_MASKING_CYCLES..=MAX_MASKING_CYCLES).contains(&masking_cycles),
+        "{masking_cycles} masking cycles"
+    );
+    let last_layer_cycles = artifact.proof.executed_cycles();
+    assert!(
+        last_layer_cycles + u64::from(MAX_MASKING_CYCLES) < 1 << TRACE_LEN_LOG2,
+        "{last_layer_cycles} cycles of the last compression layer"
     );
 }
 

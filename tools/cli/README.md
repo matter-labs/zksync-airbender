@@ -167,6 +167,27 @@ cargo run --release -p cli -- verify \
   --bin examples/basic_fibonacci/app.bin
 ```
 
+### Zero-knowledge exit
+
+`--zk-compression-exit` (on `prove`, `prove-batch` and `continue-proof`) proves the
+repeatable compression guest in its build that ends with the zero-knowledge masking
+sequence (`riscv_common::zk_masking`), on fresh randomness of the operating system for
+every proof. The first compression layer and the L1 wrap guest keep the plain exit. The
+flag needs a target with compression and a soundness mode that has such a guest (today
+`ethproofs-soundcalc` only).
+
+The sequence writes anywhere in the memory that the inits and teardowns of the proven
+trace cover: 64 MiB for the 2^23 trace (2^23 rows, 2 sets per row, 4 bytes per word). The
+guest itself stays in the low 32 MiB, the range of the first set; the stores above it are
+what masks the second set. Guest RAM has to hold all 64 MiB, so of the `--ram-size`
+presets only `32mib` is rejected.
+
+The artifact records the choice as `compression_exit` (absent for the plain exit), so
+`verify` needs no flag; continuing a `compression` artifact needs the same flag it was
+made with. The recursion chain of such a proof differs from the plain one, because the
+compression guest is a different program. `trusted-params --zk-compression-exit` writes
+the records for these proofs.
+
 ## L1 Proof
 
 `--target l1` continues a `compression` checkpoint (or runs through it) and
@@ -266,6 +287,7 @@ The stored fields include:
 - `chain_end_params` (ordered layer end parameters, starting with the base layer)
 - `chain` (the base and per-position end parameters, counters, and milestones
   after this artifact's layer, used by `continue-proof`)
+- `compression_exit` (only when the compression guest has the masking exit)
 - `proof` (`ProgramProof`)
 
 Proving timings remain available in logs and the batch summary; they are not
