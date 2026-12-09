@@ -1,4 +1,8 @@
 use super::*;
+use execution_prover::OperationMode;
+use full_statement_verifier::recursion_chain::{
+    compression_proofs_on_l1, ChainMilestones, RECURSION_CHAIN_STATE_FIRST_REGISTER,
+};
 use setups::unrolled_circuits::{
     unified_reduced_machine_proth120_2_21, unified_reduced_machine_proth120_2_22,
 };
@@ -303,4 +307,164 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
         message.contains("trusted params have no record for this program hash and machine"),
         "{message}"
     );
+}
+
+/// End parameters that tell the programs of a chain apart, without recomputing their setups.
+fn program_tags() -> impl FnMut(ChainProgram) -> Result<[u32; 8], String> {
+    let mut tags = BTreeMap::new();
+    move |program| {
+        let name = match program {
+            ChainProgram::User => "user".to_string(),
+            ChainProgram::Fsv(program, profile, blake, machine) => {
+                format!("{program:?} {profile:?} {blake:?} {machine:?}")
+            }
+        };
+        let next = tags.len() as u32 + 1;
+        Ok([*tags.entry(name).or_insert(next); 8])
+    }
+}
+
+/// The positions of the diagram in `full_statement_verifier/src/lib.rs` that a chain records.
+fn recorded_positions(chain: &FsvRecursionChain) -> Vec<usize> {
+    let (_, positions) = chain.end_params().split_first().unwrap();
+    (0..positions.len())
+        .filter(|&position| positions[position] != [0; 8])
+        .collect()
+}
+
+/// The chains of the pipeline have three hashes per target and mode, for 0, 1 and 2+ unrolled
+/// layers, and end where the diagram says, in a state that the L1 verifier of the mode accepts.
+/// The last path ends at the bound of the L1 verifier: with `u >= 1` unrolled layers and one
+/// unified round a chain has `u + 5` recursion layers in both modes ([0], `u - 1` at [1], [2],
+/// [3], [4] and two compression proofs, at [5] and [5] or at [5] and [6]).
+#[test]
+fn recursion_paths_follow_the_chain_diagram() {
+    let max_unrolled_layers = MAX_RECURSION_LAYERS_ON_L1 as usize - 5;
+    for &mode in SoundnessMode::ALL {
+        let mut end_params = program_tags();
+        let mut paths = |target| recursion_paths(mode, target, &mut end_params).unwrap();
+        let unified = paths(ProofTarget::RecursionUnified);
+        let l1 = paths(ProofTarget::L1);
+        // the wrap reports the chain of the last compression proof
+        assert_eq!(paths(ProofTarget::Compression), l1, "{mode:?}");
+
+        let compression_tail: &[usize] = match mode {
+            SoundnessMode::PessimisticConjecture => &[2, 3, 4, 5, 6],
+            SoundnessMode::EthproofsSoundnessCalc => &[2, 3, 4, 5],
+        };
+        let [no_unrolled, unrolled] = *ChainMilestones::permitted_on_l1(mode);
+        let compression_proofs = compression_proofs_on_l1(mode);
+        for (paths, tail, milestones, compression_proofs) in [
+            (
+                &unified,
+                &[2, 3][..],
+                [
+                    ChainMilestones::Unified,
+                    ChainMilestones::UnrolledThenUnified,
+                ],
+                0,
+            ),
+            (
+                &l1,
+                compression_tail,
+                [no_unrolled, unrolled],
+                compression_proofs,
+            ),
+        ] {
+            let ranges: Vec<_> = paths
+                .iter()
+                .map(|path| path.unrolled_layers.clone())
+                .collect();
+            assert_eq!(ranges, [0..=0, 1..=1, 2..=max_unrolled_layers], "{mode:?}");
+
+            let heads: [&[usize]; 3] = [&[], &[0], &[0, 1]];
+            let states = [
+                [0, 1, compression_proofs, milestones[0].to_register_value()],
+                [0, 1, compression_proofs, milestones[1].to_register_value()],
+                [1, 1, compression_proofs, milestones[1].to_register_value()],
+            ];
+            for ((path, head), state) in paths.iter().zip(heads).zip(states) {
+                let positions = recorded_positions(&path.chain);
+                assert_eq!(positions, [head, tail].concat(), "{mode:?}");
+                assert_eq!(path.chain.record().1, state, "{mode:?}");
+            }
+        }
+
+        let mut all = unified
+            .iter()
+            .chain(&l1)
+            .map(RecursionPath::chain_hash)
+            .collect::<Vec<_>>();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), 6, "{mode:?}: chain hashes must be distinct");
+    }
+}
+
+/// The recursion paths of basic_fibonacci, derived from the program and the checked-in fsv
+/// binaries, are the chains of its committed proofs: `unified` took no unrolled layer and
+/// `unrolled_unified` one; `compression` continues `unified`, and `l1` wraps `compression`. The
+/// final registers of `l1` are the chain hash (x18..x25), which the EVM verifier returns as
+/// `auxInput` (the second half of `verified_mark.hex`), and the chain state (x26..x29). A proof
+/// can take more unified recursion rounds than the one of a path, which counts at [3] only.
+#[test]
+fn recursion_paths_match_committed_chain_fixtures() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for &mode in SoundnessMode::ALL {
+        let fixture = |chain| -> ProofArtifact {
+            proof_fixtures::read_file(proof_fixtures::chain_artifact(mode.file_suffix(), chain))
+        };
+        let unified =
+            recursion_paths_in_mode(&source(), mode, ProofTarget::RecursionUnified).unwrap();
+        let l1 = recursion_paths_in_mode(&source(), mode, ProofTarget::L1).unwrap();
+        assert_eq!(unified.len(), 3, "{mode:?}");
+        assert_eq!(l1.len(), 3, "{mode:?}");
+
+        let matches = |path: &RecursionPath, chain: &FsvRecursionChain| {
+            assert_eq!(path.chain.end_params(), chain.end_params(), "{mode:?}");
+            let (hash, mut state) = chain.record();
+            assert_eq!(path.chain_hash(), hash, "{mode:?}");
+            assert!(state[1] >= 1, "{mode:?}: unified recursion rounds");
+            state[1] = 1;
+            assert_eq!(path.chain.record().1, state, "{mode:?}");
+        };
+        matches(&unified[0], &fixture("unified").chain);
+        matches(&unified[1], &fixture("unrolled_unified").chain);
+        matches(&l1[0], &fixture("compression").chain);
+        let wrapped = fixture("l1");
+        matches(&l1[0], &wrapped.chain);
+
+        let Some(L1Bundle {
+            operation_mode:
+                OperationMode::SingleChunk {
+                    register_final_state,
+                    ..
+                },
+            ..
+        }) = wrapped.l1
+        else {
+            panic!("{mode:?}: the l1 fixture carries no single-chunk wrap");
+        };
+        let aux_input: [u32; 8] = std::array::from_fn(|i| register_final_state[18 + i].value);
+        assert_eq!(l1[0].chain_hash(), aux_input, "{mode:?}");
+        let chain_state: [u32; RECURSION_CHAIN_REGISTER_WORDS] = std::array::from_fn(|i| {
+            register_final_state[RECURSION_CHAIN_STATE_FIRST_REGISTER + i].value
+        });
+        assert_eq!(chain_state, wrapped.chain.record().1, "{mode:?}");
+        check_chain_state_on_l1(mode, &chain_state).unwrap();
+
+        let verified_mark = fs::read_to_string(
+            root.join("verifier_evm/debug_data")
+                .join(mode.file_suffix())
+                .join("verified_mark.hex"),
+        )
+        .unwrap();
+        let verified_mark = verified_mark.trim();
+        assert_eq!(verified_mark.len(), 128, "{mode:?}");
+        let aux_input_hex: String = chain_hash_bytes32(&l1[0].chain_hash())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(verified_mark[64..], aux_input_hex, "{mode:?}");
+    }
 }
