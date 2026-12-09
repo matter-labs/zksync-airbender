@@ -3,7 +3,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use prover_pipeline::{
     default_backend_for_build, deserialize_from_file, load_program_words, serialize_to_file,
     u32_from_hex_string, ProgramProver, ProgramProverConfig, ProgramSource, ProofArtifact,
-    ProofTarget, ProverBackend, RamSize, SoundnessMode,
+    ProofTarget, ProverBackend, RamSize, RecursionPath, SoundnessMode,
 };
 use reqwest::blocking::Client;
 use riscv_transpiler::ir::simple_instruction_set::preprocess_bytecode;
@@ -247,6 +247,12 @@ enum Commands {
     },
     /// Print the recursion chain hashes of a program's proofs, one per recursion path: proofs
     /// whose base run took 0, 1 or 2+ unrolled recursion layers.
+    ///
+    /// It walks the chains that the pipeline produces up to the L1 wrap, for every number of
+    /// unrolled layers that the L1 verifier of the mode accepts, and prints each distinct chain
+    /// hash once. A chain hash commits to the program at every recorded position of the chain,
+    /// not to how many proofs a position has, so there are three per program, target and mode.
+    /// Progress output goes to stderr, the result alone to stdout.
     L1ChainHashes {
         /// Flat ROM image (`objcopy -O binary`); pair with `--text`, or use `--elf` instead.
         #[arg(short, long, required_unless_present = "elf", conflicts_with = "elf")]
@@ -596,19 +602,14 @@ fn run_cli() {
             json,
         } => {
             let source = program_source(bin, text, elf);
-            let hashes = match target {
-                ChainHashTarget::RecursionUnified => {
-                    prover_pipeline::unified_verification_chain_hashes_in_mode(
-                        &source,
-                        soundness_mode,
-                    )
-                }
-                ChainHashTarget::L1 => {
-                    prover_pipeline::l1_verification_chain_hashes_in_mode(&source, soundness_mode)
-                }
-            }
-            .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
-            print_chain_hashes(&hashes, soundness_mode, target, json);
+            let proof_target = match target {
+                ChainHashTarget::RecursionUnified => ProofTarget::RecursionUnified,
+                ChainHashTarget::L1 => ProofTarget::L1,
+            };
+            let paths =
+                prover_pipeline::recursion_paths_in_mode(&source, soundness_mode, proof_target)
+                    .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
+            print_chain_hashes(&paths, soundness_mode, target, json);
         }
         Commands::Run {
             bin,
@@ -634,22 +635,31 @@ fn run_cli() {
     }
 }
 
-/// The recursion paths, by unrolled recursion layers of the base run.
-const RECURSION_PATHS: [&str; 3] = ["0", "1", "2+"];
+/// A recursion path's label: its unrolled recursion layers, the last path open-ended ("2+").
+fn recursion_path_label(path: &RecursionPath, last: bool) -> String {
+    let (start, end) = (path.unrolled_layers.start(), path.unrolled_layers.end());
+    if last {
+        format!("{start}+")
+    } else if start == end {
+        start.to_string()
+    } else {
+        format!("{start}-{end}")
+    }
+}
 
 /// A chain hash as the bytes32 L1 reads from registers x18..x25: every word little-endian, in
 /// register order.
 fn chain_hash_bytes32_hex(hash: &[u32; 8]) -> String {
-    let hex: String = hash
+    let hex: String = prover_pipeline::chain_hash_bytes32(hash)
         .iter()
-        .flat_map(|word| word.to_le_bytes())
         .map(|byte| format!("{byte:02x}"))
         .collect();
     format!("0x{hex}")
 }
 
+/// The result goes to stdout alone; progress and timing output goes to stderr.
 fn print_chain_hashes(
-    hashes: &[[u32; 8]; 3],
+    paths: &[RecursionPath],
     soundness_mode: SoundnessMode,
     target: ChainHashTarget,
     json: bool,
@@ -659,12 +669,15 @@ fn print_chain_hashes(
         .expect("no skipped variants")
         .get_name()
         .to_string();
+    let labelled = paths.iter().enumerate().map(|(i, path)| {
+        (
+            recursion_path_label(path, i + 1 == paths.len()),
+            chain_hash_bytes32_hex(&path.chain_hash()),
+        )
+    });
     if json {
-        let chain_hashes: serde_json::Map<String, Value> = RECURSION_PATHS
-            .iter()
-            .zip(hashes)
-            .map(|(path, hash)| (path.to_string(), chain_hash_bytes32_hex(hash).into()))
-            .collect();
+        let chain_hashes: serde_json::Map<String, Value> =
+            labelled.map(|(label, hash)| (label, hash.into())).collect();
         let output = serde_json::json!({
             "soundness_mode": soundness_mode.cli_name(),
             "target": target,
@@ -676,9 +689,9 @@ fn print_chain_hashes(
             "soundness mode {}, target {target}",
             soundness_mode.cli_name()
         );
-        for (path, hash) in RECURSION_PATHS.iter().zip(hashes) {
-            let label = format!("unrolled layers {path}:");
-            println!("{label:<20}{}", chain_hash_bytes32_hex(hash));
+        for (label, hash) in labelled {
+            let label = format!("unrolled layers {label}:");
+            println!("{label:<20}{hash}");
         }
     }
 }
