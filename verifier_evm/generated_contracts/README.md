@@ -154,17 +154,18 @@ the 128 bytes of ABI-encoded constructor arguments.
 
 | Mode | Verifier runtime / initcode (B) | Setup runtime / initcode (B) | Calldata (B) | First proof gas (Osaka) | First proof gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `pessimistic_conjecture` | 20,233 / 20,665 | 16,410 / 16,422 | 64,726 | 3,289,095 | 4,157,464 |
-| `ethproofs_soundcalc` | 20,235 / 20,667 | 16,666 / 16,678 | 109,268 | 5,418,107 | 7,008,152 |
+| `pessimistic_conjecture` | 20,387 / 20,819 | 16,410 / 16,422 | 64,726 | 3,289,095 | 4,157,464 |
+| `ethproofs_soundcalc` | 20,389 / 20,821 | 16,666 / 16,678 | 109,268 | 5,418,107 | 7,008,152 |
 
 | Mode | Setup creation gas (Osaka) | Verifier creation gas (Osaka) | Setup creation gas (Amsterdam) | Verifier creation gas (Amsterdam) |
 | --- | ---: | ---: | ---: | ---: |
 | `pessimistic_conjecture` | 3,605,430 | 4,457,664 | 25,591,508 | 31,601,378 |
 | `ethproofs_soundcalc` | 3,660,295 | 4,458,312 | 25,986,901 | 31,604,692 |
 
-The verifier creation gas was measured before the build dropped its 54-byte
-metadata tail (an `INVALID` byte and the CBOR metadata). Creation now costs
-slightly less. The proof gas does not depend on the tail.
+The gas figures were measured on an earlier build, before the verifier checked
+the recursion chain state and before the build dropped its 54-byte metadata
+tail (an `INVALID` byte and the CBOR metadata). The sizes are the current
+build's.
 
 TestRegistry creation used 178,311 gas on Osaka and 1,075,599 gas
 on Amsterdam. The Amsterdam proof
