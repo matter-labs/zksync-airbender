@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity =0.8.38;
 
-import {IVerificationRegistry} from "../src/GkrWhirVerifier.sol";
+import {IVerificationRegistry} from "../src/IVerificationRegistry.sol";
 import {TestRegistry} from "../src/TestRegistry.sol";
 
 interface Vm {
