@@ -77,13 +77,10 @@ fn read_witness(path: &std::path::Path) -> Vec<u32> {
 
 #[cfg(all(not(no_cuda), feature = "verifiers"))]
 fn load_zksync_os_workload() -> (Vec<u32>, Vec<u32>, Vec<u32>) {
-    let root = artifact_root();
-    let witness = read_witness(&root.join("riscv_transpiler/examples/zksync_os/23620012_witness"));
-    let (binary_image, text_section) = ProgramSource::legacy_binaries(
-        root.join("riscv_transpiler/examples/zksync_os/app.bin"),
-        root.join("riscv_transpiler/examples/zksync_os/app.text"),
-    )
-    .load_unpadded();
+    let root = artifact_root().join("examples/zksync_os");
+    let witness = read_witness(&root.join("26079216_witness"));
+    let (binary_image, text_section) =
+        ProgramSource::legacy_binaries(root.join("app.bin"), root.join("app.text")).load_unpadded();
     (binary_image, text_section, witness)
 }
 
@@ -892,7 +889,7 @@ fn test_program_prover_recursive_pipeline_zksync_os() {
 /// Inputs run in lexicographic id order, each through the base and two recursion
 /// stages. The first keeps `base`/`recursion0`/`recursion1`; later inputs append
 /// `_<id>`. The existing synthetic fixtures and `base_alt` run once.
-/// Without this variable the committed block-23620012 guest/witness is used.
+/// Without this variable the committed block-26079216 guest/witness is used.
 /// Never commit local inputs or generated fixtures.
 #[test]
 #[cfg(all(not(no_cuda), feature = "verifiers", feature = "deterministic_pow"))]
