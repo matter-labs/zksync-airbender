@@ -15,7 +15,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--print-run-command",
         action="store_true",
-        help="Print a locked test invocation instead of only the executable path.",
+        help="Print a test invocation instead of only the executable path.",
     )
     parser.add_argument(
         "--test-name",
@@ -27,11 +27,6 @@ def parse_args() -> argparse.Namespace:
         default=[],
         metavar="ARG",
         help="Extra libtest runner arg to append when printing run commands.",
-    )
-    parser.add_argument(
-        "--lock-cmd",
-        default=".agents/bin/with_gpu_lock.sh",
-        help="Lock wrapper command to prefix when printing run commands.",
     )
     return parser.parse_args()
 
@@ -139,7 +134,7 @@ def format_output(args: argparse.Namespace, executable: str) -> str:
     if not args.print_run_command:
         return executable
 
-    command = [args.lock_cmd, executable]
+    command = [executable]
     if args.test_name:
         command.extend(["--exact", args.test_name])
     command.extend(args.test_arg)

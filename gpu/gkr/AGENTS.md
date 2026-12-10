@@ -107,9 +107,7 @@ drift by convention.
   annotations. CPU-only tests may be named or moduled `cpu_*` to run
   parallel under nextest.
 - For compute-heavy GPU tests or prover flows, use `--release` by default.
-- Compile first with `cargo nextest run --no-run`, then run under
-  `.agents/bin/with_gpu_lock.sh cargo nextest run …` so only the execution
-  step holds the GPU lock.
+- Compile first with `cargo nextest run --no-run`, then run `cargo nextest run …`.
 
 ## Formatting
 

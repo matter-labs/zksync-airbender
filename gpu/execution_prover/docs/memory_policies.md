@@ -51,13 +51,13 @@ monomials between commitment and WHIR.
 ## Measure and install a preset
 
 Set `ARENA_GIB` to the budget to qualify and `ROUNDS` to the number of timed rounds.
-Build with default features plus `memory_sweep`, outside the GPU lock:
+Build with default features plus `memory_sweep`:
 
 ```sh
 cargo check -p gpu_execution_prover --features memory_sweep --bin gpu_memory_sweep
 cargo build -p gpu_execution_prover --features memory_sweep --release --bin gpu_memory_sweep
 mkdir -p target/memory-policy
-.agents/bin/with_gpu_lock.sh target/release/gpu_memory_sweep \
+target/release/gpu_memory_sweep \
   --arena-gib "$ARENA_GIB" --rounds "$ROUNDS" \
   --output-csv target/memory-policy/sweep.csv
 

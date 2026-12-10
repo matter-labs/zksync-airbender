@@ -8,7 +8,7 @@ Generic Nsight Systems methodology for any `gpu/` crate. Start from
 Prefer capturing an existing NVTX range instead of profiling the whole process:
 
 ```bash
-.agents/bin/with_gpu_lock.sh nsys profile \
+nsys profile \
   --trace=cuda,nvtx,osrt \
   --capture-range=nvtx \
   --nvtx-capture="$NVTX_RANGE" \

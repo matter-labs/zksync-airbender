@@ -36,7 +36,7 @@ generic GPU workflow from [`../../../.agents/gpu_work.md`](../../../.agents/gpu_
 
 ## Build The Test Binary
 
-Build unlocked and capture the test binary path for profiler wrappers:
+Build and capture the test binary path for profiler wrappers:
 
 ```bash
 TEST_BINARY="$(
@@ -45,7 +45,7 @@ TEST_BINARY="$(
 )"
 ```
 
-If you want the helper to validate the full test name and print the locked direct-run command, use:
+If you want the helper to validate the full test name and print the direct-run command, use:
 
 ```bash
 cargo test -p gpu_circuit_prover profile_add_sub_lui_auipc_mop --release --no-run --message-format=json \
