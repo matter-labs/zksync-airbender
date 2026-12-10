@@ -708,7 +708,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > In base/continuation mode, `ProgramSetupCaps` contains one cap per selected instruction family, including families with zero chunks. Neither its count nor its family list is sent in the proof. $\mathrm{commitment\text{-}config}$ does not change this selection.
 >
-> 1. For BabyBear, select the ordered instruction-family list from the program setup caps table and the other families from their fixed identifiers. For Proth120, use the fixed terminal wrapper entry in the circuit artifacts table. From $C$, take the trace dimension $n$, memory/witness/committed-setup widths $(c_M,c_W,c_S)$, output-table count $s$ and order, and GKR layer relations and counts.
+> 1. For BabyBear, select the ordered instruction-family list from the program setup caps table and the other families from their fixed identifiers. For Proth120, use the fixed terminal wrapper entry in the circuit artifacts table. The BabyBear instruction circuits use a $2^{22}$-byte ROM and the Proth120 wrapper circuit uses a $2^{19}$-byte ROM. From $C$, take the trace dimension $n$, memory/witness/committed-setup widths $(c_M,c_W,c_S)$, output-table count $s$ and order, and GKR layer relations and counts.
 > 2. For BabyBear, use the shared memory challenges from Algorithm 1a and select a parameter row:
 >
 >    - **$\mathrm{commitment\text{-}config}=\mathrm{separate}$:** for instruction circuits and standalone IT, set $\mathrm{pack}=1$ and select the ordinary row by $n$, using the $n=23$ circuit for unified instructions. For delegation circuits, select the delegation row with $\mathrm{pack}=4$ for BLAKE2s and $1$ for the other five.
@@ -814,16 +814,16 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 >    2. **Verifier program.** Prover selects the RISC-V build of Algorithm 1a that checks $\pi_{j-1}$. Each build fixes $\mathrm{verification}_{j-1}=\mathrm{recursive}$ and on success returns the base program's output and the updated program-history digest in its final registers. Its circuit verifiers and proof parameters match the configuration of $\pi_{j-1}$:
 >
->       | Verifier build | $\mathrm{profile}_{j-1}$ | $\mathrm{history\text{-}mode}_{j-1}$ | $\mathrm{commitment\text{-}config}_{j-1}$ | $\mathrm{opening\text{-}config}_{j-1}$ | Delegations accepted in $\pi_{j-1}$ | Blake2s implementation |
->       |---|---|---|---|---|---|---|
->       | Unrolled base | unrolled | base | separate | full-paths | all | delegation calls |
->       | Unrolled continuation | unrolled | continuation | separate | full-paths | Blake2s | delegation calls |
->       | Unified continuation | unified | continuation | separate | full-paths | Blake2s | delegation calls |
->       | Unified continuation (for compression) | unified | continuation | separate | pruned-paths | Blake2s | special opcodes |
->       | Unified compression | unified | continuation | merged | pruned-paths | none | special opcodes |
->       | Unified feeder (for L1) | unified | continuation | merged-feeder | pruned-paths | none | special opcodes |
+>       | Verifier build | $\mathrm{profile}_{j-1}$ | $\mathrm{history\text{-}mode}_{j-1}$ | $\mathrm{commitment\text{-}config}_{j-1}$ | $\mathrm{opening\text{-}config}_{j-1}$ | Delegations accepted in $\pi_{j-1}$ | Blake2s implementation | ROM bytes |
+>       |---|---|---|---|---|---|---|---|
+>       | Unrolled base | unrolled | base | separate | full-paths | all | delegation calls | $2^{22}$ |
+>       | Unrolled continuation | unrolled | continuation | separate | full-paths | Blake2s | delegation calls | $2^{22}$ |
+>       | Unified continuation | unified | continuation | separate | full-paths | Blake2s | delegation calls | $2^{22}$ |
+>       | Unified continuation (for compression) | unified | continuation | separate | pruned-paths | Blake2s | special opcodes | $2^{22}$ |
+>       | Unified compression | unified | continuation | merged | pruned-paths | none | special opcodes | $2^{22}$ |
+>       | Unified feeder (for L1) | unified | continuation | merged-feeder | pruned-paths | none | special opcodes | $2^{19}$ |
 >
->       *On Verifier builds: For the unified BabyBear and L1 paths, Prover starts with Unrolled base and continues recursively in table order, moving from unrolled to unified circuits. If Prover chooses merged-commitment compression, it switches to the unified build that computes BLAKE2s inline, so the build needs no delegation calls. Prover proves that execution with merged memory/witness commitments, a proof format that only Unified compression and Unified feeder accept. Unified compression checks the first two compression proofs in turn. If Prover chooses L1 wrapping, Unified feeder then checks the third and final compression proof.*
+>       *On Verifier builds: For the unified BabyBear and L1 paths, Prover starts with Unrolled base and continues recursively in table order, moving from unrolled to unified circuits. If Prover chooses merged-commitment compression, it switches to the unified build that computes BLAKE2s inline, so the build needs no delegation calls. Prover proves that execution with merged memory/witness commitments, a proof format that only Unified compression and Unified feeder accept. Unified compression checks the first two compression proofs in turn. If Prover chooses L1 wrapping, Unified feeder then checks the third and final compression proof, running under a smaller ROM so that its lookup tables fit the wrapper's smaller chunk size.*
 >
 >    3. **Prove the Verifier's execution.** Prover runs the binary selected in step 2.2 with $\pi_{j-1}$ as its input (read using Airbender's non-determinism CSR instruction) and uses the execution trace to construct the circuit witness. Prover proves this execution using the algorithm and configuration from step 2.1 to obtain $\pi_j$.
 >
@@ -846,7 +846,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >       Verifier sets $\mathtt{ExpectedHistoryDigest}\leftarrow h$.
 >
 >       - **BabyBear:** The history digest covers the entire expected recursion path.
->       - **L1 wrapping:** The history digest covers every step of the expected path except the final one (the L1 wrapper). For the final wrapper step, derive the feeder binary's successful exit PC as above and compute its setup cap using Algorithm 10's Proth120 wrapper parameters. Both values are hardcoded in the L1 verifier.
+>       - **L1 wrapping:** The history digest covers every step of the expected path except the final one (the L1 wrapper). For the final wrapper step, derive the Unified feeder build's successful exit PC as above and compute its setup cap using Algorithm 10's Proth120 wrapper parameters. Both values are hardcoded in the L1 verifier.
 >
 >       *On precomputation: Verifier can precompute this digest once per accepted path and reuse it across proofs.*
 >
