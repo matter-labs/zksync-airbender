@@ -272,6 +272,16 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > **Preparation premises.** Algorithm 3a supplies the standard prefix and lookup challenges; Algorithm 1b supplies the terminal prefix and both challenge sets. Algorithm 3b continues the supplied transcript without reinitialization. The local argument below assumes the required lookup-data binding before lookup sampling on either path; merely supplying a transcript does not establish that premise. Standard memory-challenge authentication and participant binding remain in Algorithms 1a and 2, while the terminal obligations are stated in Algorithm 1b's soundness discussion.
 >
+> **GKR composition (step 1).** Fix the circuit, memory and lookup challenges, window identifiers, and memory, witness, and setup columns before the initial point is drawn. If an absorbed output table is wrong, choose one before that draw. Its difference from the correct table has a nonzero multilinear extension of total degree at most $d$, so the initial evaluation misses it with probability at most $d\mu$. In each layer $\ell$ with a violated zero constraint, choose one before its incoming point is drawn. Its multilinear extension has degree at most $m_\ell$, the number of point coordinates. The probability of reaching that layer with the chosen constraint evaluating to zero is at most $m_\ell\mu$, applying the transcript sampling bound in draw order (sumcheck coordinates first, then the pair coordinate for compression).
+>
+> Otherwise a wrong output or violated constraint yields a wrong incoming claim. Each batch’s claims are fixed before its challenge, including folded claims determined by the endpoints and the pair coordinate. If all layers accept with correct base claims, the last layer with a wrong incoming claim must return only correct claims. Algorithm 4 bounds this event for each layer. Summing over the layers and the set $\mathcal Z$ of layers with zero constraints gives
+>
+> $$
+> \varepsilon_{\mathrm{GKR}}=\min\!\left(1,d\mu+\sum_{\ell\in\mathcal Z}m_\ell\mu+\sum_\ell\varepsilon_{\mathrm{layer},\ell}\right).
+> $$
+>
+> For the Algorithm 10 layouts, let $B=\sum_\ell(k_\ell-1)$ sum the batching degrees. Count one claim per output table in each compression layer, and one per scalar output or zero constraint and two per numerator/denominator pair in each main layer. With $2^n$ rows and $L$ main layers, the total round count is $R=\sum_{j=d}^{n-1}j+Ln$. The coefficient of $\mu$ is $d+B+cR+(n-d)+\sum_{\ell\in\mathcal Z}m_\ell$, where $c=3$ for BabyBear and $c=2$ for Proth120. Its maximum over the 15 BabyBear layouts is $2045$ for BLAKE2s ($4+973+3\cdot344+16+20$). The Proth120 wrapper gives $1055$ ($2+385+2\cdot314+19+21$). Algorithm 7 must bind the base evaluations to the same fixed columns, accounting for any choice among candidate tables.
+>
 > **Shared local composition (Algorithm 3b; adapted, conditional).** Fix the circuit, layout and shared memory challenges. Assume binding commitments, the layer-reduction premises of Algorithm 4 and the opening guarantee of Algorithm 7. Lookup tuples, selectors, tables and multiplicities must be determined by committed columns or public data before $\mathbf{r}_{\mathrm{lookup}}$ is sampled. Outside the GKR and PCS failure events, the supplied output tables are the circuit's actual outputs and its zero constraints hold. Algorithm 6 then establishes lookup membership, except with error $\varepsilon_{\mathrm{lookup}}$, and returns the selected memory products. Hence
 >
 > $$
@@ -326,15 +336,55 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > 7. Both parties return $(\mathbf{z}'_{\mathrm{gkr}},\mathbf{a}'_{\mathrm{gkr}},r'_{\mathrm{batch},\mathrm{gkr}},T_{\mathrm{chunk}})$.
 >
-> **Soundness — layer reduction and GKR budget (adapted, conditional).** Assume the fixed layer wiring and auxiliary identities implement the claimed gate relation, its batched gate polynomial satisfies Algorithm 5's degree bound, and each claimed value is fixed before the challenge testing it. Algorithm 5 reduces a false batched output claim to a false gate evaluation. The gate check then forces a false preceding-layer claim; auxiliary and public-polynomial checks must establish the identities used in this implication. In a compression layer, fixed endpoint discrepancies define a nonzero linear polynomial in $z_{\mathrm{sumcheck},\mathrm{pair}}$, so interpolation hides them with probability at most $\mu$. Induction through the layers terminates at the base openings established by Algorithm 7.
+> **Soundness.**
 >
-> For the complete GKR path in Algorithm 3b, a false $2^d$-entry output table survives evaluation at $\mathbf{z}_{\mathrm{gkr}}\in E^d$ with probability at most $d\mu$; batching $b$ fixed scalar claims costs at most $(b-1)\mu$. Let $B$ be the sum of all power-batching degrees, including the initial output batch; $R$ the total number of EQSumcheck rounds; $Z\le R$ the charged EQ-zero events; and $S$ the sum of the remaining point/line-test degrees, including endpoint interpolation. Then
+> - **Lemma (pair reduction).** Fix the multilinear input polynomials $f_i$ and the sumcheck point $\mathbf z$. For each endpoint $b\in\{0,1\}$, let $a_{i,b}$ be the value claimed in step 3 for $f_i(b,\mathbf z)$ and let $\Delta_{i,b}=a_{i,b}-f_i(b,\mathbf z)$ be its error. After absorbing the endpoint claims, step 5 draws a single challenge $z_{\mathrm{sumcheck},\mathrm{pair}}$ for all pairs. If any endpoint is wrong, we bound the probability that step 6 nevertheless returns the true value for every pair at the resulting point.
 >
-> $$
-> \varepsilon_{\mathrm{GKR}}\le\min(1,\mu(d+B+3R+Z+S)).
-> $$
+>   $$
+>   (\exists i,b:\Delta_{i,b}\ne0)\quad\Longrightarrow\quad
+>   \Pr\!\left[\forall i:\mathrm{MLE}((a_{i,0},a_{i,1}))(z_{\mathrm{sumcheck},\mathrm{pair}})=f_i(z_{\mathrm{sumcheck},\mathrm{pair}},\mathbf z)\right]\le\varepsilon_{\mathrm{pairs}}.
+>   $$
 >
-> For $L$ main layers each using $n$ rounds, $R=\sum_{k=d}^{n-1}k+Ln$. These are proof-accounting quantities determined by the selected circuit. Completing the bound requires the layer/auxiliary-relation induction and explicit $B,R,Z,S$ counts for that circuit; lookup fingerprinting and base-opening errors are composed in Algorithm 3b.
+>   $$
+>   \varepsilon_{\mathrm{pairs}}=\mu.
+>   $$
+>
+>   *__Proof.__ Choose one wrong pair $i$ before the draw. For all interpolated claims to be correct, step 6 must give the correct value for this pair. Folding the true endpoints at $X$ gives $f_i(X,\mathbf z)$ by multilinearity, so the claimed value minus the true value is*
+>
+>   $$
+>   (1-X)a_{i,0}+Xa_{i,1}-f_i(X,\mathbf z)=(1-X)\Delta_{i,0}+X\Delta_{i,1}.
+>   $$
+>
+>   *This error polynomial is nonzero at $0$ or $1$ and has degree at most one. Hence at most one challenge value makes this pair’s folded claim correct, and that value is drawn with probability at most $\mu$.*
+>
+> - **Theorem (layer reduction).** The gates and input polynomials are fixed before batching and determine each claim’s correct value. For each of the $k\ge1$ claims batched in step 1, let $\Delta_i$ be the claimed value (zero for a zero constraint) minus this correct value. Let $f_j$ be the input polynomial for returned claim $j$. Step 4 computes the cached and virtual setup values. Assume each gate expression in step 2 has degree at most two per coordinate when written out with the full cached and virtual setup expressions.
+>
+>   $$
+>   (\exists i\in\{0,\ldots,k-1\}:\Delta_i\ne0)\quad\Longrightarrow\quad
+>   \Pr\!\left[\text{GKRLayer returns and }(\forall j:a'_{\mathrm{gkr},j}=f_j(\mathbf z'_{\mathrm{gkr}}))\right]\le\varepsilon_{\mathrm{layer}}.
+>   $$
+>
+>   $$
+>   \begin{aligned}
+>   \varepsilon_{\mathrm{layer}}&=
+>   \begin{cases}
+>   \min(1,\varepsilon_{\mathrm{batch}}+\varepsilon_{\mathrm{sumcheck}}) & \text{if this is a main layer},\\
+>   \min(1,\varepsilon_{\mathrm{batch}}+\varepsilon_{\mathrm{sumcheck}}+\varepsilon_{\mathrm{pairs}}) & \text{if this is a compression layer},
+>   \end{cases}\\
+>   \varepsilon_{\mathrm{batch}}&=\min(1,(k-1)\mu),\\
+>   \varepsilon_{\mathrm{sumcheck}}&=
+>   \begin{cases}
+>   \min(1,3m\mu) & \text{if the circuit uses BabyBear},\\
+>   \min(1,2m\mu) & \text{if the circuit uses Proth120},
+>   \end{cases}\qquad(m\text{ sumcheck rounds}).
+>   \end{aligned}
+>   $$
+>
+>   *__Proof (steps 1–2).__ Step 1 batches the incoming claims into one sumcheck claim. Step 2 runs EQSumcheck on the gate expressions batched with the same powers of the batching challenge. With the incoming claim errors fixed before the batching draw, Algorithm 5’s batching lemma bounds cancellation by $\varepsilon_{\mathrm{batch}}$. If the batched claim is false, Algorithm 5 bounds the probability that EQSumcheck returns the correct scaled gate evaluation at the new point by $\varepsilon_{\mathrm{sumcheck}}$.*
+>
+>   *__Steps 3–4.__ Step 4 deterministically evaluates the gate side of the batch checked in step 2. It applies the original challenge powers to the gate outputs, including quadratic gate outputs, so $\varepsilon_{\mathrm{batch}}$ is counted only once. With correct step 3 inputs, step 4 rejects a wrong step 2 claim.*
+>
+>   *__Steps 5–7.__ If that claim is wrong and step 4 passes, step 6 forwards a wrong input evaluation on a main layer or folds a pair with a wrong endpoint on a compression layer. By the pair lemma, the probability that all folded claims are correct is at most $\varepsilon_{\mathrm{pairs}}$. A union bound gives $\varepsilon_{\mathrm{layer}}$ for the claims returned in step 7.*
 
 ---
 
@@ -380,9 +430,64 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > 4. Both parties return $(\mathbf{z}_{\mathrm{sumcheck}},v_{\mathrm{sumcheck}},e,T_{\mathrm{chunk}})$, leaving the residual claim $v_{\mathrm{sumcheck}}=e\,G(\mathbf{z}_{\mathrm{sumcheck}})$ to be checked by the caller algorithm.
 >
-> **Soundness — Sumcheck and EQ factoring (adapted).** Assume $\mathbf{z}_{\mathrm{gkr}}$ and the polynomial $G$ are fixed before this call's challenges, $G$ has individual degree at most two, and every round polynomial is fixed before its evaluation challenge. On BabyBear, a false incoming claim with a nonzero carried EQ factor $e$ forces the sent cubic to differ from the honest round polynomial at the endpoint check. That discrepancy vanishes at $z_{\mathrm{sumcheck},j}$ with probability at most $3\mu$. The new EQ factor is $1-z_{\mathrm{gkr},j}+(2z_{\mathrm{gkr},j}-1)z_{\mathrm{sumcheck},j}$: it is $1/2$ if $z_{\mathrm{gkr},j}=1/2$, and otherwise vanishes with probability at most $\mu$.
+> **Soundness.**
 >
-> Charging each potentially vanishing factor as an exceptional event, a false incoming sum reduces to a false final claim $v_{\mathrm{sumcheck}}=eG(\mathbf{z}_{\mathrm{sumcheck}})$ except with probability at most $\min(1,(3m+Z)\mu)$, where $Z\le m$. On Proth120, $g_j(0)+g_j(1)=a+z_{\mathrm{gkr},j}(b+c)$ by construction, so a false incoming claim forces $u_j$ to differ from the honest quadratic. Their evaluations agree with probability at most $2\mu$ per round, with $Z=0$. Algorithm 4 receives the input evaluations and checks the final gate evaluation against this residual claim; its auxiliary checks and layer-reduction premises remain necessary. Algorithm 4 counts this reduction error once in its layer budget.
+> - **Lemma (batching).** For each of $k\ge 1$ claims, let $\Delta_i=(\text{claimed value})-(\text{true value})$ denote its error, let $\rho\in E$ be the batching challenge sampled after these errors are fixed, and let $\mu$ be the transcript section’s upper bound on the probability of sampling any particular field element.
+>
+>   $$
+>   (\exists i\in\{0,\ldots,k-1\}:\Delta_i\ne 0)
+>   \quad\Longrightarrow\quad
+>   \Pr\!\left[\sum_{i=0}^{k-1}\Delta_i\rho^i=0\right]\le\varepsilon_{\mathrm{batch}}.
+>   $$
+>
+>   $$
+>   \varepsilon_{\mathrm{batch}}=\min(1,(k-1)\mu).
+>   $$
+>
+>   *__Proof.__ The error polynomial is nonzero and has degree at most $k-1$, so it has at most $k-1$ roots, each sampled with probability at most $\mu$.*
+>
+> - **Theorem (sumcheck soundness).** Let the evaluation point $\mathbf z_{\mathrm{gkr}}$ of the incoming claim and the gate polynomial $G$ of degree at most two in each coordinate be fixed before the first round. At the start of round $j$, let $v_j$ be the claimed value, $e_j$ the carried EQ factor, and $H_j$ the honest EQ-weighted sum over the remaining Boolean coordinates after substituting all earlier challenges.
+>
+>   With the prover’s coefficients fixed in step 3.2, the challenge draw in step 3.3 gives the following bound:
+>
+>   $$
+>   v_j\ne e_jH_j
+>   \quad\Longrightarrow\quad
+>   \Pr[v_{j+1}=e_{j+1}H_{j+1}]\le\varepsilon_j.
+>   $$
+>
+>   $$
+>   \varepsilon_j =
+>   \begin{cases}
+>   3\mu & \text{for BabyBear},\\
+>   2\mu & \text{for Proth120}.
+>   \end{cases}
+>   $$
+>
+>   Across all $m$ sumcheck rounds,
+>
+>   $$
+>   v_0\ne H_0
+>   \quad\Longrightarrow\quad
+>   \Pr[\text{EQSumcheck returns }v_m=e_mG(\mathbf z_{\mathrm{sumcheck}})]
+>   \le \varepsilon_{\mathrm{sumcheck}},
+>   $$
+>
+>   $$
+>   \varepsilon_{\mathrm{sumcheck}}
+>   = \min\!\left(1,\sum_{j=0}^{m-1}\varepsilon_j\right)
+>   = \begin{cases}
+>   \min(1,3m\mu) & \text{for BabyBear},\\
+>   \min(1,2m\mu) & \text{for Proth120}.
+>   \end{cases}
+>   $$
+>
+>   *__Proof.__ Write $U_j(X)$ for the honest sum over the coordinates after $j$, leaving coordinate $j$ at $X$. It has degree at most two. The honest round polynomial $P_j(X)=\mathrm{eq}(z_{\mathrm{gkr},j},X)U_j(X)$ satisfies $P_j(0)+P_j(1)=H_j$. At the new challenge $r$, we have $U_j(r)=H_{j+1}$.*
+>
+>   - *__BabyBear.__ Assume $v_j\ne e_jH_j$ and that $g_j$ passes the check $e_j(g_j(0)+g_j(1))=v_j$ in step 3.2. To compare $e_jH_j$ with $e_j(g_j(0)+g_j(1))$, we wish to divide by $e_j$. If $e_j=0$, the check gives $v_j=0=e_jH_j$, contradicting the assumption. Thus $e_j\ne 0$, and dividing by $e_j$ gives $H_j\ne g_j(0)+g_j(1)$. Since $P_j(0)+P_j(1)=H_j$, the polynomials $g_j$ and $P_j$ must differ. In step 3.4, the updated claim is correct exactly when $g_j(r)=P_j(r)$, where $r$ is the challenge drawn in step 3.3. The nonzero polynomial $g_j-P_j$ has degree at most three, so this happens with probability at most $3\mu$.*
+>   - *__Proth120.__ The reconstructed quadratic $u_j=a+bX+cX^2$ satisfies $a+z_{\mathrm{gkr},j}(b+c)=v_{\mathrm{sumcheck}}$. The honest quadratic $U_j$ gives $H_j$ under the same linear functional. A false incoming residual therefore forces $u_j\ne U_j$, and their values agree at $r$ with probability at most $2\mu$.*
+>
+>   *To return a true final claim $v_{\mathrm{sumcheck}}=eG(\mathbf z_{\mathrm{sumcheck}})$ from a false initial claim, some round must be the first to turn a false residual true. Summing over those rounds gives the stated bound.*
 
 ---
 
