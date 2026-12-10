@@ -37,4 +37,4 @@ cargo test -p <crate> --release --no-run
 cargo test -p <crate> --release <filter>
 ```
 
-Profiling uses `.agents/bin/cargo_test_executables.py` to hand the built test binary to `ncu`/`nsys` (see `gpu/circuit_prover/docs/profiling.md`).
+Profiling: see `gpu/docs/profiling.md`.

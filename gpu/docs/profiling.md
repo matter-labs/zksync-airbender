@@ -17,7 +17,7 @@ Both guides are written against parameters that the calling crate supplies:
 
 | Parameter | Meaning |
 |---|---|
-| `$TEST_BINARY` | the built test/bench binary that exercises the kernel(s) — capture it via `cargo test\|bench -p <crate> <filter> --release --no-run --message-format=json \| python3 .agents/bin/cargo_test_executables.py` |
+| `$TEST_BINARY` | the built test/bench binary that exercises the kernel(s) — capture it via `cargo test\|bench -p <crate> <filter> --release --no-run --message-format=json \| jq -r 'select(.profile.test == true) \| .executable'` |
 | `$NVTX_RANGE` | the NVTX range opened around the work to profile (a registered range via `gpu_core`'s `primitives::nvtx`), written `message@domain`: the order `nsys --nvtx-capture` takes |
 | `$NCU_NVTX_RANGE` | the same range written `domain@message`: the order `ncu --nvtx-include` takes. ncu matches nothing when given the nsys order |
 | `$SOURCE_FOLDERS` | the crate's `native/` dir, for `ncu --import-source` |

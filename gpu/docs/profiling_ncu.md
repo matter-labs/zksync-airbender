@@ -42,7 +42,7 @@ When you need the broader picture, rebuild with line info enabled (the crate's
 
 ```bash
 GPU_<X>_ENABLE_LINEINFO=1 cargo test -p <crate> <filter> --release --no-run --message-format=json \
-  | python3 .agents/bin/cargo_test_executables.py
+  | jq -r 'select(.profile.test == true) | .executable'
 ```
 
 Then profile with source import enabled and the explicit full-section list:
