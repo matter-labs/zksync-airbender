@@ -37,7 +37,6 @@ as gpu_ntt's `baby_bear/whir_leaf_transform.cuh` and `proth120/context.cuh`.
 
 - Check: `cargo check -p gpu_whir`.
 - Test: `cargo nextest run -p gpu_whir --release`, or `cargo test -p gpu_whir --release`
-  (GPU tests run serially either way). Compile first with `--no-run`, then run
-  under `.agents/bin/with_gpu_lock.sh` so only execution holds the GPU lock.
+  (GPU tests run serially either way). Compile first with `--no-run`, then run.
 - Format: `cargo fmt -p gpu_whir`; native code with `clang-format` against
   [`../.clang-format`](../.clang-format).

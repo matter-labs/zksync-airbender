@@ -191,20 +191,17 @@ record construction logs the context's actual peak allocation per record.
 The shared cache includes compression records for both modes and no L1 wrap record.
 
 For local currency checks, build the GPU CLI and codec first, set
-`FIXTURE_CLI` and `FIXTURE_CODEC` to those executables, then run each recipe
-through `.agents/bin/with_gpu_lock.sh`, which holds the shared GPU lock
-(`/tmp/zksync-airbender-gpu.lock` by default) for one command:
+`FIXTURE_CLI` and `FIXTURE_CODEC` to those executables, then run each recipe:
 
 ```bash
 export FIXTURE_BACKEND=gpu
-.agents/bin/with_gpu_lock.sh fixtures/regenerate.sh --check --mode ethproofs_soundcalc --stage compression
-.agents/bin/with_gpu_lock.sh fixtures/regenerate.sh --check --mode pessimistic_conjecture --stage compression
-.agents/bin/with_gpu_lock.sh fixtures/regenerate.sh --check --mode pessimistic_conjecture --stage l1
-.agents/bin/with_gpu_lock.sh fixtures/regenerate.sh --check --mode ethproofs_soundcalc --stage l1
+fixtures/regenerate.sh --check --mode ethproofs_soundcalc --stage compression
+fixtures/regenerate.sh --check --mode pessimistic_conjecture --stage compression
+fixtures/regenerate.sh --check --mode pessimistic_conjecture --stage l1
+fixtures/regenerate.sh --check --mode ethproofs_soundcalc --stage l1
 ```
 
-Builds and CPU verification do not take the GPU lock. The currency recipe
-compares the complete compressed files.
+The currency recipe compares the complete compressed files.
 
 `AB_PESSIMISTIC_L1_WHIR_SCHEDULE` selects a JSON WHIR schedule for local
 pessimistic L1 wrap runs.

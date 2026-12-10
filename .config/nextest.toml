@@ -6,9 +6,8 @@
 # cannot serialize across processes, which is why the GPU crates carry no
 # #[serial] annotations). This group serializes nextest runs; plain
 # `cargo test` is covered by the pre-main `gpu_core::force_serial_libtest!()`
-# guard at every GPU crate root. Cross-PROCESS exclusivity against other
-# workloads is still the job of .agents/bin/with_gpu_lock.sh; this group only
-# serializes tests within one nextest invocation.
+# guard at every GPU crate root. This group only serializes tests within one
+# nextest invocation.
 #
 # Coverage of both classifications is drift-guarded by
 # gpu_core::serial_guard::tests::cpu_nextest_config_covers_all_gpu_crates.
@@ -32,8 +31,8 @@ max-threads = 1
 filter = '(package(gpu_hash) | package(gpu_core) | package(gpu_ntt) | package(gpu_ops) | package(gpu_prover_context) | package(gpu_trace) | package(gpu_gkr) | package(gpu_whir) | package(gpu_circuit_prover) | package(gpu_execution_prover)) & test(/(^|::)cpu_/)'
 test-group = '@global'
 
-# slow-timeout: a hung kernel previously wedged the whole suite and the GPU
-# lock with it forever. Under nextest a stuck test is terminated after
+# slow-timeout: a hung kernel previously wedged the whole suite forever.
+# Under nextest a stuck test is terminated after
 # period * terminate-after (20 min) and — with fail-fast off — the rest of
 # the run proceeds. The cap is sized for the heaviest legitimate #[ignore]d
 # proof/e2e tests, which run under the same override.

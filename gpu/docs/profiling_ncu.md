@@ -23,7 +23,7 @@ only if that test is marked `#[ignore]`).
 Use the default/basic set for fast turnaround and filter to the kernel of interest:
 
 ```bash
-.agents/bin/with_gpu_lock.sh ncu \
+ncu \
   --nvtx \
   --nvtx-include "$NCU_NVTX_RANGE" \
   --set basic \
@@ -42,13 +42,13 @@ When you need the broader picture, rebuild with line info enabled (the crate's
 
 ```bash
 GPU_<X>_ENABLE_LINEINFO=1 cargo test -p <crate> <filter> --release --no-run --message-format=json \
-  | python3 .agents/bin/cargo_test_executables.py
+  | jq -r 'select(.profile.test == true) | .executable'
 ```
 
 Then profile with source import enabled and the explicit full-section list:
 
 ```bash
-.agents/bin/with_gpu_lock.sh ncu \
+ncu \
   --nvtx \
   --nvtx-include "$NCU_NVTX_RANGE" \
   --import-source yes \
@@ -93,7 +93,7 @@ also includes correlated CUDA source, then profile that temporary range with
 range replay, cache flushing disabled, and the same full-section list:
 
 ```bash
-.agents/bin/with_gpu_lock.sh ncu \
+ncu \
   --nvtx \
   --nvtx-include '<your.domain>@profile.tmp.<kernel_group>' \
   --replay-mode range \

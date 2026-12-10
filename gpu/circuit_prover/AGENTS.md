@@ -150,9 +150,7 @@ apply here directly.
   parallel under nextest.
 - Profiling: run an ignored `profile_*` test from [the proof matrix](docs/profiling.md).
 - For compute-heavy GPU tests or prover flows, use `--release` by default. Use debug-mode execution only for quick smoke tests or when debug assertions/symbols are specifically needed.
-- Compile first with `cargo nextest run --no-run`, then run under
-  `.agents/bin/with_gpu_lock.sh cargo nextest run …` so only the execution
-  step holds the GPU lock.
+- Compile first with `cargo nextest run --no-run`, then run `cargo nextest run …`.
 
 ## Formatting
 
