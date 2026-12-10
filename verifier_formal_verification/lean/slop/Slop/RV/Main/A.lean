@@ -20,7 +20,7 @@ set_option maxHeartbeats 400000
 
 /-- What `init` does (`init_run`), for an image's `init` at `A` copying `.rodata` from ROM `src`. -/
 def InitOK (A src : Word) (codeI : List Word) : Prop :=
-  ∀ S : State, CodeAt S A codeI → CodeAt S (A + 136#32) Code.memcpy → S.pc = A →
+  ∀ S : State .regular, CodeAt S A codeI → CodeAt S (A + 136#32) Code.memcpy → S.pc = A →
     (S.getReg 2#5).toNat % 16 = 0 → 4194304 + 32 ≤ (S.getReg 2#5).toNat → (S.getReg 2#5).toNat ≤ 20971520 →
     (S.getReg 1#5).toNat % 4 = 0 →
     ∃ m S', run m S = some S' ∧ S'.pc = S.getReg 1#5 ∧
@@ -35,7 +35,7 @@ end MainA
 open MainA
 
 /-- The prologue and `init`: from `main` to the first input read (`main + 0x34`). -/
-theorem main_init (S : State) (codeM codeI : List Word) (Ai src : Word)
+theorem main_init (S : State .regular) (codeM codeI : List Word) (Ai src : Word)
     (hI : InitOK Ai src codeI) (hIl : codeI.length = 34) (hAi : Ai.toNat % 4 = 0)
     (hAir : Ai.toNat + 136 + 4 * 1676 ≤ 4194304) (hsrc : src.toNat + 912 ≤ 4194304)
     (hpc : S.pc = 0x38#32) (h2 : S.getReg 2#5 = 0x13ffff0#32) (_hra : (S.getReg 1#5).toNat % 4 = 0)
@@ -88,7 +88,7 @@ theorem main_init (S : State) (codeM codeI : List Word) (Ai src : Word)
   exact ⟨_, S2, run_trans hrun0 hrun1, by rw [hpc2]; rfl, s2sp, s2hi, s2rom⟩
 
 /-- The five input reads (`csrrw s4/s5/s6/s7/s8, 0x7c0, x0`), from `main + 0x34`. -/
-theorem main_reads (R : State) (codeM : List Word) (x y0 y1 y2 y3 : Word) (rest : List Word)
+theorem main_reads (R : State .regular) (codeM : List Word) (x y0 y1 y2 y3 : Word) (rest : List Word)
     (hpc : R.pc = 0x6c#32) (hmain : CodeAt R 0x38#32 codeM) (hlen : codeM.length = 98)
     (hb : (codeM.drop 13).take 5 = (Code.main.drop 13).take 5)
     (hin : R.input = x :: y0 :: y1 :: y2 :: y3 :: rest) :
@@ -144,7 +144,7 @@ abbrev rF : Region := ⟨2, -112, 0, 16⟩
 end MainA2
 
 /-- `u32_combine` and `m31_poly_eval`: from `main + 0x48` (after the reads) to `main + 0x68`. -/
-theorem main_a (S R : State) (codeM : List Word) (Ac Ap src : Word) (x : Word)
+theorem main_a (S R : State .regular) (codeM : List Word) (Ac Ap src : Word) (x : Word)
     (hAc : Ac.toNat + 0x6c + 36 ≤ 4194304) (hAc4 : Ac.toNat % 4 = 0)
     (hAp : 256 ≤ Ap.toNat) (hAp4 : Ap.toNat % 4 = 0) (hApr : Ap.toNat + 4 * Code.poly_eval.length ≤ 4194304)
     (hsrc : src.toNat + 912 ≤ 4194304)
@@ -211,7 +211,7 @@ theorem main_a (S R : State) (codeM : List Word) (Ac Ap src : Word) (x : Word)
       (by rw [hpc3]; simp only [Code.combine, List.length_cons, List.length_nil, ROM_END]; bv_omega),
       (by show (S3.getReg 1#5).toNat % 4 = 0; rw [hS3, jal_getReg1]; decide),
       (by show (S3.getReg 2#5).toNat % 16 = 0; rw [s3sp]; decide),
-      (by show ROM_END + 32 ≤ (S3.getReg 2#5).toNat; rw [s3sp]; decide),
+      (by show ROM_END .regular + 32 ≤ (S3.getReg 2#5).toNat; rw [s3sp]; decide),
       (by show (S3.getReg 2#5).toNat ≤ RAM_END; rw [s3sp]; decide)⟩
   replace hpc4 : S4.pc = S3.getReg 1#5 := hpc4
   replace hcs4 : ∀ i, calleeSaved i → S4.getReg i = S3.getReg i := hcs4
@@ -269,7 +269,7 @@ theorem main_a (S R : State) (codeM : List Word) (Ac Ap src : Word) (x : Word)
       (by rw [hpc5]; exact hAp4), (by rw [hpc5]; simp only [ROM_END]; omega),
       (by show (S5.getReg 1#5).toNat % 4 = 0; rw [hS5, jal_getReg1]; decide),
       (by show (S5.getReg 2#5).toNat % 16 = 0; rw [s5sp]; decide),
-      (by show ROM_END + 48 ≤ (S5.getReg 2#5).toNat; rw [s5sp]; decide),
+      (by show ROM_END .regular + 48 ≤ (S5.getReg 2#5).toNat; rw [s5sp]; decide),
       (by show (S5.getReg 2#5).toNat ≤ RAM_END; rw [s5sp]; decide)⟩
     (by
       have a0 : S5.getReg 10#5 = 20971520#32 := by

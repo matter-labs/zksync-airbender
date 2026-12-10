@@ -7,6 +7,8 @@ open Sail SailRV32 SailRV32.Functions Human
 
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
+
+variable {g : RV.RomGeometry}
 set_option maxRecDepth 1000000
 
 theorem phys_addr_toNat (a : BitVec 32) :
@@ -30,8 +32,8 @@ theorem update_full32 (y : BitVec 32) : BitVec.updateSubrange (zeros : BitVec 32
   simp only [Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', zeros]
   interval_cases j <;> simp
 
-theorem mem_read_ram1 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVec 32) (ha : a.toNat % 1 = 0)
-    (h1 : Airbender.RAM_START ≤ a.toNat) (h2 : a.toNat + 1 ≤ Airbender.RAM_END) :
+theorem mem_read_ram1 (σ : SailState) (hs : Airbender.Configured g σ) (a : BitVec 32) (ha : a.toNat % 1 = 0)
+    (h1 : Airbender.RAM_START g ≤ a.toNat) (h2 : a.toNat + 1 ≤ Airbender.RAM_END) :
     runSail (mem_read (.Load .Data) .PBMT_PMA .Machine (.Physaddr (zero_extend a)) 1 false false false) σ =
       .ok (.Ok (readBytes σ.mem a.toNat 1)) σ := by
   have hw : (1 = 1 ∨ 1 = 2 ∨ 1 = 4) := by decide
@@ -41,8 +43,8 @@ theorem mem_read_ram1 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVe
   simp only [phys_addr_toNat, roundtrip1, BitVec.setWidth_eq,
     update_full8]
 
-theorem mem_read_ram2 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVec 32) (ha : a.toNat % 2 = 0)
-    (h1 : Airbender.RAM_START ≤ a.toNat) (h2 : a.toNat + 2 ≤ Airbender.RAM_END) :
+theorem mem_read_ram2 (σ : SailState) (hs : Airbender.Configured g σ) (a : BitVec 32) (ha : a.toNat % 2 = 0)
+    (h1 : Airbender.RAM_START g ≤ a.toNat) (h2 : a.toNat + 2 ≤ Airbender.RAM_END) :
     runSail (mem_read (.Load .Data) .PBMT_PMA .Machine (.Physaddr (zero_extend a)) 2 false false false) σ =
       .ok (.Ok (readBytes σ.mem a.toNat 2)) σ := by
   have hw : (2 = 1 ∨ 2 = 2 ∨ 2 = 4) := by decide
@@ -52,8 +54,8 @@ theorem mem_read_ram2 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVe
   simp only [phys_addr_toNat, roundtrip2, BitVec.setWidth_eq,
     update_full16]
 
-theorem mem_read_ram4 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVec 32) (ha : a.toNat % 4 = 0)
-    (h1 : Airbender.RAM_START ≤ a.toNat) (h2 : a.toNat + 4 ≤ Airbender.RAM_END) :
+theorem mem_read_ram4 (σ : SailState) (hs : Airbender.Configured g σ) (a : BitVec 32) (ha : a.toNat % 4 = 0)
+    (h1 : Airbender.RAM_START g ≤ a.toNat) (h2 : a.toNat + 4 ≤ Airbender.RAM_END) :
     runSail (mem_read (.Load .Data) .PBMT_PMA .Machine (.Physaddr (zero_extend a)) 4 false false false) σ =
       .ok (.Ok (readBytes σ.mem a.toNat 4)) σ := by
   have hw : (4 = 1 ∨ 4 = 2 ∨ 4 = 4) := by decide
@@ -63,8 +65,8 @@ theorem mem_read_ram4 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVe
   simp only [phys_addr_toNat, roundtrip4, BitVec.setWidth_eq,
     update_full32]
 
-theorem mem_read_rom1 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVec 32) (ha : a.toNat % 1 = 0)
-    (h2 : a.toNat + 1 ≤ Airbender.RAM_START) :
+theorem mem_read_rom1 (σ : SailState) (hs : Airbender.Configured g σ) (a : BitVec 32) (ha : a.toNat % 1 = 0)
+    (h2 : a.toNat + 1 ≤ Airbender.RAM_START g) :
     runSail (mem_read (.Load .Data) .PBMT_PMA .Machine (.Physaddr (zero_extend a)) 1 false false false) σ =
       .ok (.Ok (readBytes σ.mem a.toNat 1)) σ := by
   have hw : (1 = 1 ∨ 1 = 2 ∨ 1 = 4) := by decide
@@ -74,8 +76,8 @@ theorem mem_read_rom1 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVe
   simp only [phys_addr_toNat, roundtrip1, BitVec.setWidth_eq,
     update_full8]
 
-theorem mem_read_rom2 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVec 32) (ha : a.toNat % 2 = 0)
-    (h2 : a.toNat + 2 ≤ Airbender.RAM_START) :
+theorem mem_read_rom2 (σ : SailState) (hs : Airbender.Configured g σ) (a : BitVec 32) (ha : a.toNat % 2 = 0)
+    (h2 : a.toNat + 2 ≤ Airbender.RAM_START g) :
     runSail (mem_read (.Load .Data) .PBMT_PMA .Machine (.Physaddr (zero_extend a)) 2 false false false) σ =
       .ok (.Ok (readBytes σ.mem a.toNat 2)) σ := by
   have hw : (2 = 1 ∨ 2 = 2 ∨ 2 = 4) := by decide
@@ -85,8 +87,8 @@ theorem mem_read_rom2 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVe
   simp only [phys_addr_toNat, roundtrip2, BitVec.setWidth_eq,
     update_full16]
 
-theorem mem_read_rom4 (σ : SailState) (hs : Airbender.Configured σ) (a : BitVec 32) (ha : a.toNat % 4 = 0)
-    (h2 : a.toNat + 4 ≤ Airbender.RAM_START) :
+theorem mem_read_rom4 (σ : SailState) (hs : Airbender.Configured g σ) (a : BitVec 32) (ha : a.toNat % 4 = 0)
+    (h2 : a.toNat + 4 ≤ Airbender.RAM_START g) :
     runSail (mem_read (.Load .Data) .PBMT_PMA .Machine (.Physaddr (zero_extend a)) 4 false false false) σ =
       .ok (.Ok (readBytes σ.mem a.toNat 4)) σ := by
   have hw : (4 = 1 ∨ 4 = 2 ∨ 4 = 4) := by decide

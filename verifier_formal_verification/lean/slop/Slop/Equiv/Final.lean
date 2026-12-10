@@ -14,22 +14,22 @@ namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
 /-- Runs of our spec are runs of the Airbender machine. -/
-theorem run_agree : ∀ (n : Nat) (s s' : RV.State) (σ : Airbender.Machine), Airbender.Agree s σ →
-    RV.run n s = some s' → ∃ σ', Airbender.run n σ = some σ' ∧ Airbender.Agree s' σ'
+theorem run_agree : ∀ (n : Nat) (s s' : RV.State .regular) (σ : Airbender.Machine), Airbender.Agree s σ →
+    RV.run n s = some s' → ∃ σ', Airbender.run .regular n σ = some σ' ∧ Airbender.Agree s' σ'
   | 0, s, s', σ, h, hr => by
     simp only [RV.run, Option.some.injEq] at hr; subst hr; exact ⟨σ, rfl, h⟩
   | n + 1, s, s', σ, h, hr => by
     obtain ⟨t, ht, hr⟩ := Option.bind_eq_some_iff.mp hr
-    obtain ⟨σ1, hσ1, h1⟩ := step_is_airbender s t σ h ht
+    obtain ⟨σ1, hσ1, h1⟩ := step_is_airbender _ s t σ h ht
     obtain ⟨σ', hσ', h'⟩ := run_agree n t s' σ1 h1 hr
     exact ⟨σ', by simp only [Airbender.run, hσ1, Option.bind_some, hσ'], h'⟩
 
 /-- Our view of an Airbender machine: the ROM image and the loads read Sail's memory, RAM is `ramView`. -/
-noncomputable def ofSail (σ : SailState) (shadow : Airbender.Shadow) (input : List RV.Word) : RV.State :=
+noncomputable def ofSail (σ : SailState) (shadow : Airbender.Shadow) (input : List RV.Word) : RV.State .regular :=
   { pc := σ.regs .PC, regFile := fun i => Airbender.getReg σ i, rom := fun a => σ.mem a.toNat,
-    mem := Airbender.ramView σ shadow, input }
+    mem := Airbender.ramView .regular σ shadow, input }
 
-theorem agree_ofSail (σ : SailState) (shadow : Airbender.Shadow) (input : List RV.Word) (hs : Airbender.Configured σ) :
+theorem agree_ofSail (σ : SailState) (shadow : Airbender.Shadow) (input : List RV.Word) (hs : Airbender.Configured .regular σ) :
     Airbender.Agree (ofSail σ shadow input) ⟨σ, shadow, input⟩ := by
   refine ⟨⟨hs, rfl, ?_, fun a => ?_⟩, fun a ha => ?_, rfl⟩
   · intro i
@@ -44,8 +44,8 @@ theorem agree_ofSail (σ : SailState) (shadow : Airbender.Shadow) (input : List 
 soundness because our run gets stuck at `zksync_os_finish_error`, where the machine is stuck too, and the machine is
 deterministic. -/
 theorem program_correct_of (bytes : Array (BitVec 8)) (halt : Nat) (hb : bytes.size < 2 ^ 32)
-    (h : RV.ProgramCorrectOf bytes halt) (hstuck : RV.StuckOnBadClaim bytes) :
-    Airbender.ProgramCorrectOf bytes halt := by
+    (h : RV.ProgramCorrectOf .regular bytes halt) (hstuck : RV.StuckOnBadClaim bytes) :
+    Airbender.ProgramCorrectOf .regular bytes halt := by
   intro σ shadow x y0 y1 y2 y3 v0 v1 v2 v3 root path rest ⟨hs, hd, hpc, himg, hram, hxP, hy0p, hy1p, hy2p, hy3p⟩
   set inp := x :: y0 :: y1 :: y2 :: y3 :: v0 :: v1 :: v2 :: v3 :: (Spec.pathInput root path ++ rest) with hinp
   have hA := agree_ofSail σ shadow inp hs
@@ -54,7 +54,7 @@ theorem program_correct_of (bytes : Array (BitVec 8)) (halt : Nat) (hb : bytes.s
     show σ.mem (BitVec.ofNat 32 i).toNat = _
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; exact himg i hi
   have hram' : RV.RamZero (ofSail σ shadow inp) := fun addr h1 h2 => by
-    simp only [ofSail, Airbender.ramView, show ¬addr.toNat < RV.ROM_END by omega, ↓reduceIte]; exact hram _ h1 h2
+    simp only [ofSail, Airbender.ramView, show ¬addr.toNat < RV.ROM_END .regular by omega, ↓reduceIte]; exact hram _ h1 h2
   have hA0 : RV.Assumptions bytes (ofSail σ shadow inp) x y0 y1 y2 y3 v0 v1 v2 v3 root path rest :=
     ⟨hpc, himg', hram', rfl, hd, hxP, hy0p, hy1p, hy2p, hy3p⟩
   have H := h _ x y0 y1 y2 y3 v0 v1 v2 v3 root path rest hA0

@@ -12,7 +12,7 @@ namespace RV
 abbrev P : Nat := 2 ^ 31 - 1
 
 /-- `a0 ≤ P`, `a1 ≤ P` ⇒ result `≤ P` and `≡ a0 + a1 (mod P)`. -/
-def addModPost : State → State → Prop := fun s s' =>
+def addModPost : State .regular → State .regular → Prop := fun s s' =>
   (s.getReg 10).toNat ≤ P → (s.getReg 11).toNat ≤ P →
     (s'.getReg 10).toNat ≤ P ∧ (s'.getReg 10).toNat % P = ((s.getReg 10).toNat + (s.getReg 11).toNat) % P
 
@@ -33,7 +33,7 @@ theorem add_mod_arith (a b : Word) (ha : a.toNat ≤ P) (hb : b.toNat ≤ P) :
   rw [h3, hs]
   omega
 
-theorem add_mod_impl : Implements Code.add_mod 16 addModPost := by
+theorem add_mod_impl : Implements .regular Code.add_mod 16 addModPost := by
   intro s hcall
   rv_start Code.add_mod hcall
   rv_steps 13

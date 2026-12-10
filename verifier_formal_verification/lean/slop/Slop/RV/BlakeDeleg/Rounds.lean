@@ -10,6 +10,8 @@ public import Mathlib.Tactic.IntervalCases
 
 namespace RV
 open Spec
+
+variable {g : RomGeometry}
 set_option maxHeartbeats 400000
 set_option linter.unusedSimpArgs false
 
@@ -69,7 +71,7 @@ theorem compress_eq (h : Vector Word 8) (m : Vector Word 16) (t : Word) (last : 
 
 /-- What `k` calls have done: the extended state holds the working vector after `k` rounds, the state is unchanged
 until the last call folds the working vector in, nothing else in memory changed. -/
-def BlakeAfter (s t : State) (p : Word) (k : Nat) : Prop :=
+def BlakeAfter (s t : State g) (p : Word) (k : Nat) : Prop :=
   let h := readWords s.mem p 8
   let v := blakeVs (readWords s.mem (p + 128#32) 16) (blakeV0 h (readWords s.mem (p + 32#32) 16)) k
   t.pc = s.pc + BitVec.ofNat 32 (4 * k) ∧ t.input = s.input ∧ t.getReg 12 = blakeCtl k ∧
@@ -79,7 +81,7 @@ def BlakeAfter (s t : State) (p : Word) (k : Nat) : Prop :=
   ∀ b : Word, b.toNat < p.toNat ∨ p.toNat + 96 ≤ b.toNat → t.mem b = s.mem b
 
 /-- A word no write touches keeps its bytes. -/
-theorem storeAll_mem_other (s : State) (ws : List (Word × Word)) (b : Word)
+theorem storeAll_mem_other (s : State g) (ws : List (Word × Word)) (b : Word)
     (h : ∀ aw ∈ ws, aw.1.toNat + 4 ≤ 2 ^ 32 ∧ (b.toNat < aw.1.toNat ∨ aw.1.toNat + 4 ≤ b.toNat)) :
     (s.storeAll ws).mem b = s.mem b := by
   induction ws generalizing s with
@@ -91,15 +93,6 @@ theorem storeAll_mem_other (s : State) (ws : List (Word × Word)) (b : Word)
     have := h (a, w) List.mem_cons_self
     exact write_outside s.mem a w b 4 this.2 this.1
 
-/-- Every word of `writesAt a v` is an aligned word in RAM. -/
-theorem writesAt_ok {n : Nat} (a : Word) (v : Vector Word n) (h1 : ROM_END ≤ a.toNat)
-    (h2 : a.toNat + 4 * n ≤ RAM_END) (h3 : a.toNat % 4 = 0) :
-    ∀ aw ∈ writesAt a v, aw.1.toNat + 4 ≤ 2 ^ 32 ∧ writable aw.1 4 ∧ aligned aw.1 4 := by
-  intro aw h
-  obtain ⟨j, hj, e⟩ := writesAt_addr a v (by simp only [RAM_END] at h2; omega) aw h
-  simp only [writable, aligned, ROM_END, RAM_END] at *
-  omega
-
 /-- Reading memory that changed only inside `[p, p + n)`, outside it. -/
 theorem read_of_outside {m m' : Word → BitVec 8} {p : Word} {n : Nat}
     (hm : ∀ b : Word, b.toNat < p.toNat ∨ p.toNat + n ≤ b.toNat → m' b = m b) (b : Word) (k : Nat)
@@ -110,9 +103,9 @@ theorem read_of_outside {m m' : Word → BitVec 8} {p : Word} {n : Nat}
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.toNat % 128 = 0)
+theorem blake_calls (s : State g) (p : Word) (ha : p.toNat % 128 = 0)
     (hr : p.toNat + 192 ≤ RAM_END) (h10 : s.getReg 10 = p) (h11 : s.getReg 11 = p + 128#32)
-    (h12 : s.getReg 12 = blakeCtl 0) (hpc : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 28 ≤ ROM_END)
+    (h12 : s.getReg 12 = blakeCtl 0) (hpc : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 28 ≤ ROM_END g)
     (hcode : ∀ k < 7, read s.rom (s.pc + BitVec.ofNat 32 (4 * k)) 4 = 0x7c701073#32) :
     ∀ k ≤ 7, ∃ t, run k s = some t ∧ BlakeAfter s t p k := by
   intro k hk
@@ -121,7 +114,7 @@ theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.to
   | succ k ih =>
     obtain ⟨t, hrun, hpc', hin, r12, rr, hv, hh, hm⟩ := ih (by omega)
     have hk7 : k < 7 := by omega
-    simp only [ROM_END, RAM_END] at hp hr hrom
+    simp only [RAM_END] at hr; have := rom_end_le g
     have t10 : t.getReg 10 = p := (rr 10 (by decide)).trans h10
     have t11 : t.getReg 11 = p + 128#32 := (rr 11 (by decide)).trans h11
     have tpcn : t.pc.toNat = s.pc.toNat + 4 * k := by
@@ -170,7 +163,7 @@ theorem blake_calls (s : State) (p : Word) (hp : ROM_END ≤ p.toNat) (ha : p.to
     obtain ⟨t', ht'⟩ := happ
     obtain ⟨m', pc', in', rg'⟩ := applyEffect_some ht'
     have hstep : step t = some t' := step_delegate t t' _ .blakeRound _
-      (by rw [tpcn]; omega) (by rw [tpcn]; simp only [ROM_END]; omega) hfetch rfl
+      (by rw [tpcn]; omega) (by rw [tpcn]; omega) hfetch rfl
       (by simp only [Delegation.effect, t10, t11, r12]; exact hcall) ht'
     refine ⟨t', by rw [run_add, hrun, Option.bind_some, run_succ, hstep]; rfl, ?_, by rw [in', hin], ?_, ?_, ?_, ?_, ?_⟩
     · rw [pc', hpc', BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq

@@ -31,11 +31,11 @@ theorem not_pathOK_nil (w : Vector Word 5) : ¬ pathOK w ((blake5 w).set 0 ((bla
   exact absurd this (by bv_omega)
 
 /-- The image as ROM (zero past it), RAM zero; input `inp`. -/
-def imageState (bytes : Array (BitVec 8)) (inp : List Word) : State :=
+def imageState (bytes : Array (BitVec 8)) (inp : List Word) : State .regular :=
   { pc := 0, regFile := fun _ => 0, rom := fun a => if h : a.toNat < bytes.size then bytes[a.toNat] else 0,
     mem := fun _ => 0, input := inp }
 
-theorem imageState_assumptions (bytes : Array (BitVec 8)) (hrom : bytes.size ≤ ROM_END) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word)
+theorem imageState_assumptions (bytes : Array (BitVec 8)) (hrom : bytes.size ≤ ROM_END .regular) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word)
     (root : Vector Word 8) (hx : x.toNat ≤ P) (hy0 : y0.toNat < BabyBearP) (hy1 : y1.toNat < BabyBearP)
     (hy2 : y2.toNat < BabyBearP) (hy3 : y3.toNat < BabyBearP) :
     Assumptions bytes (imageState bytes (x :: y0 :: y1 :: y2 :: y3 :: v0 :: v1 :: v2 :: v3 :: pathInput root []))
@@ -47,7 +47,7 @@ theorem imageState_assumptions (bytes : Array (BitVec 8)) (hrom : bytes.size ≤
   · rfl
 
 /-- The final theorem's assumptions can be met, with a right and with a wrong claim and path. -/
-theorem nonvacuous_of (bytes : Array (BitVec 8)) (hrom : bytes.size ≤ ROM_END) : NonVacuousOf bytes := by
+theorem nonvacuous_of (bytes : Array (BitVec 8)) (hrom : bytes.size ≤ ROM_END .regular) : NonVacuousOf .regular bytes := by
   have hP : (0 : Word).toNat ≤ P := by decide
   have hB : (0 : Word).toNat < BabyBearP := by decide
   obtain ⟨v0, v1, v2, v3, hv⟩ := exists_claim #v[0, 0, 0, 0, 0]

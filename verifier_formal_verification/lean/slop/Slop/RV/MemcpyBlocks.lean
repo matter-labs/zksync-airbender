@@ -13,7 +13,7 @@ namespace RV
 set_option maxHeartbeats 400000
 
 /-- The 32-byte block of `memcpy`'s tail (`memcpy + 0x7d0`). -/
-theorem memcpy_blk32 (A : Word) (S : State) (p q : Word)
+theorem memcpy_blk32 (A : Word) (S : State .regular) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2000#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
     (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 32 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
@@ -53,7 +53,7 @@ theorem memcpy_blk32 (A : Word) (S : State) (p q : Word)
       exact hreg1 i h14
 
 /-- The 16-byte block of `memcpy`'s tail (`memcpy + 0x820`). -/
-theorem memcpy_blk16 (A : Word) (S : State) (p q : Word)
+theorem memcpy_blk16 (A : Word) (S : State .regular) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2080#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
     (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 16 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
@@ -93,7 +93,7 @@ theorem memcpy_blk16 (A : Word) (S : State) (p q : Word)
       exact hreg1 i h14
 
 /-- The 8-byte block of `memcpy`'s tail (`memcpy + 0x850`). -/
-theorem memcpy_blk8 (A : Word) (S : State) (p q : Word)
+theorem memcpy_blk8 (A : Word) (S : State .regular) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2128#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
     (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 8 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
@@ -133,7 +133,7 @@ theorem memcpy_blk8 (A : Word) (S : State) (p q : Word)
       exact hreg1 i h14
 
 /-- The 4-byte block of `memcpy`'s tail (`memcpy + 0x870`). -/
-theorem memcpy_blk4 (A : Word) (S : State) (p q : Word)
+theorem memcpy_blk4 (A : Word) (S : State .regular) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2160#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
     (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 4 ≤ 4294967296) (hp4 : p.toNat % 4 = 0) (hq4 : q.toNat % 4 = 0)
@@ -155,7 +155,7 @@ theorem memcpy_blk4 (A : Word) (S : State) (p q : Word)
     · simp only [next_r, store_r, r_set, h14, h11, h13, ite_false, show ¬ (i = 0) from h0]
 
 /-- The 2-byte block of `memcpy`'s tail (`memcpy + 0x888`): `lh` / `sh`. -/
-theorem memcpy_blk2 (A : Word) (S : State) (p q : Word)
+theorem memcpy_blk2 (A : Word) (S : State .regular) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2184#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
     (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 2 ≤ 4294967296) (hp4 : p.toNat % 2 = 0) (hq4 : q.toNat % 2 = 0)
@@ -178,7 +178,7 @@ theorem memcpy_blk2 (A : Word) (S : State) (p q : Word)
     · simp only [next_r, store_r, r_set, h14, h11, h13, ite_false, show ¬ (i = 0) from h0]
 
 /-- The 1-byte block of `memcpy`'s tail (`memcpy + 0x8a0`): `lbu a1` / `sb`. -/
-theorem memcpy_blk1 (A : Word) (S : State) (p q : Word)
+theorem memcpy_blk1 (A : Word) (S : State .regular) (p q : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 2208#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
     (hp : 4194304 ≤ p.toNat) (hp2 : p.toNat + 1 ≤ 4294967296) (hq : q.toNat + 1 ≤ 4294967296) :

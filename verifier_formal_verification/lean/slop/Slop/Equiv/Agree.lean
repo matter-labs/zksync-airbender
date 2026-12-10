@@ -6,7 +6,8 @@ import Slop.Equiv.Bridge
 open Sail SailRV32 SailRV32.Functions Human
 
 namespace Slop.Equiv
-variable {next : BitVec 32}
+
+variable {g : RV.RomGeometry} {next : BitVec 32}
 set_option maxHeartbeats 400000
 
 theorem set_regs_self (σ : SailState) (r : Register) (v : RegisterType r) : (σ.set r v).regs r = v := by
@@ -33,15 +34,15 @@ theorem xset_nextPC (σ : SailState) (i : BitVec 5) (v : BitVec 32) : (xset σ i
 theorem xset_PC (σ : SailState) (i : BitVec 5) (v : BitVec 32) : (xset σ i v).regs .PC = σ.regs .PC :=
   xset_regs σ i v .PC (by simp)
 
-theorem agree_xget {s : RV.State} {σ : SailState} (h : Airbender.AgreeSail s σ) (i : BitVec 5) : xget σ i = s.getReg i := by
+theorem agree_xget {s : RV.State g} {σ : SailState} (h : Airbender.AgreeSail s σ) (i : BitVec 5) : xget σ i = s.getReg i := by
   rw [← reg_eq]; exact h.2.2.1 i
 
 /-- One Airbender step, given what `execute` does, agrees with our step if the results agree. -/
-theorem step_agree {s t : RV.State} {σ : SailState} (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (i : RV.Instr)
+theorem step_agree {s t : RV.State g} {σ : SailState} (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (i : RV.Instr)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some i) (σ2 : SailState)
     (hexec : runSail (Airbender.execute next (Airbender.toSail i)) (σ.set .nextPC (σ.regs .PC + 4)) = .ok RETIRE_SUCCESS σ2)
-    (hs2 : Airbender.Configured σ2) (hpc : σ2.regs .nextPC = t.pc) (hal : t.pc.toNat % 4 = 0)
+    (hs2 : Airbender.Configured g σ2) (hpc : σ2.regs .nextPC = t.pc) (hal : t.pc.toNat % 4 = 0)
     (hr : ∀ j, xget σ2 j = t.getReg j) (hm : ∀ a : RV.Word, σ2.mem a.toNat = t.loadView a) :
     ∃ σ', stepSail next σ = some (σ', RV.Instr.readsInput i) ∧ Airbender.AgreeSail t σ' := by
   refine ⟨_, step_of_exec σ h.1 ha h2 i hdec σ2 hexec (hpc ▸ hal), ?_, ?_, ?_, ?_⟩
@@ -51,14 +52,14 @@ theorem step_agree {s t : RV.State} {σ : SailState} (h : Airbender.AgreeSail s 
   · intro a; exact hm a
 
 /-- `PC + 4` stays aligned (no wrap: the PC is in ROM). -/
-theorem pc4_aligned (pc : BitVec 32) (ha : pc.toNat % 4 = 0) (h2 : pc.toNat + 4 ≤ Airbender.RAM_START) :
+theorem pc4_aligned (pc : BitVec 32) (ha : pc.toNat % 4 = 0) (h2 : pc.toNat + 4 ≤ Airbender.RAM_START g) :
     (pc + 4).toNat % 4 = 0 := by
-  have := word_add_toNat pc 4 (by simp only [Airbender.RAM_START, RV.ROM_END] at h2; omega)
+  have := word_add_toNat pc 4 (by simp only [Airbender.RAM_START] at h2; have := RV.rom_end_le g; omega)
   rw [show (4 : BitVec 32) = BitVec.ofNat 32 4 from rfl, this]; omega
 
 /-- The usual outcome: write `v` to `rd`, go to the next instruction. -/
-theorem step_write {s : RV.State} {σ : SailState} (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (i : RV.Instr)
+theorem step_write {s : RV.State g} {σ : SailState} (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (i : RV.Instr)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some i) (rd : BitVec 5) (v : BitVec 32)
     (hexec : runSail (Airbender.execute next (Airbender.toSail i)) (σ.set .nextPC (σ.regs .PC + 4)) =
       .ok RETIRE_SUCCESS (xset (σ.set .nextPC (σ.regs .PC + 4)) rd v)) :
@@ -75,8 +76,8 @@ theorem step_write {s : RV.State} {σ : SailState} (h : Airbender.AgreeSail s σ
   · intro a; rw [xset_mem]; exact h.2.2.2 a
 
 /-- Nothing but the next instruction. -/
-theorem step_next {s : RV.State} {σ : SailState} (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (i : RV.Instr)
+theorem step_next {s : RV.State g} {σ : SailState} (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (i : RV.Instr)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some i)
     (hexec : runSail (Airbender.execute next (Airbender.toSail i)) (σ.set .nextPC (σ.regs .PC + 4)) =
       .ok RETIRE_SUCCESS (σ.set .nextPC (σ.regs .PC + 4))) :
@@ -90,8 +91,8 @@ theorem step_next {s : RV.State} {σ : SailState} (h : Airbender.AgreeSail s σ)
   · intro a; exact h.2.2.2 a
 
 /-- A jump to `T` (aligned) that links `L` into `rd`. -/
-theorem step_jump {s : RV.State} {σ : SailState} (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (i : RV.Instr)
+theorem step_jump {s : RV.State g} {σ : SailState} (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (i : RV.Instr)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some i) (rd : BitVec 5) (T L : BitVec 32)
     (hT : T.toNat % 4 = 0)
     (hexec : runSail (Airbender.execute next (Airbender.toSail i)) (σ.set .nextPC (σ.regs .PC + 4)) =
@@ -107,8 +108,8 @@ theorem step_jump {s : RV.State} {σ : SailState} (h : Airbender.AgreeSail s σ)
   · intro a; rw [xset_mem]; exact h.2.2.2 a
 
 /-- A taken branch to `T` (aligned). -/
-theorem step_goto {s : RV.State} {σ : SailState} (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (i : RV.Instr)
+theorem step_goto {s : RV.State g} {σ : SailState} (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (i : RV.Instr)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some i) (T : BitVec 32) (hT : T.toNat % 4 = 0)
     (hexec : runSail (Airbender.execute next (Airbender.toSail i)) (σ.set .nextPC (σ.regs .PC + 4)) =
       .ok RETIRE_SUCCESS ((σ.set .nextPC (σ.regs .PC + 4)).set .nextPC T)) :

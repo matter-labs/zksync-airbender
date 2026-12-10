@@ -15,12 +15,12 @@ set_option maxHeartbeats 400000
 /-- `j` pairs `lw rT, o+4i(rS)` / `sw rT, o+4i(rD)` (at `X + 8i`, `X + 8i + 4`) copy words `o … o+4j` of a block
 copy from `q` (in `rS`) to `p` (in `rD`); only `rT` changes among the registers. -/
 theorem run_copy_pairs (rT rS rD : Reg) (hT : rT ≠ 0) (hS0 : rS ≠ 0) (hD0 : rD ≠ 0) (hTS : rT ≠ rS) (hTD : rT ≠ rD) (N : Word → BitVec 8)
-    (p q : Word) (j : Nat) : ∀ (S : State) (X : Word) (o : Nat),
-    S.pc = X → X.toNat % 4 = 0 → X.toNat + 8 * j ≤ ROM_END →
+    (p q : Word) (j : Nat) : ∀ (S : State .regular) (X : Word) (o : Nat),
+    S.pc = X → X.toNat % 4 = 0 → X.toNat + 8 * j ≤ ROM_END .regular →
     (∀ i < j, decode (read S.rom (X + BitVec.ofNat 32 (8 * i)) 4) = some (.load 4 true rT rS (BitVec.ofNat 32 (o + 4 * i))) ∧
       decode (read S.rom (X + BitVec.ofNat 32 (8 * i + 4)) 4) = some (.store 4 rT rD (BitVec.ofNat 32 (o + 4 * i)))) →
     S.getReg rS = q → S.getReg rD = p → S.loadView = blockCopy N p q o →
-    p.toNat % 4 = 0 → q.toNat % 4 = 0 → o % 4 = 0 → ROM_END ≤ p.toNat → p.toNat + o + 4 * j ≤ RAM_END →
+    p.toNat % 4 = 0 → q.toNat % 4 = 0 → o % 4 = 0 → ROM_END .regular ≤ p.toNat → p.toNat + o + 4 * j ≤ RAM_END →
     q.toNat + o + 4 * j ≤ RAM_END → (q.toNat + o + 4 * j ≤ p.toNat ∨ p.toNat + o + 4 * j ≤ q.toNat) →
     ∃ S', run (2 * j) S = some S' ∧ S'.pc = X + BitVec.ofNat 32 (8 * j) ∧ S'.loadView = blockCopy N p q (o + 4 * j) ∧
       ∀ r, r ≠ rT → S'.getReg r = S.getReg r := by
@@ -88,15 +88,15 @@ theorem run_copy_pairs (rT rS rD : Reg) (hT : rT ≠ 0) (hS0 : rS ≠ 0) (hD0 : 
     · intro r hr; rw [hregs r hr, hreg2 r hr]
 
 /-- Code in ROM is not affected by a block copy into RAM. -/
-theorem codeAt_blockCopy {S S' : State} {A : Word} {code : List Word} {d s : Word} {len : Nat}
-    (hc : CodeAt S A code) (hm : S'.loadView = blockCopy S.loadView d s len) (hA : A.toNat + 4 * code.length ≤ ROM_END)
-    (hd : ROM_END ≤ d.toNat) (hd2 : d.toNat + len ≤ 2 ^ 32) : CodeAt S' A code := by
+theorem codeAt_blockCopy {S S' : State .regular} {A : Word} {code : List Word} {d s : Word} {len : Nat}
+    (hc : CodeAt S A code) (hm : S'.loadView = blockCopy S.loadView d s len) (hA : A.toNat + 4 * code.length ≤ ROM_END .regular)
+    (hd : ROM_END .regular ≤ d.toNat) (hd2 : d.toNat + len ≤ 2 ^ 32) : CodeAt S' A code := by
   intro i hi
   rw [hm, read_blockCopy_outside _ _ _ _ _ _ (by simp only [ROM_END] at *; bv_omega) (by simp only [ROM_END] at *; bv_omega) hd2]
   exact hc i hi
 
 /-- `CodeAt` only depends on what LOADs see. -/
-theorem codeAt_mem_eq {S S' : State} {A : Word} {code : List Word} (hm : S'.loadView = S.loadView)
+theorem codeAt_mem_eq {S S' : State .regular} {A : Word} {code : List Word} (hm : S'.loadView = S.loadView)
     (hc : CodeAt S A code) : CodeAt S' A code := fun i hi => by rw [hm]; exact hc i hi
 
 /-- Reads of two memories at two addresses agree if their bytes do. -/
@@ -115,7 +115,7 @@ theorem read_congr2 (m m' : Word → BitVec 8) (a a' : Word) (k : Nat)
       show a + 1 + BitVec.ofNat 32 j = a + BitVec.ofNat 32 (j + 1) by bv_omega]
 
 /-- A table copied by a block copy: found at the destination. -/
-theorem codeAt_blockCopy_dst {S S' : State} {s0 d : Word} {C : List Word} {n : Nat} (hc : CodeAt S s0 C)
+theorem codeAt_blockCopy_dst {S S' : State .regular} {s0 d : Word} {C : List Word} {n : Nat} (hc : CodeAt S s0 C)
     (hm : ∀ a : Word, (a - d).toNat < n → S'.loadView a = blockCopy S.loadView d s0 n a) (hn : 4 * C.length ≤ n)
     (_hd : d.toNat + n ≤ 2 ^ 32) : CodeAt S' d C := by
   intro i hi
@@ -128,7 +128,7 @@ theorem codeAt_blockCopy_dst {S S' : State} {s0 d : Word} {C : List Word} {n : N
   congr 1; bv_omega
 
 /-- A table at offset `o` of a copied block, at the same offset in the copy. -/
-theorem codeMem_blockCopy_off {S : State} {m' : Word → BitVec 8} {s0 d : Word} {C : List Word} {n o : Nat}
+theorem codeMem_blockCopy_off {S : State .regular} {m' : Word → BitVec 8} {s0 d : Word} {C : List Word} {n o : Nat}
     (hc : CodeAt S (s0 + BitVec.ofNat 32 o) C)
     (hm : ∀ a : Word, (a - d).toNat < n → m' a = blockCopy S.loadView d s0 n a) (hn : o + 4 * C.length ≤ n)
     (_hd : d.toNat + n ≤ 2 ^ 32) (hs : s0.toNat + n ≤ 2 ^ 32) : CodeMem m' (d + BitVec.ofNat 32 o) C := by

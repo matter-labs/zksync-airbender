@@ -20,7 +20,7 @@ open Spec
 set_option maxHeartbeats 400000
 set_option maxRecDepth 100000
 
-theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP : List (Word × List Word)) (FEP : Nat)
+theorem main_run (s : State .regular) (codeM codeI codeEP codeB : List Word) (calleesEP : List (Word × List Word)) (FEP : Nat)
     (codeF : List Word) (Ai Ac Ap Aep Ab Af Afs Aerr src : Word) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word)
     (hI : InitOK Ai src codeI) (hIl : codeI.length = 34) (hAi : Ai.toNat % 4 = 0)
     (hAir : Ai.toNat + 136 + 4 * 1676 ≤ 4194304)
@@ -39,11 +39,11 @@ theorem main_run (s : State) (codeM codeI codeEP codeB : List Word) (calleesEP :
     (hAerr : Aerr.toNat % 4 = 0) (hAerrr : Aerr.toNat + 24 ≤ 4194304)
     (Am : Word) (codeS : List Word) (calleesS : List (Word × List Word)) (FS al len : Nat)
     (hS : ImplementsAtW (Am + 0x1bc#32) codeS calleesS FS (merklePre al len) len merklePost)
-    (hAm : Am.toNat % 4 = 0) (hAmr : Am.toNat + 4 * 111 + 0x21c + 24 ≤ ROM_END)
-    (hSr : (Am + 0x1bc#32).toNat + 4 * codeS.length ≤ ROM_END)
-    (hcalrS : ∀ c ∈ calleesS, c.1.toNat + 4 * c.2.length ≤ ROM_END)
+    (hAm : Am.toNat % 4 = 0) (hAmr : Am.toNat + 4 * 111 + 0x21c + 24 ≤ ROM_END .regular)
+    (hSr : (Am + 0x1bc#32).toNat + 4 * codeS.length ≤ ROM_END .regular)
+    (hcalrS : ∀ c ∈ calleesS, c.1.toNat + 4 * c.2.length ≤ ROM_END .regular)
     (hMal : MERKLE.toNat % al = 0) (hlen256 : len ≤ 256) (hlen32 : 32 ≤ len)
-    (hFS : ROM_END + 96 + FS ≤ 0x13fff80) (hFS16 : 16 ≤ FS)
+    (hFS : ROM_END .regular + 96 + FS ≤ 0x13fff80) (hFS16 : 16 ≤ FS)
     (hlen : codeM.length = 98)
     (hb0 : codeM.take 12 = Code.main.take 12) (hbR : (codeM.drop 13).take 5 = (Code.main.drop 13).take 5)
     (hb1 : (codeM.drop 18).take 1 = (Code.main.drop 18).take 1)

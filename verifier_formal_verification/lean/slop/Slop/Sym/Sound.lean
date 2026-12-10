@@ -12,8 +12,8 @@ variable (c : Ctx)
 
 def SCond.Holds (σ : SState) : SCond → Prop
   | .aligned b k n => RV.aligned (σ.pool.val c b + k) n
-  | .readable b k n => ROM_END ≤ (σ.pool.val c b + k).toNat ∧ RV.readable (σ.pool.val c b + k) n  -- a RAM read
-  | .writable b k n => RV.writable (σ.pool.val c b + k) n
+  | .readable b k n => ROM_END .regular ≤ (σ.pool.val c b + k).toNat ∧ RV.readable (σ.pool.val c b + k) n  -- a RAM read
+  | .writable b k n => RV.writable .regular (σ.pool.val c b + k) n
   | .disj b₁ k₁ n₁ b₂ k₂ n₂ =>
     (σ.pool.val c b₁ + k₁).toNat + n₁ ≤ 2 ^ 32 ∧ (σ.pool.val c b₂ + k₂).toNat + n₂ ≤ 2 ^ 32 ∧
       ((σ.pool.val c b₁ + k₁).toNat + n₁ ≤ (σ.pool.val c b₂ + k₂).toNat ∨ (σ.pool.val c b₂ + k₂).toNat + n₂ ≤ (σ.pool.val c b₁ + k₁).toNat)
@@ -28,7 +28,7 @@ def SReg.OK (p : Pool) (x : SReg) : Prop :=
   x.val < p.len ∧ x.base < p.len ∧ p.val c x.val = p.val c x.base + x.off ∧ ∀ w, x.cst = some w → p.val c x.val = w
 
 /-- The concrete state `S` is what the symbolic state `σ` denotes. -/
-def Rel (σ : SState) (S : State) : Prop :=
+def Rel (σ : SState) (S : State .regular) : Prop :=
   σ.pool.WF ∧ σ.regs.length = 32 ∧
   (∀ r : Reg, (σ.reg r).OK c σ.pool ∧ S.getReg r = σ.pool.val c (σ.reg r).val) ∧
   (∀ w ∈ σ.writes, w.base < σ.pool.len ∧ w.src.OK c σ.pool) ∧
@@ -92,12 +92,12 @@ theorem setReg_regs_length (σ : SState) (rd : Reg) (x : SReg) (hl : σ.regs.len
     (σ.setReg rd x).regs.length = 32 := by
   simp only [SState.setReg]; split <;> simp [hl]
 
-theorem getReg_setReg (S : State) (rd r : Reg) (v : Word) :
+theorem getReg_setReg (S : State .regular) (rd r : Reg) (v : Word) :
     (S.setReg rd v).getReg r = if r = 0 then 0 else if r = rd then v else S.getReg r := by
   unfold State.getReg State.setReg; split_ifs <;> simp_all
 
 /-- Writing a register. -/
-theorem Rel.setReg {σ : SState} {S : State} (h : Rel c σ S) (rd : Reg) (x : SReg) (hx : x.OK c σ.pool) :
+theorem Rel.setReg {σ : SState} {S : State .regular} (h : Rel c σ S) (rd : Reg) (x : SReg) (hx : x.OK c σ.pool) :
     Rel c (σ.setReg rd x) (S.setReg rd (σ.pool.val c x.val)) := by
   obtain ⟨hw, hl, hr, hws, hm⟩ := h
   have hp : (σ.setReg rd x).pool = σ.pool := by simp only [SState.setReg]; split <;> rfl
@@ -125,7 +125,7 @@ theorem Rel.setReg {σ : SState} {S : State} (h : Rel c σ S) (rd : Reg) (x : SR
       · exact hr r
 
 /-- Growing the pool. -/
-theorem Rel.ext {σ : SState} {S : State} (h : Rel c σ S) (p' : Pool) (he : Ext c σ.pool p') :
+theorem Rel.ext {σ : SState} {S : State .regular} (h : Rel c σ S) (p' : Pool) (he : Ext c σ.pool p') :
     Rel c { σ with pool := p' } S := by
   obtain ⟨hw, hl, hr, hws, hm⟩ := h
   refine ⟨he.1, hl, fun r => ⟨(hr r).1.ext c he, ?_⟩, fun w hw' => ⟨lt_of_lt_of_le (hws w hw').1 he.2.1,
@@ -214,7 +214,7 @@ theorem opNode_eval (o : Op) (a b : Nat) (g : Nat → Word) :
   · rfl
 
 /-- One register-writing step that adds one node: the shape of `lui`, `op`, … -/
-theorem step_reg {σ σ1 : SState} {S : State} (hrel : Rel c σ S) (hcok : CondsOK σ) (n : Node) (v : Nat)
+theorem step_reg {σ σ1 : SState} {S : State .regular} (hrel : Rel c σ S) (hcok : CondsOK σ) (n : Node) (v : Nat)
     (hadd : σ.add n = some (σ1, v)) (rd : Reg) (x : SReg) (hx : x.val = v) (hxok : x.OK c σ1.pool) :
     CondsOK (σ1.setReg rd x) ∧ Ext c σ.pool (σ1.setReg rd x).pool ∧
       (∀ y ∈ σ.conds, y ∈ (σ1.setReg rd x).conds) ∧
@@ -235,7 +235,7 @@ theorem step_reg {σ σ1 : SState} {S : State} (hrel : Rel c σ S) (hcok : Conds
 theorem eval_const (g : Nat → Word) (w : Word) : (Node.const w).eval c g = w := rfl
 
 /-- A step that sets `rd` to a folded constant. -/
-theorem step_cst {σ σ1 : SState} {S : State} (hrel : Rel c σ S) (hcok : CondsOK σ) (w : Word) (x : SReg)
+theorem step_cst {σ σ1 : SState} {S : State .regular} (hrel : Rel c σ S) (hcok : CondsOK σ) (w : Word) (x : SReg)
     (h : σ.cst w = some (σ1, x)) (rd : Reg) :
     CondsOK (σ1.setReg rd x) ∧ Ext c σ.pool (σ1.setReg rd x).pool ∧
       (∀ y ∈ σ.conds, y ∈ (σ1.setReg rd x).conds) ∧ Rel c (σ1.setReg rd x) (S.setReg rd w).nextInstr := by
@@ -256,7 +256,7 @@ theorem step_cst {σ σ1 : SState} {S : State} (hrel : Rel c σ S) (hcok : Conds
     · exact step_reg c hrel hcok _ v ha rd _ rfl ⟨hv, hv, by simp, fun w' hw' => by cases hw'; exact hvw⟩
 
 /-- After adding a node, everything still holds. -/
-theorem add_rel {σ σ1 : SState} {S : State} (hrel : Rel c σ S) (hcok : CondsOK σ) (n : Node) (v : Nat)
+theorem add_rel {σ σ1 : SState} {S : State .regular} (hrel : Rel c σ S) (hcok : CondsOK σ) (n : Node) (v : Nat)
     (hadd : σ.add n = some (σ1, v)) :
     Rel c σ1 S ∧ CondsOK σ1 ∧ Ext c σ.pool σ1.pool ∧ σ1.conds = σ.conds ∧ v < σ1.pool.len ∧
       σ1.pool.val c v = n.eval c (σ.pool.val c) ∧ ∀ r : Reg, σ1.reg r = σ.reg r := by
@@ -284,7 +284,7 @@ theorem holds_ext {p p' : Pool} (he : Ext c p p') (σ σ' : SState) (hp : σ.poo
   unfold SState.setReg; split <;> rfl
 
 /-- `rd ← a op w` by two new nodes (the constant, the operation). -/
-theorem step_two {σ σ1 σ2 : SState} {S : State} (hrel : Rel c σ S) (hcok : CondsOK σ) (w : Word) (o : Op) (a : Nat)
+theorem step_two {σ σ1 σ2 : SState} {S : State .regular} (hrel : Rel c σ S) (hcok : CondsOK σ) (w : Word) (o : Op) (a : Nat)
     (ha : a < σ.pool.len) (ci v : Nat) (h1 : σ.add (.const w) = some (σ1, ci))
     (h2 : σ1.add (.op o a ci) = some (σ2, v)) (rd : Reg) (x : SReg) (hx : x.val = v)
     (hxok : v < σ2.pool.len → (∀ j < σ.pool.len, σ2.pool.val c j = σ.pool.val c j) →
@@ -300,7 +300,7 @@ theorem step_two {σ σ1 σ2 : SState} {S : State} (hrel : Rel c σ S) (hcok : C
   rw [hev] at g4
   exact ⟨g1, e1.trans c g2, fun y hy => g3 y (c1 ▸ hy), g4⟩
 
-theorem symStep_sound (σ σ' : SState) (S : State) (i : Instr) (hrel : Rel c σ S) (hcok : CondsOK σ)
+theorem symStep_sound (σ σ' : SState) (S : State .regular) (i : Instr) (hrel : Rel c σ S) (hcok : CondsOK σ)
     (hstep : symStep σ i = some σ') :
     CondsOK σ' ∧ Ext c σ.pool σ'.pool ∧ (∀ x ∈ σ.conds, x ∈ σ'.conds) ∧
     ∃ S', S'.pc = S.pc + 4 ∧ Rel c σ' S' ∧ ((∀ x ∈ σ'.conds, x.Holds c σ') → exec S i = some S') := by

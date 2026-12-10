@@ -51,7 +51,7 @@ elab "mk_bits" : tactic => withMainContext do
 
 set_option maxHeartbeats 400000 in
 theorem decode_is_sail : Airbender.DecodeIsSail := by
-  intro w i σ h hs
+  intro _ w i σ h hs
   unfold RV.decode at h
   dsimp only at h
   split at h

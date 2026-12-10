@@ -9,11 +9,13 @@ open Sail SailRV32 SailRV32.Functions Human
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
+variable {g : RV.RomGeometry}
+
 /-- `N` as a number (all 32 cases checked). -/
 theorem toNat_mopN : ∀ (a : BitVec 1) (b c : BitVec 2), (a ++ b ++ c).toNat = a.toNat * 16 + b.toNat * 4 + c.toNat := by
   decide
 
-theorem dec_mopr (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 115)
+theorem dec_mopr (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 115)
     (h1 : Bits w 12 3 4) {i : RV.Instr} (h : RV.decodeMopR w (w.extractLsb' 7 5) (w.extractLsb' 15 5) = some i) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail i) σ := by
   unfold RV.decodeMopR at h

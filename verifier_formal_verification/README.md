@@ -17,8 +17,10 @@ a Merkle path from the digest to a root (root, depth ≤ 32, and per level a sid
 input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
 
 ## What a human reads (`lean/human/`, ~200 lines)
-- `Human/State.lean` — the machine state (registers, PC, the ROM image (fetches, and LOADs below `ROM_END`), RAM
-  (with shadow RAM below `ROM_END`, reached only by delegations), the non-determinism input).
+- `Human/State.lean` — the ROM geometry (2^22-byte ROM, or 2^19 for the L1 wrap) and the machine state of each
+  (registers, PC, the ROM image (fetches, and LOADs below `ROM_END`), RAM (with shadow RAM below `ROM_END`, reached
+  only by delegations), the non-determinism input). The program theorems are for the regular geometry; the
+  machine-level ones (delegation runs, our spec = Sail, the interpreter) for every geometry.
 - `Human/Delegations.lean` — Airbender's delegations (precompiles), one call per instruction: Blake2s round (`0x7c7`)
   and `G` (`0x7c8`), u256 bigint (`0x7ca`), Keccak special5 (`0x7cb`) and Keccak-f1600 (`0x7cc` … `0x7ce`);
   `Accepted`: Airbender's setup accepts the binary (delegation run lengths, the 361-call Keccak-f1600 pattern). Built
@@ -67,7 +69,9 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
 - Interfaces that keep proofs local (a change re-proves only its own file): `RV/DecodeShape.lean` (what a decoded
   instruction looks like) and `RV/DecodeCsr.lean` (the CSR table) are the only lemmas downstream proofs use about
   the decoder besides `Equiv/Decode.lean`; `RV/Frame.lean` (a stack frame's stores as a list); `RV/Merkle/Contract.lean`
-  and `RV/Merkle/MFrame.lean` (`merkle_step`'s contract, `merkle_check`'s frame), so its parts build in parallel.
+  and `RV/Merkle/MFrame.lean` (`merkle_step`'s contract, `merkle_check`'s frame), so its parts build in parallel;
+  `RV/Geometry.lean` (the ROM sizes as facts: proofs for every ROM geometry never unfold `ROM_END`; only
+  `Equiv/MemLemmas.lean` evaluates the memory map, one case per geometry).
 - `Slop/Deleg/` — the delegation runs (`Human/DelegationRuns.lean`): Blake2s rounds and `G` by induction over the
   calls; Keccak through a slot view of the 31 lanes, one lemma per call kind, five stages per round.
 - `Slop/Sail/` — the official Sail RISC-V model route (Airbender config, oracle evaluator, `kernel_rfl`).

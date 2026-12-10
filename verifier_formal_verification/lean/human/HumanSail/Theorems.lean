@@ -17,40 +17,43 @@ open Sail SailRV32 SailRV32.Functions Human RV.ABI
 
 namespace Airbender
 
+variable {g : RV.RomGeometry}
+
 /-- Our state `s` and Sail's state `σ` agree on everything a program can see: PC, registers, memory (Sail's memory is
 what a LOAD sees: the ROM image below `ROM_END`, RAM above). -/
-def AgreeSail (s : RV.State) (σ : SailState) : Prop :=
-  Configured σ ∧ σ.regs .PC = s.pc ∧ (∀ i, getReg σ i = s.getReg i) ∧
+def AgreeSail (s : RV.State g) (σ : SailState) : Prop :=
+  Configured g σ ∧ σ.regs .PC = s.pc ∧ (∀ i, getReg σ i = s.getReg i) ∧
   (∀ addr : RV.Word, σ.mem addr.toNat = s.loadView addr)
 
 /-- … on the shadow RAM (RAM below `ROM_END`, which only delegations reach) and on the input. -/
-def Agree (s : RV.State) (m : Machine) : Prop :=
-  AgreeSail s m.sail ∧ (∀ addr : RV.Word, addr.toNat < RV.ROM_END → m.shadow addr = s.mem addr) ∧
+def Agree (s : RV.State g) (m : Machine) : Prop :=
+  AgreeSail s m.sail ∧ (∀ addr : RV.Word, addr.toNat < RV.ROM_END g → m.shadow addr = s.mem addr) ∧
     m.input = s.input
 
 /-- 1. Sail decodes every word of our table to the same instruction (on any Airbender state). -/
 def DecodeIsSail : Prop :=
-  ∀ word instr σ, RV.decode word = some instr → Configured σ →
+  ∀ g word instr σ, RV.decode word = some instr → Configured g σ →
     runSail (ext_decode word) σ = .ok (toSail instr) σ
 
-/-- 2. One step of our spec is one step of the Airbender machine. -/
+/-- 2. One step of our spec is one step of the Airbender machine, for either ROM geometry. -/
 def StepIsAirbender : Prop :=
-  ∀ s s' m, Agree s m → RV.step s = some s' → ∃ m', step m = some m' ∧ Agree s' m'
+  ∀ (g : RV.RomGeometry) (s s' : RV.State g) m, Agree s m → RV.step s = some s' →
+    ∃ m', step g m = some m' ∧ Agree s' m'
 
-/-- `numSteps` steps of the Airbender machine. -/
-noncomputable def run : (numSteps : Nat) → Machine → Option Machine
+/-- `numSteps` steps of the Airbender machine with ROM geometry `g`. -/
+noncomputable def run (g : RV.RomGeometry) : (numSteps : Nat) → Machine → Option Machine
   | 0,     m => some m
-  | n + 1, m => (step m).bind (run n)
+  | n + 1, m => (step g m).bind (run g n)
 
 /-- What the final theorem on the Airbender machine assumes of the start: any Airbender state (`Configured`: privilege,
 CSRs, memory map as after reset) at address 0, with the image `bytes` loaded and RAM zero (the shadow RAM is
 arbitrary); of the input `x`, `y` (below the field moduli) and a Merkle path of at most 32 levels, as in
 `RV.Assumptions` (`Human/Theorems.lean`). -/
-def Assumptions (bytes : Array (BitVec 8)) (start : SailState) (x y0 y1 y2 y3 : RV.Word)
+def Assumptions (g : RV.RomGeometry) (bytes : Array (BitVec 8)) (start : SailState) (x y0 y1 y2 y3 : RV.Word)
     (path : List Spec.MerkleStep) : Prop :=
-  Configured start ∧ path.length ≤ 32 ∧ start.regs .PC = 0 ∧
+  Configured g start ∧ path.length ≤ 32 ∧ start.regs .PC = 0 ∧
   (∀ i (h : i < bytes.size), start.mem i = bytes[i]) ∧
-  (∀ addr : Nat, RV.ROM_END ≤ addr → addr < RV.RAM_END → start.mem addr = 0) ∧
+  (∀ addr : Nat, RV.ROM_END g ≤ addr → addr < RV.RAM_END → start.mem addr = 0) ∧
   x.toNat ≤ Spec.P ∧
   y0.toNat < RV.BabyBearP ∧ y1.toNat < RV.BabyBearP ∧ y2.toNat < RV.BabyBearP ∧ y3.toNat < RV.BabyBearP
 
@@ -60,12 +63,13 @@ the Fiat–Shamir claim `v` and the Merkle path (`pathInput`): if the claim and 
 `halt` with `a0 = combine x`, `a1 = poly x`, `a2 … a5` the limbs of `poly4 y`, `a6, a7` the first two words of the
 Blake2s (7 rounds) digest of the input, `x18 … x25` zero, and stays there; if either is wrong, Airbender never reaches
 `halt`. Follows from 1 and 2 and the final theorem on our spec. -/
-def ProgramCorrectOf (bytes : Array (BitVec 8)) (halt : Nat) : Prop :=
+def ProgramCorrectOf (g : RV.RomGeometry) (bytes : Array (BitVec 8)) (halt : Nat) : Prop :=
   ∀ (start : SailState) (shadow : Shadow) (x y0 y1 y2 y3 v0 v1 v2 v3 : RV.Word) (root : Vector RV.Word 8)
-    (path : List Spec.MerkleStep) (rest : List RV.Word), Assumptions bytes start x y0 y1 y2 y3 path →
+    (path : List Spec.MerkleStep) (rest : List RV.Word), Assumptions g bytes start x y0 y1 y2 y3 path →
     (Spec.claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ Spec.pathOK #v[x, y0, y1, y2, y3] root path →
     ∃ (numSteps : Nat) (final' : Machine),
-      run numSteps ⟨start, shadow, x :: y0 :: y1 :: y2 :: y3 :: v0 :: v1 :: v2 :: v3 :: (Spec.pathInput root path ++ rest)⟩ = some final' ∧
+      run g numSteps
+        ⟨start, shadow, x :: y0 :: y1 :: y2 :: y3 :: v0 :: v1 :: v2 :: v3 :: (Spec.pathInput root path ++ rest)⟩ = some final' ∧
       let final := final'.sail
       final.regs .PC = BitVec.ofNat 32 halt ∧
       getReg final a0 = Spec.combine x ∧
@@ -77,32 +81,34 @@ def ProgramCorrectOf (bytes : Array (BitVec 8)) (halt : Nat) : Prop :=
       getReg final 16 = (Spec.blake5 #v[x, y0, y1, y2, y3])[0] ∧
       getReg final 17 = (Spec.blake5 #v[x, y0, y1, y2, y3])[1] ∧
       (∀ i : RV.Reg, 18 ≤ i.toNat → i.toNat ≤ 25 → getReg final i = 0) ∧
-      ∀ moreSteps, ∃ later, run moreSteps final' = some later ∧ later.sail.regs .PC = final.regs .PC ∧
+      ∀ moreSteps, ∃ later, run g moreSteps final' = some later ∧ later.sail.regs .PC = final.regs .PC ∧
         ∀ i, getReg later.sail i = getReg final i) ∧
     (¬ (Spec.claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ Spec.pathOK #v[x, y0, y1, y2, y3] root path) →
       ∀ (numSteps : Nat) (final' : Machine),
-        run numSteps ⟨start, shadow, x :: y0 :: y1 :: y2 :: y3 :: v0 :: v1 :: v2 :: v3 :: (Spec.pathInput root path ++ rest)⟩ = some final' →
+        run g numSteps
+        ⟨start, shadow, x :: y0 :: y1 :: y2 :: y3 :: v0 :: v1 :: v2 :: v3 :: (Spec.pathInput root path ++ rest)⟩ = some final' →
         final'.sail.regs .PC ≠ BitVec.ofNat 32 halt)
 
 /-- `ProgramCorrectOf` is not vacuous: some start and input meet its `Assumptions` with a right claim and path, and
 some with a wrong one. -/
-def NonVacuousOf (bytes : Array (BitVec 8)) : Prop :=
+def NonVacuousOf (g : RV.RomGeometry) (bytes : Array (BitVec 8)) : Prop :=
   (∃ (start : SailState) (x y0 y1 y2 y3 v0 v1 v2 v3 : RV.Word) (root : Vector RV.Word 8)
-    (path : List Spec.MerkleStep), Assumptions bytes start x y0 y1 y2 y3 path ∧
+    (path : List Spec.MerkleStep), Assumptions g bytes start x y0 y1 y2 y3 path ∧
       (Spec.claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ Spec.pathOK #v[x, y0, y1, y2, y3] root path)) ∧
   (∃ (start : SailState) (x y0 y1 y2 y3 v0 v1 v2 v3 : RV.Word) (root : Vector RV.Word 8)
-    (path : List Spec.MerkleStep), Assumptions bytes start x y0 y1 y2 y3 path ∧
+    (path : List Spec.MerkleStep), Assumptions g bytes start x y0 y1 y2 y3 path ∧
       ¬ (Spec.claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ Spec.pathOK #v[x, y0, y1, y2, y3] root path))
 
-/-- 3. for the plain-Rust image (`build/app.bin`), with the checks pinning down the machine (`Checks.lean`), not
-vacuous. -/
+/-- 3. for the plain-Rust image (`build/app.bin`, a regular build: 2^22-byte ROM), with the checks pinning down the
+machine (`Checks.lean`), not vacuous. -/
 def ProgramCorrect : Prop :=
-  RV.Accepted Image.bytes ∧ MachineChecks ∧ ProgramCorrectOf Image.bytes Image.halt ∧ NonVacuousOf Image.bytes
+  RV.Accepted Image.bytes ∧ MachineChecks .regular ∧ ProgramCorrectOf .regular Image.bytes Image.halt ∧
+    NonVacuousOf .regular Image.bytes
 
-/-- 3. for the field-opcode image (`build/app_mop.bin`: field opcodes and the Blake2s delegation), with the checks, not
-vacuous. -/
+/-- 3. for the field-opcode image (`build/app_mop.bin`: field opcodes and the Blake2s delegation; a regular build),
+with the checks, not vacuous. -/
 def ProgramCorrectMop : Prop :=
-  RV.Accepted ImageMop.bytes ∧ MachineChecks ∧ ProgramCorrectOf ImageMop.bytes ImageMop.halt ∧
-    NonVacuousOf ImageMop.bytes
+  RV.Accepted ImageMop.bytes ∧ MachineChecks .regular ∧ ProgramCorrectOf .regular ImageMop.bytes ImageMop.halt ∧
+    NonVacuousOf .regular ImageMop.bytes
 
 end Airbender

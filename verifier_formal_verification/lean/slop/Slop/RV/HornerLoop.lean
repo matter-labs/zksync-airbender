@@ -26,7 +26,7 @@ theorem horner_loop (A T X sp0 : Word) (codeM : List Word) (calleesM : List (Wor
     (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 + FM ≤ sp0.toNat) (_hhi : sp0.toNat ≤ 4294967296)
     (hX4 : X.toNat % 4 = 0) (hXs : sp0.toNat ≤ X.toNat) (hXr : X.toNat + 16 ≤ 4294967296)
     (hT4 : T.toNat % 4 = 0) (hTs : sp0.toNat ≤ T.toNat) (hTr : T.toNat + 16 * n ≤ 4294967296) :
-    ∀ k (S : State), 1 ≤ k → k ≤ n →
+    ∀ k (S : State .regular), 1 ≤ k → k ≤ n →
       CodeAt S A Code.ext4_horner → CodeAt S (A + 168#32) codeM → (∀ c ∈ calleesM, CodeAt S c.1 c.2) →
       S.pc = A + 76#32 → S.getReg 2#5 = sp0 + 4294967248#32 → S.getReg 18#5 = X →
       S.getReg 19#5 = BitVec.ofNat 32 k → S.getReg 20#5 = T + BitVec.ofNat 32 (16 * (k - 1)) →

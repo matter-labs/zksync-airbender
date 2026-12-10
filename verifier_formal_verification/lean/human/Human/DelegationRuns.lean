@@ -21,15 +21,18 @@ these statements. -/
 namespace RV
 open Spec
 
+variable {g : RomGeometry}
+
 /-- The delegation calls `ks`, one after another from `s`: each call's effect applied. -/
-def calls : List DelegationKind → State → Option State
+def calls : List DelegationKind → State g → Option (State g)
   | [], s => some s
   | k :: ks, s => ((Delegation.effect k (s.getReg 10) (s.getReg 11) (s.getReg 12) s.delegationRAM).bind s.applyEffect).bind
       (calls ks)
 
 /-- Delegation instructions of the kinds `ks`, in ROM from the pc, run as the calls `ks`. -/
 def CallsRun : Prop :=
-  ∀ (ks : List DelegationKind) (s t : State), s.pc.toNat % 4 = 0 → s.pc.toNat + 4 * ks.length ≤ ROM_END →
+  ∀ (g : RomGeometry) (ks : List DelegationKind) (s t : State g), s.pc.toNat % 4 = 0 →
+    s.pc.toNat + 4 * ks.length ≤ ROM_END g →
     (∀ i (h : i < ks.length), decode (read s.rom (s.pc + BitVec.ofNat 32 (4 * i)) 4) = some (.delegate ks[i])) →
     calls ks s = some t → run ks.length s = some t
 
@@ -40,14 +43,15 @@ def Buffer (a : Word) (n al : Nat) : Prop := a.toNat % al = 0 ∧ a.toNat + n �
 def Apart (a : Word) (n : Nat) (b : Word) (m : Nat) : Prop := a.toNat + n ≤ b.toNat ∨ b.toNat + m ≤ a.toNat
 
 /-- From `s` to `s'` only the bytes `[a, a + n)` and register `r` changed. -/
-def ChangesOnly (s s' : State) (a : Word) (n : Nat) (r : Reg) : Prop :=
+def ChangesOnly (s s' : State g) (a : Word) (n : Nat) (r : Reg) : Prop :=
   (∀ b : Word, b.toNat < a.toNat ∨ a.toNat + n ≤ b.toNat → s'.mem b = s.mem b) ∧ ∀ i, i ≠ r → s'.getReg i = s.getReg i
 
 /-- Blake2s compression: 7 round calls (CSR `0x7c7`) from `x12 = 0x90000` (7 rounds, round 0). At `x10 = p` the
 state `h` (8 words), then the work vector (16 words; words 12 and 14 hold the counter `t` and the last-block flag
 as Blake2s mixes them in); the block `m` at `x11 = q`. The state becomes `compress h m t last`. -/
 def BlakeCompressRun : Prop :=
-  ∀ (s : State) (p q t : Word) (last : Bool), Buffer p 96 128 → Buffer q 64 64 → Apart p 96 q 64 →
+  ∀ (g : RomGeometry) (s : State g) (p q t : Word) (last : Bool),
+    Buffer p 96 128 → Buffer q 64 64 → Apart p 96 q 64 →
     s.getReg 10 = p → s.getReg 11 = q → s.getReg 12 = 0x90000#32 →
     (readWords s.mem (p + 32) 16)[12] = t ^^^ IV 4 →
     (readWords s.mem (p + 32) 16)[14] = (if last then 0xFFFFFFFF#32 else 0#32) ^^^ IV 6 →
@@ -58,7 +62,8 @@ def BlakeCompressRun : Prop :=
 input) or `0xf0000` (the right one), the sibling `n` in the first 8 words at `x11 = q`. The words at `p` become
 `hash2 h n` (or `hash2 n h`). -/
 def BlakeHashRun : Prop :=
-  ∀ (s : State) (p q : Word) (right : Bool), Buffer p 96 128 → Buffer q 64 64 → Apart p 96 q 64 →
+  ∀ (g : RomGeometry) (s : State g) (p q : Word) (right : Bool),
+    Buffer p 96 128 → Buffer q 64 64 → Apart p 96 q 64 →
     s.getReg 10 = p → s.getReg 11 = q → s.getReg 12 = (if right then 0xf0000#32 else 0xd0000#32) →
     ∃ s', calls (.replicate 7 .blakeRound) s = some s' ∧ ChangesOnly s s' p 96 12 ∧
       readWords s'.mem p 8 =
@@ -67,7 +72,8 @@ def BlakeHashRun : Prop :=
 /-- Blake2s compression, 10 rounds (RFC 7693): 10 round calls from `x12 = 0x80000` (10 rounds, round 0), layout as
 for 7. -/
 def BlakeCompressRun10 : Prop :=
-  ∀ (s : State) (p q t : Word) (last : Bool), Buffer p 96 128 → Buffer q 64 64 → Apart p 96 q 64 →
+  ∀ (g : RomGeometry) (s : State g) (p q t : Word) (last : Bool),
+    Buffer p 96 128 → Buffer q 64 64 → Apart p 96 q 64 →
     s.getReg 10 = p → s.getReg 11 = q → s.getReg 12 = 0x80000#32 →
     (readWords s.mem (p + 32) 16)[12] = t ^^^ IV 4 →
     (readWords s.mem (p + 32) 16)[14] = (if last then 0xFFFFFFFF#32 else 0#32) ^^^ IV 6 →
@@ -76,7 +82,8 @@ def BlakeCompressRun10 : Prop :=
 
 /-- The two-to-one hash with 10 rounds: 10 round calls from `x12 = 0xc0000` (left) or `0xe0000` (right). -/
 def BlakeHashRun10 : Prop :=
-  ∀ (s : State) (p q : Word) (right : Bool), Buffer p 96 128 → Buffer q 64 64 → Apart p 96 q 64 →
+  ∀ (g : RomGeometry) (s : State g) (p q : Word) (right : Bool),
+    Buffer p 96 128 → Buffer q 64 64 → Apart p 96 q 64 →
     s.getReg 10 = p → s.getReg 11 = q → s.getReg 12 = (if right then 0xe0000#32 else 0xc0000#32) →
     ∃ s', calls (.replicate 10 .blakeRound) s = some s' ∧ ChangesOnly s s' p 96 12 ∧
       readWords s'.mem p 8 = compressRounds 10 (Vector.ofFn configuredIV)
@@ -86,7 +93,8 @@ def BlakeHashRun10 : Prop :=
 /-- 7 Blake2s rounds: 56 `G` calls (CSR `0x7c8`) from `x12 = 0x80` on the work vector `v` at `x10 = p` with the
 block `m` at `x11 = q`; `x12` is `0x80` again. -/
 def BlakeGRun : Prop :=
-  ∀ (s : State) (p q : Word), Buffer p 64 64 → Buffer q 64 64 → p ≠ q →
+  ∀ (g : RomGeometry) (s : State g) (p q : Word),
+    Buffer p 64 64 → Buffer q 64 64 → p ≠ q →
     s.getReg 10 = p → s.getReg 11 = q → s.getReg 12 = 0x80#32 →
     ∃ s', calls (.replicate 56 .blakeG) s = some s' ∧ ChangesOnly s s' p 64 12 ∧ s'.getReg 12 = 0x80#32 ∧
       readWords s'.mem p 16 = (List.finRange 7).foldl
@@ -94,7 +102,8 @@ def BlakeGRun : Prop :=
 
 /-- 10 Blake2s rounds: 80 `G` calls from `x12 = 0`; `x12` is `0` again. -/
 def BlakeGRun10 : Prop :=
-  ∀ (s : State) (p q : Word), Buffer p 64 64 → Buffer q 64 64 → p ≠ q →
+  ∀ (g : RomGeometry) (s : State g) (p q : Word),
+    Buffer p 64 64 → Buffer q 64 64 → p ≠ q →
     s.getReg 10 = p → s.getReg 11 = q → s.getReg 12 = 0#32 →
     ∃ s', calls (.replicate 80 .blakeG) s = some s' ∧ ChangesOnly s s' p 64 12 ∧ s'.getReg 12 = 0#32 ∧
       readWords s'.mem p 16 = (List.finRange 10).foldl
@@ -103,7 +112,8 @@ def BlakeGRun10 : Prop :=
 /-- Keccak-f[1600]: 649 special5 calls (CSR `0x7cb`) from `x10 = 0` on the 25 lanes at `x11 = p` (6 scratch lanes
 after them). -/
 def KeccakSpecial5Run : Prop :=
-  ∀ (s : State) (p : Word), Buffer p 248 256 → s.getReg 10 = 0 → s.getReg 11 = p →
+  ∀ (g : RomGeometry) (s : State g) (p : Word),
+    Buffer p 248 256 → s.getReg 10 = 0 → s.getReg 11 = p →
     ∃ s', calls (.replicate 649 .keccak) s = some s' ∧ ChangesOnly s s' p 248 10 ∧
       readLanes s'.mem p 25 = keccakF (readLanes s.mem p 25)
 
@@ -114,7 +124,8 @@ def f1600Calls : List DelegationKind :=
 
 /-- Keccak-f[1600] in the three circuits (CSRs `0x7cc` … `0x7ce`): 361 calls from `x10 = 0`, as for special5. -/
 def KeccakF1600Run : Prop :=
-  ∀ (s : State) (p : Word), Buffer p 248 256 → s.getReg 10 = 0 → s.getReg 11 = p →
+  ∀ (g : RomGeometry) (s : State g) (p : Word),
+    Buffer p 248 256 → s.getReg 10 = 0 → s.getReg 11 = p →
     ∃ s', calls f1600Calls s = some s' ∧ ChangesOnly s s' p 248 10 ∧
       readLanes s'.mem p 25 = keccakF (readLanes s.mem p 25)
 

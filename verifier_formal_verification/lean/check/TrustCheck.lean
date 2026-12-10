@@ -32,7 +32,9 @@ elab "#trust_check" : command => do
     let .thmInfo t := ci | continue
     unless (modOf n).getRoot == `Slop do continue
     let .const head _ := t.type.getAppFn | continue
-    unless inList (modOf head) Trust.spec && t.type.getAppNumArgs == 0 do continue
+    -- a spec constant applied to closed spec arguments only (such as `MachineChecks .regular`)
+    unless inList (modOf head) Trust.spec && t.type.getAppArgs.all (fun a =>
+      !a.hasLooseBVars && a.getUsedConstants.all (fun c => inList (modOf c) Trust.spec)) do continue
     finals := finals + 1
     for c in t.type.getUsedConstants do
       unless inList (modOf c) (Trust.spec ++ Trust.libraries) || !ours (modOf c) do

@@ -9,7 +9,7 @@ open Sail SailRV32 SailRV32.Functions Human
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
-variable {s t : RV.State} {σ : SailState} {next : BitVec 32}
+variable {g : RV.RomGeometry} {s t : RV.State g} {σ : SailState} {next : BitVec 32}
 
 /-- The loaded value, Sail's way = ours. -/
 theorem load_val (σm : Nat → BitVec 8) (sm : BitVec 32 → BitVec 8) (hm : ∀ b : BitVec 32, σm b.toNat = sm b)
@@ -24,7 +24,7 @@ theorem load_val (σm : Nat → BitVec 8) (sm : BitVec 32 → BitVec 8) (hm : �
 theorem ram_end_le : RV.RAM_END ≤ 2 ^ 32 := by decide
 
 theorem kind_load (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (n : Nat) (sg : Bool) (hn : n = 1 ∨ n = 2 ∨ n = 4)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (n : Nat) (sg : Bool) (hn : n = 1 ∨ n = 2 ∨ n = 4)
     (rd rs1 : BitVec 5) (x : BitVec 12)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.load n sg rd rs1 (x.signExtend 32)))
     (ht : RV.exec s (.load n sg rd rs1 (x.signExtend 32)) = some t) :
@@ -49,13 +49,13 @@ theorem kind_load (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 =
     exact step_write h ha h2 _ hdec rd _ e
 
 theorem kind_store (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (n : Nat) (hn : n = 1 ∨ n = 2 ∨ n = 4)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (n : Nat) (hn : n = 1 ∨ n = 2 ∨ n = 4)
     (rs2 rs1 : BitVec 5) (x : BitVec 12)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.store n rs2 rs1 (x.signExtend 32)))
     (ht : RV.exec s (.store n rs2 rs1 (x.signExtend 32)) = some t) :
     ∃ σ', stepSail next σ = some (σ', false) ∧ Airbender.AgreeSail t σ' := by
   simp only [RV.exec] at ht
-  by_cases hc : RV.aligned (s.getReg rs1 + x.signExtend 32) n ∧ RV.writable (s.getReg rs1 + x.signExtend 32) n
+  by_cases hc : RV.aligned (s.getReg rs1 + x.signExtend 32) n ∧ RV.writable g (s.getReg rs1 + x.signExtend 32) n
   case neg => rw [ite_eq_right hc] at ht; cases ht
   rw [ite_eq_left hc, Option.some.injEq] at ht; subst ht
   obtain ⟨hal, hw1, hw2⟩ := hc

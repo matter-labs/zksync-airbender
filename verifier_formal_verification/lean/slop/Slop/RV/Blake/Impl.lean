@@ -17,12 +17,12 @@ def wordsAt (m : Word → BitVec 8) (p : Word) (n : Nat) : Vector Word n :=
 
 /-- `blake2s_compress(st = a0, len = a1, last = a2)`: the evaluator (state +0, block +64, counter +128) 4-aligned in RAM
 above `sp`, `last` a `bool`. -/
-def blakePre (s : State) : Prop :=
+def blakePre (s : State .regular) : Prop :=
   (s.getReg 10#5).toNat % 4 = 0 ∧ (s.getReg 2#5).toNat ≤ (s.getReg 10#5).toNat ∧
   (s.getReg 10#5).toNat + 132 ≤ RAM_END ∧ (s.getReg 12#5 = 0#32 ∨ s.getReg 12#5 = 1#32)
 
 /-- The state becomes the compression of the block, with the counter advanced by `len`. -/
-def blakePost (s s' : State) : Prop :=
+def blakePost (s s' : State .regular) : Prop :=
   wordsAt s'.mem (s.getReg 10#5) 8 =
     Spec.compress (wordsAt s.mem (s.getReg 10#5) 8) (wordsAt s.mem (s.getReg 10#5 + 64#32) 16)
       (read s.mem (s.getReg 10#5 + 128#32) 4 + s.getReg 11#5) (s.getReg 12#5 = 1#32) ∧
@@ -41,7 +41,7 @@ theorem blake2s_compress_impl (A : Word) :
   simp only [blakePre, RAM_END] at hpre
   obtain ⟨h4, hsp, hR, hl⟩ := hpre
   rw [Blake.ret] at hcall
-  have hsp' : ROM_END + 160 ≤ (s.getReg 2#5).toNat ∧ (s.getReg 2#5).toNat % 16 = 0 :=
+  have hsp' : ROM_END .regular + 160 ≤ (s.getReg 2#5).toNat ∧ (s.getReg 2#5).toNat % 16 = 0 :=
     ⟨hcall.2.2.2.2.2.1, hcall.2.2.2.2.1⟩
   simp only [ROM_END] at hsp'
   apply returnsW_of_sym _ Blake.instrs Blake.σ s 160 132 [rSp, rSt] [(rSp, rSt)] _ Blake.dec Blake.run hcall

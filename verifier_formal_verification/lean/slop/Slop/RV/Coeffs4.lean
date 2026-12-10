@@ -58,12 +58,12 @@ noncomputable def limbsAt (m : Word → BitVec 8) (p : Word) : E4 :=
 
 /-- `ext4_poly(out = a0, y = a1)`: 16 bytes each in RAM above `sp`, `y` canonical; the
 coefficient table in RAM at `0x1400190` (where `init` copies it), above `sp`. -/
-def e4polyPre (s : State) : Prop :=
+def e4polyPre (s : State .regular) : Prop :=
   argOk (s.getReg 2#5) (s.getReg 10#5) ∧ argOk (s.getReg 2#5) (s.getReg 11#5) ∧ canon4 s.mem (s.getReg 11#5) ∧
   CodeMem s.mem 0x1400190#32 Code.COEFFS4 ∧ (s.getReg 2#5).toNat ≤ 0x1400190
 
 /-- `out ← poly4 y`, canonical. -/
-def e4polyPost (s s' : State) : Prop :=
+def e4polyPost (s s' : State .regular) : Prop :=
   canon4 s'.mem (s.getReg 10#5) ∧ limbsAt s'.mem (s.getReg 10#5) = poly4 (limbsAt s.mem (s.getReg 11#5))
 
 end RV

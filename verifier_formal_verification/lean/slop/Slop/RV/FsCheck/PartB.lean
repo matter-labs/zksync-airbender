@@ -27,14 +27,14 @@ def limbsMatch (m : Word → BitVec 8) (out v : Word) : Prop :=
   read m out 4 = red (read m v 4) ∧ read m (out + 4#32) 4 = red (read m (v + 4#32) 4) ∧
   read m (out + 8#32) 4 = red (read m (v + 8#32) 4) ∧ read m (out + 12#32) 4 = red (read m (v + 12#32) 4)
 
-theorem fs_part_b (A Aerr : Word) (s S2 : State) (codeF : List Word) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * 113 ≤ ROM_END) (hpc : S2.pc = A + BitVec.ofNat 32 (4 * 54))
+theorem fs_part_b (A Aerr : Word) (s S2 : State .regular) (codeF : List Word) (hal : A.toNat % 4 = 0)
+    (hrom : A.toNat + 4 * 113 ≤ ROM_END .regular) (hpc : S2.pc = A + BitVec.ofNat 32 (4 * 54))
     (hcode : CodeAt S2 A codeF) (hlen : codeF.length = 113)
     (hb : (codeF.drop 54).take 58 = (Code.fs_check.drop 54).take 58)
     (j : Word) (hj : codeF[112]? = some j)
     (dj : decode j = some (.jal 1#5 (Aerr - (A + BitVec.ofNat 32 (4 * 112)))))
-    (herr : CodeAt S2 Aerr Code.finish_error) (hAerr : Aerr.toNat % 4 = 0) (hAerrr : Aerr.toNat + 24 ≤ ROM_END)
-    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END + 80 ≤ (s.getReg 2#5).toNat)
+    (herr : CodeAt S2 Aerr Code.finish_error) (hAerr : Aerr.toNat % 4 = 0) (hAerrr : Aerr.toNat + 24 ≤ ROM_END .regular)
+    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END .regular + 80 ≤ (s.getReg 2#5).toNat)
     (_hsph : (s.getReg 2#5).toNat ≤ RAM_END) (hv : argOk (s.getReg 2#5) (s.getReg 11#5))
     (hra : (s.getReg 1#5).toNat % 4 = 0)
     (h2 : S2.getReg 2#5 = s.getReg 2#5 + 4294967232#32) (h9 : S2.getReg 9#5 = s.getReg 11#5)

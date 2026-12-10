@@ -7,7 +7,7 @@ public import Slop.RV.Step
 
 namespace RV
 
-theorem halt_forever (s : State) (hal : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 4 ≤ ROM_END)
+theorem halt_forever (s : State .regular) (hal : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 4 ≤ ROM_END .regular)
     (hw : read s.rom s.pc 4 = 0x0000006f#32) :
     ∀ k, ∃ s'', run k s = some s'' ∧ s''.pc = s.pc ∧ ∀ i, s''.getReg i = s.getReg i := by
   intro k

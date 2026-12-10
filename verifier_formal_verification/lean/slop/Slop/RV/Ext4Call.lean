@@ -25,13 +25,13 @@ def argOk (sp p : Word) : Prop := p.toNat % 4 = 0 ∧ sp.toNat ≤ p.toNat ∧ p
 def disj16 (p q : Word) : Prop := p.toNat + 16 ≤ q.toNat ∨ q.toNat + 16 ≤ p.toNat
 
 /-- `ext4_mul_add(acc = a0, x = a1, c = a2)`: canonical arguments in RAM, `acc` apart from `x` and `c`. -/
-def mulAddPre (s : State) : Prop :=
+def mulAddPre (s : State .regular) : Prop :=
   argOk (s.getReg 2#5) (s.getReg 10#5) ∧ argOk (s.getReg 2#5) (s.getReg 11#5) ∧ argOk (s.getReg 2#5) (s.getReg 12#5) ∧
   disj16 (s.getReg 10#5) (s.getReg 11#5) ∧ disj16 (s.getReg 10#5) (s.getReg 12#5) ∧
   canon4 s.mem (s.getReg 10#5) ∧ canon4 s.mem (s.getReg 11#5) ∧ canon4 s.mem (s.getReg 12#5)
 
 /-- `acc ← acc · x + c`, canonical. -/
-def mulAddPost (s s' : State) : Prop :=
+def mulAddPost (s s' : State .regular) : Prop :=
   canon4 s'.mem (s.getReg 10#5) ∧
   e4At s'.mem (s.getReg 10#5) = e4At s.mem (s.getReg 10#5) * e4At s.mem (s.getReg 11#5) + e4At s.mem (s.getReg 12#5)
 
@@ -86,14 +86,14 @@ open Spec
 
 /-- `ext4_horner(out = a0, coeffs = a1, n = a2, x = a3)`: `out` and `x` 16 bytes, the `n` coefficients (16 bytes each)
 in RAM above `sp`; `x` and the coefficients canonical. -/
-def hornerPre (s : State) : Prop :=
+def hornerPre (s : State .regular) : Prop :=
   argOk (s.getReg 2#5) (s.getReg 10#5) ∧ argOk (s.getReg 2#5) (s.getReg 13#5) ∧ canon4 s.mem (s.getReg 13#5) ∧
   (s.getReg 11#5).toNat % 4 = 0 ∧ (s.getReg 2#5).toNat ≤ (s.getReg 11#5).toNat ∧
   (s.getReg 11#5).toNat + 16 * (s.getReg 12#5).toNat ≤ RAM_END ∧
   ∀ i < (s.getReg 12#5).toNat, canon4 s.mem (s.getReg 11#5 + BitVec.ofNat 32 (16 * i))
 
 /-- `out ← ∑_{i < n} cᵢ xⁱ`, canonical. -/
-def hornerPost (s s' : State) : Prop :=
+def hornerPost (s s' : State .regular) : Prop :=
   canon4 s'.mem (s.getReg 10#5) ∧
   e4At s'.mem (s.getReg 10#5) = ∑ i ∈ Finset.range (s.getReg 12#5).toNat,
     e4At s.mem (s.getReg 11#5 + BitVec.ofNat 32 (16 * i)) * e4At s.mem (s.getReg 13#5) ^ i

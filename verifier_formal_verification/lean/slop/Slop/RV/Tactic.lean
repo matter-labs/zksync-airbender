@@ -126,7 +126,7 @@ def romFacts (withCut : Bool := false) : TacticM (Array Term) := withMainContext
     if d.isImplementationDetail || (!withCut && d.userName.toString.startsWith "cut_") then continue
     let ty ← instantiateMVars d.type
     if let some (_, l, _) := ty.eq? then
-      if l.isAppOfArity ``State.rom 1 then out := out.push (← Term.exprToSyntax d.toExpr)
+      if l.isAppOfArity ``State.rom 2 then out := out.push (← Term.exprToSyntax d.toExpr)
   return out
 
 open Lean Elab Tactic in
@@ -136,7 +136,7 @@ elab "rv_code_facts " h:ident code:ident : tactic => do
   let (n, start) ← withMainContext do
     let some d := (← getLCtx).findFromUserName? h.getId | throwError "rv_code_facts: no {h}"
     let ty ← Meta.whnfR (← instantiateMVars d.type)
-    let_expr CodeAt _ _ c := ty | throwError "rv_code_facts: not CodeAt"
+    let_expr CodeAt _ _ _ c := ty | throwError "rv_code_facts: not CodeAt"
     let some l ← (Meta.evalNat (← Meta.whnfD (mkApp2 (mkConst ``List.length [0]) (mkConst ``Word) c))).run
       | throwError "rv_code_facts: cannot compute code length"
     let mut k := 0
@@ -194,9 +194,9 @@ open Lean Elab Tactic Meta in
 /-- `rv_name T hT`: in a goal `∃ m s', run m X = some s' ∧ …`, names the current state: `hT : X = T`. -/
 elab "rv_name " T:ident hT:ident : tactic => withMainContext do
   let tgt ← instantiateMVars (← getMainTarget)
-  let some X := tgt.find? fun e => e.isAppOfArity ``RV.run 2 && !(e.getArg! 1).hasLooseBVars
+  let some X := tgt.find? fun e => e.isAppOfArity ``RV.run 3 && !(e.getArg! 2).hasLooseBVars
     | throwError "rv_name: no `run _ X` in the goal"
-  let Xs ← Term.exprToSyntax (X.getArg! 1)
+  let Xs ← Term.exprToSyntax (X.getArg! 2)
   evalTactic (← `(tactic| generalize $hT:ident : $Xs = $T:ident))
 
 open Lean Elab Tactic in
@@ -242,6 +242,9 @@ open Lean Elab Tactic Meta in
 side conditions about the same store (e.g. the bounds of `store_loadView`) close by `assumption`. -/
 def addWritableFacts : TacticM Unit := withMainContext do
   let tgt ← instantiateMVars (← getMainTarget)
+  -- the ROM geometry of the run in the goal
+  let some runX := tgt.find? (·.isAppOfArity ``RV.run 3) | return
+  let geo := runX.getArg! 0
   let mut seen : Array Expr := #[]
   for d in ← getLCtx do
     seen := seen.push (← instantiateMVars d.type)
@@ -252,7 +255,7 @@ def addWritableFacts : TacticM Unit := withMainContext do
       unless (← ref.get).any (· == p) do ref.modify (·.push p)
   let found ← ref.get
   for (a, n) in found do
-    let ty := mkApp2 (mkConst ``writable) a n
+    let ty := mkApp3 (mkConst ``writable) geo a n
     if seen.any (· == ty) then continue
     let pmv ← mkFreshExprSyntheticOpaqueMVar ty
     let gs ← Tactic.run pmv.mvarId! (evalTactic (← `(tactic| rv_disch)))
@@ -373,9 +376,9 @@ elab_rules : tactic | `(tactic| rv_cut $[with $xs,*]?) => withMainContext do
   let extra : Array Term := xs.map (·.getElems) |>.getD #[]
   let g ← getMainGoal
   let tgt ← instantiateMVars (← g.getType)
-  let some runX := tgt.find? fun e => e.isAppOfArity ``RV.run 2 && !(e.getArg! 1).hasLooseBVars
+  let some runX := tgt.find? fun e => e.isAppOfArity ``RV.run 3 && !(e.getArg! 2).hasLooseBVars
     | throwError "rv_cut: no `run _ X` in the goal"
-  let X := runX.getArg! 1
+  let X := runX.getArg! 2
   let old := (← getLCtx).foldl (init := #[]) fun acc d =>
     if !d.isImplementationDetail && d.userName.toString.startsWith "cut_" then acc.push d.userName else acc
   let lhs (k : Nat) (S : Expr) : MetaM Expr :=
@@ -386,7 +389,7 @@ elab_rules : tactic | `(tactic| rv_cut $[with $xs,*]?) => withMainContext do
   let names := #["pc", "mem"] ++ (List.range 31).toArray.map (fun i => s!"r{i + 1}") ++ #["input", "rom"]
   -- new goal: ∀ S, S.pc = X.pc → S.mem = X.mem → S.getReg 1 = X.getReg 1 → … → G[S]; the right-hand sides are
   -- then normalized by `simp` (with the facts of the previous cut)
-  let newTy ← withLocalDeclD `S (mkConst ``State) fun S => do
+  let newTy ← withLocalDeclD `S (mkApp (mkConst ``State) (runX.getArg! 0)) fun S => do
     let mut body := tgt.replace fun e => if e == X then some S else none
     for k in (List.range names.size).reverse do
       body := mkForall `_ .default (← mkEq (← lhs k S) (← lhs k X)) body

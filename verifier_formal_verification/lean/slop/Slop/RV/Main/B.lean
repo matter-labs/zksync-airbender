@@ -17,7 +17,7 @@ abbrev rF : Region := ⟨2, 0, 112, 16⟩
 end MainB
 open MainB
 
-theorem main_b (T : State) (codeM codeB : List Word) (Aep Ab : Word) (codeEP : List Word)
+theorem main_b (T : State .regular) (codeM codeB : List Word) (Aep Ab : Word) (codeEP : List Word)
     (calleesEP : List (Word × List Word)) (FEP : Nat)
     (hEP : ImplementsAtW Aep codeEP calleesEP FEP e4polyPre 16 e4polyPost)
     (hEPr : Aep.toNat + 4 * codeEP.length ≤ 4194304) (hEP4 : Aep.toNat % 4 = 0) (hFEP : FEP ≤ 0x100000)
@@ -91,7 +91,7 @@ theorem main_b (T : State) (codeM codeB : List Word) (Aep Ab : Word) (codeEP : L
       (by rw [hpc1]; exact hEP4), (by rw [hpc1]; simp only [ROM_END]; omega),
       (by show (S1.getReg 1#5).toNat % 4 = 0; rw [hS1, jal_getReg1]; decide),
       (by show (S1.getReg 2#5).toNat % 16 = 0; rw [s1sp]; decide),
-      (by show ROM_END + FEP ≤ (S1.getReg 2#5).toNat; rw [s1sp]; simp only [ROM_END]; bv_omega),
+      (by show ROM_END .regular + FEP ≤ (S1.getReg 2#5).toNat; rw [s1sp]; simp only [ROM_END]; bv_omega),
       (by show (S1.getReg 2#5).toNat ≤ RAM_END; rw [s1sp]; decide)⟩
     (by
       simp only [e4polyPre, argOk, RAM_END, s1sp, s1a0, s1a1, canon4]

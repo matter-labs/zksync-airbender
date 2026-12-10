@@ -1,11 +1,14 @@
 import Slop.Equiv.Run
 import Slop.Sail.KernelRfl
+import Slop.RV.Geometry
 
 /-! Address facts for Sail's memory path on Airbender (machine mode, no pointer masking, no paging). -/
 
 open Sail SailRV32 SailRV32.Functions Human
 
 namespace Slop.Equiv
+
+variable {g : RV.RomGeometry}
 
 @[sail_norm] theorem pm_transform_PA_zero (a : BitVec 32) : pm_transform_PA (.Virtaddr a) 0 = .Virtaddr a := by
   simp only [pm_transform_PA, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb, BitVec.extractLsb,
@@ -15,7 +18,8 @@ namespace Slop.Equiv
 @[sail_norm] theorem bits_of_virtaddr_mk (a : BitVec 32) : bits_of_virtaddr (.Virtaddr a) = a := rfl
 
 set_option maxRecDepth 1000000 in
-@[sail_norm] theorem stInit_cur_privilege : Airbender.resetState.regs .cur_privilege = .Machine := by kernel_rfl
+@[sail_norm] theorem stInit_cur_privilege : (Airbender.resetState g).regs .cur_privilege = .Machine := by
+  rw [Slop.resetState_regs (by decide)]; kernel_rfl
 
 attribute [sail_norm] Int.toNat_zero ite_self Int.toNat_natCast bne_self_eq_false Bool.false_and Bool.and_false
   Bool.false_eq_true ite_false ite_true Bool.true_and Bool.and_true
@@ -47,37 +51,43 @@ theorem zero_extend_toNat (a : BitVec 32) {m : Nat} (h : 32 ≤ m) : (zero_exten
   have := a.isLt
   exact Nat.mod_eq_of_lt (lt_of_lt_of_le this (Nat.pow_le_pow_right (by decide) h))
 
-theorem pma_regions_eq {σ : SailState} (hs : Airbender.Configured σ) : σ.regs .pma_regions = Airbender.memoryMap := by
+theorem pma_regions_eq {σ : SailState} (hs : Airbender.Configured g σ) : σ.regs .pma_regions = Airbender.memoryMap g := by
   rw [hs .pma_regions rfl]; rfl
 
-theorem match_ram (a : BitVec 32) (w : Nat) (hw0 : 0 < w) (hw : w ≤ 8) (h1 : Airbender.RAM_START ≤ a.toNat)
+/-- The memory map's RAM region, for either ROM geometry (each case evaluated on its own map). -/
+theorem match_ram (a : BitVec 32) (w : Nat) (hw0 : 0 < w) (hw : w ≤ 8) (h1 : Airbender.RAM_START g ≤ a.toNat)
     (h2 : a.toNat + w ≤ Airbender.RAM_END) :
-    matching_pma_region Airbender.memoryMap (.Physaddr (zero_extend (m := 34) a)) w =
-      some (Airbender.region Airbender.RAM_START (Airbender.RAM_END - Airbender.RAM_START) true true false) := by
-  simp only [Airbender.RAM_START, Airbender.RAM_END, RV.ROM_END, RV.RAM_END] at h1 h2
-  simp only [matching_pma_region, matching_pma_region_bits_range, Airbender.memoryMap, Airbender.region,
-    range_subset, zopz0zIzJ_u, BitVec.toNatInt, zero_extend, Sail.BitVec.zeroExtend, bits_of_physaddr, to_bits,
-    Airbender.RAM_START, Airbender.RAM_END, RV.ROM_END, RV.RAM_END]
-  have hw' : (get_slice_int 64 (↑w) 0 : BitVec 64).toNat = w := by
-    simp [get_slice_int]; omega
-  have ha32 := a.isLt
-  have e1 : (BitVec.zeroExtend 64 (BitVec.zeroExtend 34 a)).toNat = a.toNat := by simp; omega
-  simp [BitVec.toNat_sub, BitVec.toNat_add, hw']
-  rw [ite_eq_right (by omega), ite_eq_left (by omega)]
+    matching_pma_region (Airbender.memoryMap g) (.Physaddr (zero_extend (m := 34) a)) w =
+      some (Airbender.region (Airbender.RAM_START g) (Airbender.RAM_END - Airbender.RAM_START g) true true false) := by
+  cases g
+  all_goals
+    simp only [Airbender.RAM_START, Airbender.RAM_END, RV.ROM_END, RV.RAM_END] at h1 h2
+    simp only [matching_pma_region, matching_pma_region_bits_range, Airbender.memoryMap, Airbender.region,
+      range_subset, zopz0zIzJ_u, BitVec.toNatInt, zero_extend, Sail.BitVec.zeroExtend, bits_of_physaddr, to_bits,
+      Airbender.RAM_START, Airbender.RAM_END, RV.ROM_END, RV.RAM_END]
+    have hw' : (get_slice_int 64 (↑w) 0 : BitVec 64).toNat = w := by
+      simp [get_slice_int]; omega
+    have ha32 := a.isLt
+    have e1 : (BitVec.zeroExtend 64 (BitVec.zeroExtend 34 a)).toNat = a.toNat := by simp; omega
+    simp [BitVec.toNat_sub, BitVec.toNat_add, hw']
+    rw [ite_eq_right (by omega), ite_eq_left (by omega)]
 
-theorem match_rom (a : BitVec 32) (w : Nat) (hw0 : 0 < w) (hw : w ≤ 8) (h2 : a.toNat + w ≤ Airbender.RAM_START) :
-    matching_pma_region Airbender.memoryMap (.Physaddr (zero_extend (m := 34) a)) w =
-      some (Airbender.region 0 Airbender.RAM_START true false true) := by
-  simp only [Airbender.RAM_START, RV.ROM_END] at h2
-  simp only [matching_pma_region, matching_pma_region_bits_range, Airbender.memoryMap, Airbender.region,
-    range_subset, zopz0zIzJ_u, BitVec.toNatInt, zero_extend, Sail.BitVec.zeroExtend, bits_of_physaddr, to_bits,
-    Airbender.RAM_START, Airbender.RAM_END, RV.ROM_END, RV.RAM_END]
-  have hw' : (get_slice_int 64 (↑w) 0 : BitVec 64).toNat = w := by
-    simp [get_slice_int]; omega
-  have ha32 := a.isLt
-  have e1 : (BitVec.zeroExtend 64 (BitVec.zeroExtend 34 a)).toNat = a.toNat := by simp; omega
-  simp [BitVec.toNat_sub, BitVec.toNat_add, hw']
-  refine ⟨?_, ?_, ?_⟩ <;> omega
+/-- The memory map's ROM region, for either ROM geometry. -/
+theorem match_rom (a : BitVec 32) (w : Nat) (hw0 : 0 < w) (hw : w ≤ 8) (h2 : a.toNat + w ≤ Airbender.RAM_START g) :
+    matching_pma_region (Airbender.memoryMap g) (.Physaddr (zero_extend (m := 34) a)) w =
+      some (Airbender.region 0 (Airbender.RAM_START g) true false true) := by
+  cases g
+  all_goals
+    simp only [Airbender.RAM_START, RV.ROM_END] at h2
+    simp only [matching_pma_region, matching_pma_region_bits_range, Airbender.memoryMap, Airbender.region,
+      range_subset, zopz0zIzJ_u, BitVec.toNatInt, zero_extend, Sail.BitVec.zeroExtend, bits_of_physaddr, to_bits,
+      Airbender.RAM_START, Airbender.RAM_END, RV.ROM_END, RV.RAM_END]
+    have hw' : (get_slice_int 64 (↑w) 0 : BitVec 64).toNat = w := by
+      simp [get_slice_int]; omega
+    have ha32 := a.isLt
+    have e1 : (BitVec.zeroExtend 64 (BitVec.zeroExtend 34 a)).toNat = a.toNat := by simp; omega
+    simp [BitVec.toNat_sub, BitVec.toNat_add, hw']
+    refine ⟨?_, ?_, ?_⟩ <;> omega
 
 theorem page_mask_eq :
     (BitVec.updateSubrange ones ((fun x y => x - y) (↑Functions.pagesize_bits : Int) 1).toNat 0 zeros : BitVec 32) =

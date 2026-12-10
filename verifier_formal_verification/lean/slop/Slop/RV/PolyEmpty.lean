@@ -10,13 +10,13 @@ namespace RV
 
 /-- Precondition of `poly_eval`: `a0` points to the table `C` (word-aligned, in ROM), `a1 = C.length`,
 `a2 = x ≤ P`. -/
-def polyPre (C : List Word) : State → Prop := fun s =>
+def polyPre (C : List Word) : State .regular → Prop := fun s =>
   CodeAt s (s.getReg 10) C ∧ s.getReg 11 = BitVec.ofNat 32 C.length ∧
     ((s.getReg 10).toNat + 4 * C.length + 48 ≤ (s.getReg 2).toNat ∨ (s.getReg 2).toNat ≤ (s.getReg 10).toNat) ∧
     (s.getReg 10).toNat + 4 * C.length ≤ 4294967296 ∧
     (s.getReg 10).toNat % 4 = 0 ∧ (s.getReg 12).toNat ≤ P
 
-def polyPost (C : List Word) : State → State → Prop := fun s s' =>
+def polyPost (C : List Word) : State .regular → State .regular → Prop := fun s s' =>
   (s'.getReg 10).toNat ≤ P ∧ (s'.getReg 10).toNat % P = polyW C (s.getReg 12).toNat % P
 
 theorem ofNat_shl2 (n : Nat) (_h : n < 2 ^ 30) : BitVec.ofNat 32 n <<< 2 = BitVec.ofNat 32 (4 * n) := by

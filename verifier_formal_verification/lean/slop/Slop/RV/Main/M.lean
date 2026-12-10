@@ -12,14 +12,14 @@ namespace RV
 open _root_.RV.Sym Spec
 set_option maxHeartbeats 400000
 
-theorem main_m (U : State) (codeM : List Word) (Am : Word) (codeS : List Word)
+theorem main_m (U : State .regular) (codeM : List Word) (Am : Word) (codeS : List Word)
     (calleesS : List (Word × List Word)) (FS al len : Nat)
     (hS : ImplementsAtW (Am + 0x1bc#32) codeS calleesS FS (merklePre al len) len merklePost)
     (root : Vector Word 8) (path : List MerkleStep) (rest : List Word)
-    (hAm : Am.toNat % 4 = 0) (hAmr : Am.toNat + 4 * 111 + 0x21c + 24 ≤ ROM_END)
-    (hSr : (Am + 0x1bc#32).toNat + 4 * codeS.length ≤ ROM_END)
-    (hcalr : ∀ c ∈ calleesS, c.1.toNat + 4 * c.2.length ≤ ROM_END)
-    (hMal : MERKLE.toNat % al = 0) (hlen : len ≤ 256) (hlen32 : 32 ≤ len) (hFS : ROM_END + 96 + FS ≤ 0x13fff80) (hFS16 : 16 ≤ FS)
+    (hAm : Am.toNat % 4 = 0) (hAmr : Am.toNat + 4 * 111 + 0x21c + 24 ≤ ROM_END .regular)
+    (hSr : (Am + 0x1bc#32).toNat + 4 * codeS.length ≤ ROM_END .regular)
+    (hcalr : ∀ c ∈ calleesS, c.1.toNat + 4 * c.2.length ≤ ROM_END .regular)
+    (hMal : MERKLE.toNat % al = 0) (hlen : len ≤ 256) (hlen32 : 32 ≤ len) (hFS : ROM_END .regular + 96 + FS ≤ 0x13fff80) (hFS16 : 16 ≤ FS)
     (hpc : U.pc = 0x178#32) (h2 : U.getReg 2#5 = 0x13fff80#32) (h19 : U.getReg 19#5 = 0x1401000#32)
     (hmain : CodeAt U 0x38#32 codeM) (hlenM : codeM.length = 98)
     (hbM : (codeM.drop 80).take 1 = (Code.main.drop 80).take 1)

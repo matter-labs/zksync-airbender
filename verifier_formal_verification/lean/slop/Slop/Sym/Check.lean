@@ -22,7 +22,7 @@ structure Region where
 deriving DecidableEq, Repr
 
 def Region.Holds (p : Pool) (R : Region) : Prop :=
-  (ROM_END : Int) ≤ ((p.val c R.b).toNat : Int) + R.lo ∧ ((p.val c R.b).toNat : Int) + R.hi ≤ RAM_END ∧
+  (ROM_END .regular : Int) ≤ ((p.val c R.b).toNat : Int) + R.lo ∧ ((p.val c R.b).toNat : Int) + R.hi ≤ RAM_END ∧
     0 < R.al ∧ (p.val c R.b).toNat % R.al = 0
 
 /-- Regions `R₁`, `R₂` do not overlap. -/
@@ -55,7 +55,7 @@ theorem addr_toNat (p : Pool) (R : Region) (hR : R.Holds c p) (b : Nat) (k : Wor
 
 theorem covers_bounds (p : Pool) (R : Region) (hR : R.Holds c p) (b : Nat) (k : Word) (n : Nat)
     (hc : R.covers b k n = true) :
-    (ROM_END : Int) ≤ ((p.val c b + k).toNat : Int) ∧ ((p.val c b + k).toNat : Int) + n ≤ RAM_END ∧
+    (ROM_END .regular : Int) ≤ ((p.val c b + k).toNat : Int) ∧ ((p.val c b + k).toNat : Int) + n ≤ RAM_END ∧
       ((p.val c b + k).toNat : Int) = ((p.val c R.b).toNat : Int) + k.toInt := by
   have ha := addr_toNat c p R hR b k n hc
   simp only [Region.covers, Bool.and_eq_true, decide_eq_true_eq] at hc

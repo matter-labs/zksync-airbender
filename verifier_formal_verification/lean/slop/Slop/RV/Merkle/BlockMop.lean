@@ -33,15 +33,15 @@ open MStepRD
 /-- The block, from a state `S` at word 9 of `merkle_step` at `A`: the evaluator at `a0` (4-aligned, in RAM, above
 the 16-byte frame at `sp`), the halves at `a1`, `a2` (8 words each, in RAM; `a2`'s apart from the left half's
 destination). -/
-theorem merkle_block_mop (S : State) (A : Word) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * Code.merkle_step_mop.length ≤ ROM_END) (hcode : CodeAt S A Code.merkle_step_mop)
+theorem merkle_block_mop (S : State .regular) (A : Word) (hal : A.toNat % 4 = 0)
+    (hrom : A.toNat + 4 * Code.merkle_step_mop.length ≤ ROM_END .regular) (hcode : CodeAt S A Code.merkle_step_mop)
     (hpc : S.pc = A + 36#32)
-    (hsp : (S.getReg 2#5).toNat % 16 = 0) (hsp1 : ROM_END ≤ (S.getReg 2#5).toNat)
+    (hsp : (S.getReg 2#5).toNat % 16 = 0) (hsp1 : ROM_END .regular ≤ (S.getReg 2#5).toNat)
     (hst : (S.getReg 10#5).toNat % 4 = 0) (hst1 : (S.getReg 2#5).toNat + 16 ≤ (S.getReg 10#5).toNat)
     (hst2 : (S.getReg 10#5).toNat + 196 ≤ RAM_END)
-    (h11 : (S.getReg 11#5).toNat % 4 = 0) (h11a : ROM_END ≤ (S.getReg 11#5).toNat)
+    (h11 : (S.getReg 11#5).toNat % 4 = 0) (h11a : ROM_END .regular ≤ (S.getReg 11#5).toNat)
     (h11b : (S.getReg 11#5).toNat + 32 ≤ RAM_END)
-    (h12 : (S.getReg 12#5).toNat % 4 = 0) (h12a : ROM_END ≤ (S.getReg 12#5).toNat)
+    (h12 : (S.getReg 12#5).toNat % 4 = 0) (h12a : ROM_END .regular ≤ (S.getReg 12#5).toNat)
     (h12b : (S.getReg 12#5).toNat + 32 ≤ RAM_END)
     (h12d : (S.getReg 12#5).toNat + 32 ≤ (S.getReg 10#5).toNat + 128 ∨
       (S.getReg 10#5).toNat + 160 ≤ (S.getReg 12#5).toNat) :

@@ -9,8 +9,10 @@ open Sail SailRV32 SailRV32.Functions Human
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
+variable {g : RV.RomGeometry}
+
 /-- `csrrw x0, c, x0`, any `c`. -/
-theorem dec_csrrw00 (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 115)
+theorem dec_csrrw00 (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 115)
     (h1 : Bits w 12 3 1) (h2 : Bits w 15 5 0) (h3 : Bits w 7 5 0) (c : BitVec 12) (h4 : Bits w 20 12 c.toNat) :
     runSail (ext_decode w) σ = .ok (Airbender.csrToSail c 0 0) σ := by
   walk_decoder hs
@@ -27,7 +29,7 @@ theorem dec_csrrw00 (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured 
     rw [← BitVec.getLsbD_eq_getElem, BitVec.getLsbD_extractLsb]; simp [Nat.add_comm]; omega
   all_goals first | rfl
 /-- A delegation call of any kind the CSR table gives. -/
-theorem dec_delegate (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 115)
+theorem dec_delegate (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 115)
     (h1 : Bits w 12 3 1) (h2 : Bits w 15 5 0) (h3 : Bits w 7 5 0) {k : RV.DelegationKind}
     (hk : RV.DelegationKind.ofCsr (w.extractLsb' 20 12) = some k) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.delegate k)) σ := by

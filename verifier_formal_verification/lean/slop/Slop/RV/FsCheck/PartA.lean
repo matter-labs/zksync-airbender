@@ -18,11 +18,11 @@ abbrev rSt : Region := ⟨10, 0, 16, 4⟩
 end FsPartA
 open FsPartA
 
-theorem fs_part_a (A off : Word) (s : State) (codeF : List Word) (hpc : s.pc = A) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * 54 ≤ ROM_END) (hcode : CodeAt s A codeF) (_hlen : 54 ≤ codeF.length)
+theorem fs_part_a (A off : Word) (s : State .regular) (codeF : List Word) (hpc : s.pc = A) (hal : A.toNat % 4 = 0)
+    (hrom : A.toNat + 4 * 54 ≤ ROM_END .regular) (hcode : CodeAt s A codeF) (_hlen : 54 ≤ codeF.length)
     (hb : codeF.take 53 = Code.fs_check.take 53) (j : Word) (hj : codeF[53]? = some j)
     (dj : decode j = some (.jal 1#5 off)) (htgt : (A + BitVec.ofNat 32 (4 * 53) + off).toNat % 4 = 0)
-    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END + 64 ≤ (s.getReg 2#5).toNat)
+    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END .regular + 64 ≤ (s.getReg 2#5).toNat)
     (_hsph : (s.getReg 2#5).toNat ≤ RAM_END) (hst : argOk (s.getReg 2#5) (s.getReg 10#5)) :
     ∃ S1, run 54 s = some S1 ∧ S1.pc = A + BitVec.ofNat 32 (4 * 53) + off ∧
       S1.getReg 1#5 = A + BitVec.ofNat 32 (4 * 53) + 4 ∧ S1.getReg 2#5 = s.getReg 2#5 + 4294967232#32 ∧

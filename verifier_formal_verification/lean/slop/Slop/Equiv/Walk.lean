@@ -17,6 +17,8 @@ open Sail SailRV32 SailRV32.Functions Human
 
 namespace Slop.Equiv
 
+variable {g : RV.RomGeometry}
+
 theorem run_ite_false {α : Type} {G : Bool} {A B : SailM α} {σ : SailState} {r} (hG : G = false)
     (h : runSail B σ = r) : runSail (if G = true then A else B) σ = r := by
   subst hG; exact h
@@ -58,18 +60,19 @@ theorem run_ite_undec {α β : Type} {G : Bool} (body : SailM (Option α)) (jp :
 theorem and_left {x y : Bool} (h : (x && y) = true) : x = true := by simp_all
 theorem and_right {x y : Bool} (h : (x && y) = true) : y = true := by simp_all
 
-theorem known_sys {σ : SailState} (hs : Airbender.Configured σ) : ∀ r v, knownDemo r = some v → σ.regs r = v := by
+theorem known_sys {σ : SailState} (hs : Airbender.Configured g σ) : ∀ r v, knownDemo r = some v → σ.regs r = v := by
   intro r v h
   unfold knownDemo at h
   split at h
   · simp at h
   · rename_i hv
     cases h
-    exact hs r (by simpa using hv)
+    obtain ⟨hw, hp⟩ := not_or.mp hv
+    rw [hs r (by simpa using hw), resetState_regs hp]
 
 /-- Any Sail computation that the oracle evaluates (fixed registers only: `currentlyEnabled X`, `readReg
 cur_privilege`, …): the same result on every Airbender state, state unchanged. -/
-theorem oracle_run {α : Type} {σ : SailState} (hs : Airbender.Configured σ) (m : SailM α) (v : α)
+theorem oracle_run {α : Type} {σ : SailState} (hs : Airbender.Configured g σ) (m : SailM α) (v : α)
     (h : runOracle knownDemo (fun _ => none) m = some v) : runSail m σ = .ok v σ :=
   runOracle_sound knownDemo (fun _ => none) σ h (known_sys hs) (fun _ _ h => by simp at h)
 

@@ -96,7 +96,7 @@ def outOK (σ : SState) (rs : List Region) (aps : List (Region × Region)) (b : 
   | some (some _, cs) => cs.all (checkCond rs aps)
   | _ => false
 
-theorem read_out (σ : SState) (S : State) (hrel : Rel c σ S) (rs : List Region) (aps : List (Region × Region))
+theorem read_out (σ : SState) (S : State .regular) (hrel : Rel c σ S) (rs : List Region) (aps : List (Region × Region))
     (hR : ∀ R ∈ rs, R.Holds c σ.pool)
     (hA : ∀ q ∈ aps, q.1 ∈ rs → q.2 ∈ rs → Apart c σ.pool q.1 q.2)
     (b : Nat) (k : Word) (h : outOK σ rs aps b k = true) :

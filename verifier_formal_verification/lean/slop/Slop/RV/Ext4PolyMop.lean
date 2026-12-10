@@ -28,7 +28,7 @@ theorem ext4_poly_mop_impl (A : Word) (hA : 0x16c ≤ A.toNat) (hAr : A.toNat + 
   obtain ⟨hcode, hal, hrom, hra, hsp16, hspl, hspr⟩ := hcall
   replace hra : (s.getReg 1#5).toNat % 4 = 0 := hra
   replace hsp16 : (s.getReg 2#5).toNat % 16 = 0 := hsp16
-  replace hspl : ROM_END + 112 ≤ (s.getReg 2#5).toNat := hspl
+  replace hspl : ROM_END .regular + 112 ≤ (s.getReg 2#5).toNat := hspl
   replace hspr : (s.getReg 2#5).toNat ≤ RAM_END := hspr
   have hlen : Code.ext4_poly_mop.length = 48 := by decide +kernel
   have hlenH : Code.ext4_horner.length = 42 := by decide +kernel
@@ -53,7 +53,7 @@ theorem ext4_poly_mop_impl (A : Word) (hA : 0x16c ≤ A.toNat) (hAr : A.toNat + 
     ⟨by rw [hpc1]; exact hcH1, by rw [hpc1]; bv_omega, by rw [hpc1, hlenH]; simp only [ROM_END]; bv_omega,
       by show (S1.getReg 1#5).toNat % 4 = 0; rw [r1]; bv_omega,
       by show (S1.getReg 2#5).toNat % 16 = 0; rw [r2]; bv_omega,
-      by show ROM_END + (48 + 16) ≤ (S1.getReg 2#5).toNat; rw [r2]; simp only [ROM_END]; bv_omega,
+      by show ROM_END .regular + (48 + 16) ≤ (S1.getReg 2#5).toNat; rw [r2]; simp only [ROM_END]; bv_omega,
       by show (S1.getReg 2#5).toNat ≤ RAM_END; rw [r2]; simp only [RAM_END]; bv_omega⟩
     (by
       simp only [hornerPre, argOk, RAM_END, r2, r10, r11, r12, r13]

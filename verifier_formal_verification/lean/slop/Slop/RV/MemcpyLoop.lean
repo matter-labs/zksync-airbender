@@ -15,7 +15,7 @@ set_option maxHeartbeats 400000
 theorem memcpy_iter_blk (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hd4 : d.toNat % 4 = 0) (hs4 : s.toNat % 4 = 0) (n : Nat) (hd : 4194304 ≤ d.toNat)
     (hdn : d.toNat + n ≤ 4294967296) (hsn : s.toNat + n ≤ 4294967296)
-    (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (S : State) (k : Nat) (hk4 : k % 4 = 0) (hk : k + 64 ≤ n)
+    (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (S : State .regular) (k : Nat) (hk4 : k % 4 = 0) (hk : k + 64 ≤ n)
     (hc : CodeAt S A Code.memcpy) (hpc : S.pc = A + 88#32) (h11 : S.getReg 11#5 = s + BitVec.ofNat 32 k)
     (h13 : S.getReg 13#5 = d + BitVec.ofNat 32 k) (h12 : S.getReg 12#5 = BitVec.ofNat 32 (n - k))
     (hm : S.loadView = blockCopy N d s k) :
@@ -41,7 +41,7 @@ theorem memcpy_loop (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 = 0
     (hd4 : d.toNat % 4 = 0) (hs4 : s.toNat % 4 = 0) (n : Nat) (hd : 4194304 ≤ d.toNat)
     (hdn : d.toNat + n ≤ 4294967296) (hsn : s.toNat + n ≤ 4294967296)
     (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (t : Nat) :
-    ∀ (S : State) (k : Nat), k % 4 = 0 → (n - k) / 64 = t + 1 → k ≤ n →
+    ∀ (S : State .regular) (k : Nat), k % 4 = 0 → (n - k) / 64 = t + 1 → k ≤ n →
     CodeAt S A Code.memcpy → S.pc = A + 88#32 → S.getReg 11#5 = s + BitVec.ofNat 32 k →
     S.getReg 13#5 = d + BitVec.ofNat 32 k → S.getReg 12#5 = BitVec.ofNat 32 (n - k) → S.getReg 14#5 = 63#32 →
     S.loadView = blockCopy N d s k →

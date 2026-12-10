@@ -11,7 +11,7 @@ namespace RV.Sym
 variable (c : Ctx)
 
 /-- The side conditions only grow along a run, and the pool only extends. -/
-theorem symRun_mono : ∀ (instrs : List Instr) (S : State) (σ σ' : SState), Rel c σ S → CondsOK σ →
+theorem symRun_mono : ∀ (instrs : List Instr) (S : State .regular) (σ σ' : SState), Rel c σ S → CondsOK σ →
     symRun instrs σ = some σ' → CondsOK σ' ∧ Ext c σ.pool σ'.pool ∧ ∀ x ∈ σ.conds, x ∈ σ'.conds
   | [], S, σ, σ', hrel, hcok, hrun => by
     simp only [symRun, Option.some.injEq] at hrun; subst hrun
@@ -25,9 +25,9 @@ theorem symRun_mono : ∀ (instrs : List Instr) (S : State) (σ σ' : SState), R
 
 /-- A straight-line block of code: if the symbolic run succeeds and its side conditions hold, the machine runs the
 block (one step per word) to a state that the final symbolic state denotes (the ROM image unchanged). -/
-theorem run_block : ∀ (code : List Word) (instrs : List Instr) (S : State) (σ σ' : SState) (A : Word),
+theorem run_block : ∀ (code : List Word) (instrs : List Instr) (S : State .regular) (σ σ' : SState) (A : Word),
     code.map decode = instrs.map some → Rel c σ S → CondsOK σ → S.pc = A → A.toNat % 4 = 0 →
-    A.toNat + 4 * code.length ≤ ROM_END → CodeAt S A code → symRun instrs σ = some σ' →
+    A.toNat + 4 * code.length ≤ ROM_END .regular → CodeAt S A code → symRun instrs σ = some σ' →
     (∀ x ∈ σ'.conds, x.Holds c σ') →
     CondsOK σ' ∧ Ext c σ.pool σ'.pool ∧ (∀ x ∈ σ.conds, x ∈ σ'.conds) ∧
     ∃ S', run code.length S = some S' ∧ S'.pc = A + BitVec.ofNat 32 (4 * code.length) ∧ Rel c σ' S' ∧
@@ -70,7 +70,7 @@ end RV.Sym
 namespace RV.Sym
 
 /-- The context of a block starting in state `S`: register `i` is `S.getReg i`, memory is `S.mem`. -/
-def ctxOf (S : State) : Ctx := ⟨fun i => S.getReg (BitVec.ofNat 5 i), S.mem⟩
+def ctxOf (S : State .regular) : Ctx := ⟨fun i => S.getReg (BitVec.ofNat 5 i), S.mem⟩
 
 /-- `WFNodes`, decided. -/
 def wfB : List Node → Bool
@@ -85,11 +85,11 @@ theorem wfB_spec : ∀ ns : List Node, wfB ns = true → WFNodes ns
 
 theorem initPool_wf : initPool.WF := ⟨wfB_spec _ (by decide), rfl, rfl⟩
 
-theorem initPool_val (S : State) (i : Nat) (hi : i < 32) :
+theorem initPool_val (S : State .regular) (i : Nat) (hi : i < 32) :
     initPool.val (ctxOf S) i = S.getReg (BitVec.ofNat 5 i) := by
   interval_cases i <;> rfl
 
-theorem rel_init (S : State) : Rel (ctxOf S) initState S := by
+theorem rel_init (S : State .regular) : Rel (ctxOf S) initState S := by
   refine ⟨initPool_wf, rfl, fun r => ?_, fun w hw => by simp [initState] at hw, ?_⟩
   · have hr : initState.reg r = ⟨r.toNat, r.toNat, 0, if r.toNat = 0 then some 0 else none⟩ := by
       simp only [initState, SState.reg, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range r.isLt]; rfl

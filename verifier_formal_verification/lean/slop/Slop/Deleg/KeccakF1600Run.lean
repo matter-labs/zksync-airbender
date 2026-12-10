@@ -8,6 +8,8 @@ public import Slop.Deleg.KeccakRun
 Keccak-f[1600] (`keccak_f1600_run`). -/
 
 namespace RV
+
+variable {g : RomGeometry}
 open Spec Delegation
 set_option maxHeartbeats 400000
 set_option linter.unusedSimpArgs false
@@ -46,7 +48,7 @@ theorem fRound_steps (r : Nat) (S : Vector Lane 31) :
     fRound.foldl (fun S q => f1600Step q.2.1 q.2.2 r S) S = fsteps r fRoundCalls S := by
   simp only [fRound, fRoundCalls, fsteps, List.foldl_cons, List.foldl_nil, List.cons_append, List.nil_append]
 
-theorem f1600_rounds (s : State) (p : Word) (hp : Buffer p 248 256) (h10 : s.getReg 10 = 0) (h11 : s.getReg 11 = p) :
+theorem f1600_rounds (s : State g) (p : Word) (hp : Buffer p 248 256) (h10 : s.getReg 10 = 0) (h11 : s.getReg 11 = p) :
     ∀ n ≤ 24, ∃ t, calls (List.replicate n (.replicate 5 .keccakParity ++ .replicate 5 .keccakThetaRho ++
         .replicate 5 .keccakChi5)).flatten s = some t ∧
       (∃ W, Rep n (fun q => (kB (readLanes s.mem p 25) n)[q]) W (readLanes t.mem p 31)) ∧
@@ -65,10 +67,10 @@ theorem f1600_rounds (s : State) (p : Word) (hp : Buffer p 248 256) (h10 : s.get
     · rw [hl]; exact hW'
 
 theorem keccak_f1600_run : KeccakF1600Run := by
-  intro s p hp h10 h11
+  intro _ s p hp h10 h11
   obtain ⟨t, h1, ⟨W, hW⟩, t10, ch⟩ := f1600_rounds s p hp h10 h11 24 le_rfl
   obtain ⟨u, h2, hl, -, ch'⟩ := oneCall _ _ _ _ (f1600_effect 0 .keccakParity fun _ _ _ _ => rfl) 0 0 24 (by omega)
-    (by omega) ⟨rfl, Or.inr ⟨rfl, rfl, rfl⟩⟩ t p hp t10 ((ch.2 11 (by decide)).trans h11)
+    (by omega) ⟨rfl, Or.inr ⟨rfl, rfl, rfl⟩⟩ _ t p hp t10 ((ch.2 11 (by decide)).trans h11)
   have hu := par_rep 24 0 _ _ _ hW _ rfl
   rw [← hl] at hu
   exact ⟨u, by rw [f1600Calls, calls_append, h1, Option.bind_some, h2], ch.trans ch', lanes_final _ _ _ _ hu⟩

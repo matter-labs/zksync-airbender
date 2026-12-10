@@ -25,7 +25,7 @@ theorem initCode_length (w17 w18 w25 : Word) : (initCode w17 w18 w25).length = 3
 
 /-- The registers a block leaves alone among `x3 … x7`, `x9`, `x16 … x31` (`init`'s blocks write only `ra`, `sp`,
 `s0` and `a0 … a5`). -/
-theorem init_keep {σ : SState} {S0 S : State} (instrs : List Instr) (hrun : symRun instrs initState = some σ)
+theorem init_keep {σ : SState} {S0 S : State .regular} (instrs : List Instr) (hrun : symRun instrs initState = some σ)
     (h : Rel (ctxOf S0) σ S)
     (h1 : (List.range' 3 (7 + 1 - 3)).all (fun i => (σ.reg (BitVec.ofNat 5 i)).val == i) = true)
     (h2 : (List.range' 9 (9 + 1 - 9)).all (fun i => (σ.reg (BitVec.ofNat 5 i)).val == i) = true)
@@ -45,7 +45,7 @@ theorem init_run_of (w17 w18 w25 hi lo src dsrc : Word) (h17 : decode w17 = some
     (h18 : decode w18 = some (.opImm .add 11#5 11#5 lo)) (hs : hi + lo = src)
     (h25 : decode w25 = some (.lui 11#5 dsrc)) (hs4 : src.toNat % 4 = 0) (hsr : src.toNat + 912 ≤ 4194304)
     (hd4 : dsrc.toNat % 4 = 0) (hdr : dsrc.toNat ≤ 4194304)
-    (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 136 + 4 * 1676 ≤ 4194304) (S : State)
+    (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 136 + 4 * 1676 ≤ 4194304) (S : State .regular)
     (hcode : CodeAt S A (initCode w17 w18 w25)) (hmc : CodeAt S (A + 136#32) Code.memcpy) (hpc : S.pc = A)
     (hsp : (S.getReg 2#5).toNat % 16 = 0) (hsp1 : 4194304 + 32 ≤ (S.getReg 2#5).toNat)
     (hsp2 : (S.getReg 2#5).toNat ≤ 20971520) (hra : (S.getReg 1#5).toNat % 4 = 0) :
@@ -54,9 +54,9 @@ theorem init_run_of (w17 w18 w25 hi lo src dsrc : Word) (h17 : decode w17 = some
         S'.loadView a = blockCopy S.loadView 20971520#32 src 912 a) ∧
       S'.rom = S.rom ∧
       (∀ i : Reg, i ≠ 10#5 → i ≠ 11#5 → i ≠ 12#5 → i ≠ 13#5 → i ≠ 14#5 → i ≠ 15#5 → S'.getReg i = S.getReg i) := by
-  have hromL : A.toNat + 4 * (initCode w17 w18 w25).length ≤ ROM_END := by
+  have hromL : A.toNat + 4 * (initCode w17 w18 w25).length ≤ ROM_END .regular := by
     rw [initCode_length]; simp only [ROM_END]; omega
-  have hmcr : (A + 136#32).toNat + 4 * Code.memcpy.length ≤ ROM_END := by
+  have hmcr : (A + 136#32).toNat + 4 * Code.memcpy.length ≤ ROM_END .regular := by
     rw [memcpy_length]; simp only [ROM_END]; bv_omega
   have sp16 : (S.getReg 2#5 + 4294967280#32).toNat = (S.getReg 2#5).toNat - 16 := by bv_omega
   -- words 0 … 7: `ra`, `s0` saved below `sp`, `sp -= 16`, `s0 = sp₀`, `a0 = a1 = 0x400000`, `a2 = 0x400001`
@@ -219,7 +219,7 @@ theorem init_run_of (w17 w18 w25 hi lo src dsrc : Word) (h17 : decode w17 = some
 /-- `init` at `A` (with `memcpy` right after it, at `A + 136`): copies `.rodata` (912 bytes, from ROM `0x4334`
 to RAM `0x1400000`) and its empty `.data`; returns to `ra` with the memory outside its frames a block copy,
 ROM unchanged, and every register outside `a0 … a5` restored or untouched. -/
-theorem init_run (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 136 + 4 * 1676 ≤ 4194304) (S : State)
+theorem init_run (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 136 + 4 * 1676 ≤ 4194304) (S : State .regular)
     (hcode : CodeAt S A Code.init) (hmc : CodeAt S (A + 136#32) Code.memcpy) (hpc : S.pc = A)
     (hsp : (S.getReg 2#5).toNat % 16 = 0) (hsp1 : 4194304 + 32 ≤ (S.getReg 2#5).toNat)
     (hsp2 : (S.getReg 2#5).toNat ≤ 20971520) (hra : (S.getReg 1#5).toNat % 4 = 0) :

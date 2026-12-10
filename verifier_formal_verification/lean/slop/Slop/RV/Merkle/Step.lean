@@ -16,21 +16,21 @@ namespace RV
 open _root_.RV.Sym Spec
 set_option maxHeartbeats 400000
 
-theorem setReg0_getReg (T : State) (v : Word) (r : Reg) : (T.setReg 0#5 v).getReg r = T.getReg r := by
+theorem setReg0_getReg (T : State .regular) (v : Word) (r : Reg) : (T.setReg 0#5 v).getReg r = T.getReg r := by
   unfold State.getReg State.setReg
   by_cases h : r = 0
   · simp [h]
   · have h' : ¬ r = 0#5 := h
     simp only [h, h', ite_false]
 
-theorem setPC_getReg' (T : State) (t : Word) (r : Reg) : (T.setPC t).getReg r = T.getReg r := rfl
-theorem setPC_setReg_mem (T : State) (t v : Word) (r : Reg) : ((T.setPC t).setReg r v).mem = T.mem := rfl
+theorem setPC_getReg' (T : State .regular) (t : Word) (r : Reg) : (T.setPC t).getReg r = T.getReg r := rfl
+theorem setPC_setReg_mem (T : State .regular) (t v : Word) (r : Reg) : ((T.setPC t).setReg r v).mem = T.mem := rfl
 
 /-- From word 9 (the halves' pointers `L`, `R` in `a1`, `a2`): the block, the tail call, the return to `s`'s `ra`
 with the hash of the halves at `a0`. -/
-theorem merkle_from9 (A : Word) (s S : State) (L R : Word)
-    (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * 72 ≤ ROM_END)
-    (hAbr : (A + 284#32 + 0xFFFFDB7C#32).toNat + 4 * Code.blake2s_compress.length ≤ ROM_END)
+theorem merkle_from9 (A : Word) (s S : State .regular) (L R : Word)
+    (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * 72 ≤ ROM_END .regular)
+    (hAbr : (A + 284#32 + 0xFFFFDB7C#32).toNat + 4 * Code.blake2s_compress.length ≤ ROM_END .regular)
     (hcode : CodeAt S A Code.merkle_step) (hbl : CodeAt S (A + 284#32 + 0xFFFFDB7C#32) Code.blake2s_compress)
     (hpc : S.pc = A + 36#32) (h2 : S.getReg 2#5 = s.getReg 2#5 + 4294967280#32) (h10 : S.getReg 10#5 = s.getReg 10#5)
     (h11 : S.getReg 11#5 = L) (h12 : S.getReg 12#5 = R)
@@ -38,7 +38,7 @@ theorem merkle_from9 (A : Word) (s S : State) (L R : Word)
     (hcs : ∀ r : Reg, calleeSaved r → r ≠ 2#5 → r ≠ 8#5 → S.getReg r = s.getReg r)
     (hmem : ∀ a : Word, a.toNat + 8 < (s.getReg 2#5).toNat ∨ (s.getReg 2#5).toNat ≤ a.toNat → S.mem a = s.mem a)
     (hra4 : (s.getReg 1#5).toNat % 4 = 0) (hsp : (s.getReg 2#5).toNat % 16 = 0)
-    (hsp1 : ROM_END + 160 ≤ (s.getReg 2#5).toNat)
+    (hsp1 : ROM_END .regular + 160 ≤ (s.getReg 2#5).toNat)
     (ha4 : (s.getReg 10#5).toNat % 4 = 0) (hspa : (s.getReg 2#5).toNat ≤ (s.getReg 10#5).toNat)
     (hR : (s.getReg 10#5).toNat + 132 ≤ RAM_END)
     (hL4 : L.toNat % 4 = 0) (hL1 : (s.getReg 2#5).toNat ≤ L.toNat) (hL2 : L.toNat + 32 ≤ RAM_END)
@@ -81,7 +81,7 @@ theorem merkle_from9 (A : Word) (s S : State) (L R : Word)
       by rw [xpc]; simp only [ROM_END]; omega,
       by show (X.getReg 1#5).toNat % 4 = 0; rw [xr, r1, hra]; exact hra4,
       by show (X.getReg 2#5).toNat % 16 = 0; rw [xsp]; exact hsp,
-      by show ROM_END + 160 ≤ (X.getReg 2#5).toNat; rw [xsp]; simp only [ROM_END]; omega,
+      by show ROM_END .regular + 160 ≤ (X.getReg 2#5).toNat; rw [xsp]; simp only [ROM_END]; omega,
       by show (X.getReg 2#5).toNat ≤ RAM_END; rw [xsp]; simp only [RAM_END]; omega⟩
     (by simp only [blakePre, xsp, xr, r10, r12, h10, RAM_END]; exact ⟨ha4, hspa, hR, Or.inr trivial⟩)
   replace hcsU : ∀ i, calleeSaved i → U.getReg i = X.getReg i := hcsU
@@ -123,9 +123,9 @@ theorem getElem?_of_take {C D : List Word} {k : Nat} (h : C.take k = D.take k) (
 /-- Words 0 … 8 of `merkle_step`, in any code `C` that starts with them (the delegation build's does): the frame
 (`ra`, `s0` saved below `sp`, `sp` down 16), then the halves' pointers by the side word `a1`: the node `a0` left
 and the sibling `a2` right if `a1 = 0`, the other way round otherwise. -/
-theorem merkle_side (C : List Word) (hC : C.take 9 = Code.merkle_step.take 9) (hCl : 9 ≤ C.length) (s : State)
-    (A : Word) (hpc : s.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * C.length ≤ ROM_END)
-    (hcode : CodeAt s A C) (hsp1 : ROM_END + 8 ≤ (s.getReg 2#5).toNat) (hsp2 : (s.getReg 2#5).toNat ≤ RAM_END)
+theorem merkle_side (C : List Word) (hC : C.take 9 = Code.merkle_step.take 9) (hCl : 9 ≤ C.length) (s : State .regular)
+    (A : Word) (hpc : s.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * C.length ≤ ROM_END .regular)
+    (hcode : CodeAt s A C) (hsp1 : ROM_END .regular + 8 ≤ (s.getReg 2#5).toNat) (hsp2 : (s.getReg 2#5).toNat ≤ RAM_END)
     (hsp : (s.getReg 2#5).toNat % 4 = 0) :
     ∃ m S, run m s = some S ∧ S.pc = A + 36#32 ∧ S.getReg 2#5 = s.getReg 2#5 + 4294967280#32 ∧
       S.getReg 10#5 = s.getReg 10#5 ∧
@@ -160,7 +160,7 @@ theorem merkle_side (C : List Word) (hC : C.take 9 = Code.merkle_step.take 9) (h
     exact sv _ 8 (by decide) (by decide +kernel) (by decide +kernel)
   have hw4 : C[4]? = some 0x00058863#32 := by rw [getElem?_of_take hC 4 (by decide)]; rfl
   -- a state at word 9 with `S1`'s memory and registers but `a1`, `a2`
-  have fin : ∀ (m : Nat) (S : State), run m S1 = some S → S.pc = A + 36#32 → S.mem = S1.mem →
+  have fin : ∀ (m : Nat) (S : State .regular), run m S1 = some S → S.pc = A + 36#32 → S.mem = S1.mem →
       (∀ r : Reg, r ≠ 11#5 → r ≠ 12#5 → S.getReg r = S1.getReg r) →
       S.getReg 11#5 = (if s.getReg 11#5 = 0 then s.getReg 10#5 else s.getReg 12#5) →
       S.getReg 12#5 = (if s.getReg 11#5 = 0 then s.getReg 12#5 else s.getReg 10#5) →
@@ -221,14 +221,14 @@ theorem merkle_side (C : List Word) (hC : C.take 9 = Code.merkle_step.take 9) (h
       exact s1r _ (by decide +kernel)
 
 theorem merkle_step_impl (A : Word)
-    (hAbr : (A + 284#32 + 0xFFFFDB7C#32).toNat + 4 * Code.blake2s_compress.length ≤ ROM_END) :
+    (hAbr : (A + 284#32 + 0xFFFFDB7C#32).toNat + 4 * Code.blake2s_compress.length ≤ ROM_END .regular) :
     ImplementsAtW A Code.merkle_step [(A + 284#32 + 0xFFFFDB7C#32, Code.blake2s_compress)] 160 (merklePre 4 132) 132
       merklePost := by
   intro s hentry hcal ⟨hcode, hal, hrom, hra, hsp, hlo, hhi⟩ ⟨ha4, hspa, hR, hs4, hs1, hs2, hsd⟩
   rw [hentry] at hcode hal hrom
   replace hra : (s.getReg 1#5).toNat % 4 = 0 := hra
   replace hsp : (s.getReg 2#5).toNat % 16 = 0 := hsp
-  replace hlo : ROM_END + 160 ≤ (s.getReg 2#5).toNat := hlo
+  replace hlo : ROM_END .regular + 160 ≤ (s.getReg 2#5).toNat := hlo
   replace hhi : (s.getReg 2#5).toNat ≤ RAM_END := hhi
   have hL : Code.merkle_step.length = 72 := rfl
   simp only [ROM_END, RAM_END] at hR hs2 hlo hhi
@@ -237,7 +237,7 @@ theorem merkle_step_impl (A : Word)
     (by omega)
   have hcS := codeAt_of_rom hcode hrom srom
   have hbS := codeAt_of_rom (hcal _ List.mem_cons_self) hAbr srom
-  have hrom9 : A.toNat + 4 * 72 ≤ ROM_END := by rw [← hL]; exact hrom
+  have hrom9 : A.toNat + 4 * 72 ≤ ROM_END .regular := by rw [← hL]; exact hrom
   by_cases hr : s.getReg 11#5 = 0
   · simp only [hr, ↓reduceIte] at h11 h12
     obtain ⟨m, t, hrun', hpct, hpost, hcst, hfrt⟩ := merkle_from9 A s S (s.getReg 10#5) (s.getReg 12#5) hal hrom9

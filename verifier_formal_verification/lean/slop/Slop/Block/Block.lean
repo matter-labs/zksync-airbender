@@ -23,33 +23,33 @@ namespace RV
 /-! ## One step -/
 
 /-- Writing `x0` does nothing, and setting the pc changes no register. -/
-theorem x0_getReg (S : State) (t v : Word) (r : Reg) : ((S.setPC t).setReg 0#5 v).getReg r = S.getReg r := by
+theorem x0_getReg (S : State .regular) (t v : Word) (r : Reg) : ((S.setPC t).setReg 0#5 v).getReg r = S.getReg r := by
   simp only [State.getReg, State.setReg, State.setPC]; split <;> simp_all
 
-theorem x0_pc (S : State) (t v : Word) : ((S.setPC t).setReg 0#5 v).pc = t := rfl
+theorem x0_pc (S : State .regular) (t v : Word) : ((S.setPC t).setReg 0#5 v).pc = t := rfl
 
 /-- The step at word `i` of `code` (at `A`): it executes `decode w`, `w` the word there. -/
-theorem step_at {S T : State} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * code.length ≤ ROM_END) (hT : T.rom = S.rom)
+theorem step_at {S T : State .regular} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
+    (hrom : A.toNat + 4 * code.length ≤ ROM_END .regular) (hT : T.rom = S.rom)
     (i : Nat) (w : Word) (hw : code[i]? = some w) (hpc : T.pc = A + BitVec.ofNat 32 (4 * i)) :
     step T = (decode w).bind (exec T) := by
   obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp hw
-  have h4 : T.pc.toNat + 4 ≤ ROM_END := by rw [hpc]; simp only [ROM_END] at *; bv_omega
+  have h4 : T.pc.toNat + 4 ≤ ROM_END .regular := by rw [hpc]; simp only [ROM_END] at *; bv_omega
   refine step_fetch T _ (by rw [hpc]; bv_omega) h4 ?_
   rw [hT, hpc]
   exact codeMem_rom hc hrom i hi
 
 /-- The state after `ret` (`jalr x0, 0(ra)`). -/
-def State.ret (T : State) : State := (T.setPC (T.getReg 1#5)).setReg 0#5 (T.pc + 4)
+def State.ret (T : State .regular) : State .regular := (T.setPC (T.getReg 1#5)).setReg 0#5 (T.pc + 4)
 
-@[simp] theorem ret_pc (T : State) : T.ret.pc = T.getReg 1#5 := rfl
-@[simp] theorem ret_mem (T : State) : T.ret.mem = T.mem := rfl
-@[simp] theorem ret_input (T : State) : T.ret.input = T.input := rfl
-@[simp] theorem ret_getReg (T : State) (r : Reg) : T.ret.getReg r = T.getReg r := x0_getReg T _ _ r
+@[simp] theorem ret_pc (T : State .regular) : T.ret.pc = T.getReg 1#5 := rfl
+@[simp] theorem ret_mem (T : State .regular) : T.ret.mem = T.mem := rfl
+@[simp] theorem ret_input (T : State .regular) : T.ret.input = T.input := rfl
+@[simp] theorem ret_getReg (T : State .regular) (r : Reg) : T.ret.getReg r = T.getReg r := x0_getReg T _ _ r
 
 /-- `ret` at word `i`. -/
-theorem run_ret {S T : State} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * code.length ≤ ROM_END) (hT : T.rom = S.rom)
+theorem run_ret {S T : State .regular} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
+    (hrom : A.toNat + 4 * code.length ≤ ROM_END .regular) (hT : T.rom = S.rom)
     (i : Nat) (hw : code[i]? = some 0x00008067#32) (hpc : T.pc = A + BitVec.ofNat 32 (4 * i))
     (hra : (T.getReg 1#5).toNat % 4 = 0) : run 1 T = some T.ret := by
   rw [run_succ, step_at hc hal hrom hT i _ hw hpc, show decode 0x00008067#32 = some (.jalr 0#5 1#5 0#32) from rfl,
@@ -57,16 +57,16 @@ theorem run_ret {S T : State} {A : Word} {code : List Word} (hc : CodeAt S A cod
   rfl
 
 /-- A branch at word `i`, not taken. -/
-theorem run_branch_f {S T : State} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * code.length ≤ ROM_END) (hT : T.rom = S.rom)
+theorem run_branch_f {S T : State .regular} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
+    (hrom : A.toNat + 4 * code.length ≤ ROM_END .regular) (hT : T.rom = S.rom)
     (i : Nat) (w : Word) (hw : code[i]? = some w) (hpc : T.pc = A + BitVec.ofNat 32 (4 * i))
     (c : Cond) (r1 r2 : Reg) (off : Word) (hd : decode w = some (.branch c r1 r2 off))
     (h : c.holds (T.getReg r1) (T.getReg r2) = false) : run 1 T = some T.nextInstr := by
   rw [run_succ, step_at hc hal hrom hT i _ hw hpc, hd, Option.bind_some, exec_branch_f _ _ _ _ _ h]; rfl
 
 /-- A branch at word `i`, taken (to word `j`). -/
-theorem run_branch_t {S T : State} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * code.length ≤ ROM_END) (hT : T.rom = S.rom)
+theorem run_branch_t {S T : State .regular} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
+    (hrom : A.toNat + 4 * code.length ≤ ROM_END .regular) (hT : T.rom = S.rom)
     (i : Nat) (w : Word) (hw : code[i]? = some w) (hpc : T.pc = A + BitVec.ofNat 32 (4 * i))
     (c : Cond) (r1 r2 : Reg) (off : Word) (hd : decode w = some (.branch c r1 r2 off))
     (h : c.holds (T.getReg r1) (T.getReg r2) = true) (j : Nat) (hj : (4 * i + off.toNat) % 4294967296 = 4 * j) :
@@ -76,23 +76,23 @@ theorem run_branch_t {S T : State} {A : Word} {code : List Word} (hc : CodeAt S 
     exec_branch_t _ _ _ _ _ h (by rw [e]; bv_omega), e]; rfl
 
 /-- `lui rd, hi` at word `i`. -/
-theorem run_lui {S T : State} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * code.length ≤ ROM_END) (hT : T.rom = S.rom)
+theorem run_lui {S T : State .regular} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
+    (hrom : A.toNat + 4 * code.length ≤ ROM_END .regular) (hT : T.rom = S.rom)
     (i : Nat) (w : Word) (hw : code[i]? = some w) (hpc : T.pc = A + BitVec.ofNat 32 (4 * i))
     (rd : Reg) (hi : Word) (hd : decode w = some (.lui rd hi)) : run 1 T = some (T.setReg rd hi).nextInstr := by
   rw [run_succ, step_at hc hal hrom hT i w hw hpc, hd, Option.bind_some, exec_lui]; rfl
 
 /-- `addi rd, rs, lo` at word `i`. -/
-theorem run_addi {S T : State} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * code.length ≤ ROM_END) (hT : T.rom = S.rom)
+theorem run_addi {S T : State .regular} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
+    (hrom : A.toNat + 4 * code.length ≤ ROM_END .regular) (hT : T.rom = S.rom)
     (i : Nat) (w : Word) (hw : code[i]? = some w) (hpc : T.pc = A + BitVec.ofNat 32 (4 * i))
     (rd rs : Reg) (lo : Word) (hd : decode w = some (.opImm .add rd rs lo)) :
     run 1 T = some (T.setReg rd (T.getReg rs + lo)).nextInstr := by
   rw [run_succ, step_at hc hal hrom hT i w hw hpc, hd, Option.bind_some, exec_opImm]; rfl
 
 /-- A jump-and-link `jal rd, off` at word `i`, to `tgt` (`rd = x0`: a plain jump). -/
-theorem run_jal {S T : State} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * code.length ≤ ROM_END) (hT : T.rom = S.rom)
+theorem run_jal {S T : State .regular} {A : Word} {code : List Word} (hc : CodeAt S A code) (hal : A.toNat % 4 = 0)
+    (hrom : A.toNat + 4 * code.length ≤ ROM_END .regular) (hT : T.rom = S.rom)
     (i : Nat) (w : Word) (hw : code[i]? = some w) (hpc : T.pc = A + BitVec.ofNat 32 (4 * i))
     (rd : Reg) (off : Word) (hd : decode w = some (.jal rd off)) (tgt : Word)
     (ht : A + BitVec.ofNat 32 (4 * i) + off = tgt) (htal : tgt.toNat % 4 = 0) :
@@ -113,7 +113,7 @@ theorem calleeSaved_all (P : Reg → Prop) (h2 : P 2#5) (h8 : P 8#5) (h9 : P 9#5
   rcases calleeSaved_cases i hi with h|h|h|h|h|h|h|h|h|h|h|h|h <;> subst h <;> assumption
 
 /-- Code at `A` is unchanged when memory is unchanged over its bytes. -/
-theorem codeAt_of_mem_range {S S' : State} {A : Word} {code : List Word} (hc : CodeAt S A code)
+theorem codeAt_of_mem_range {S S' : State .regular} {A : Word} {code : List Word} (hc : CodeAt S A code)
     (hr : A.toNat + 4 * code.length ≤ 2 ^ 32)
     (h : ∀ a : Word, A.toNat ≤ a.toNat → a.toNat < A.toNat + 4 * code.length → S'.loadView a = S.loadView a) :
     CodeAt S' A code := by
@@ -129,7 +129,7 @@ namespace RV.Block
 open RV RV.Sym
 
 /-- The registers whose numbers are in `[lo, hi]` end as they started (one `decide` over the range). -/
-theorem regs_same_range {σ : SState} {S0 S : State} (instrs : List Instr)
+theorem regs_same_range {σ : SState} {S0 S : State .regular} (instrs : List Instr)
     (hrun : symRun instrs initState = some σ) (h : Rel (ctxOf S0) σ S) (lo hi : Nat)
     (hl : (List.range' lo (hi + 1 - lo)).all (fun i => (σ.reg (BitVec.ofNat 5 i)).val == i) = true)
     (r : Reg) (h1 : lo ≤ r.toNat) (h2 : r.toNat ≤ hi) : S.getReg r = S0.getReg r := by
@@ -145,22 +145,22 @@ open RV
 /-! ## A block as one run -/
 
 /-- The words a block stores, read back as nodes (`block_from`'s fourth result). -/
-def Outs (σ : SState) (rs : List Region) (aps : List (Region × Region)) (S S' : State) : Prop :=
+def Outs (σ : SState) (rs : List Region) (aps : List (Region × Region)) (S S' : State .regular) : Prop :=
   ∀ b k, b < 32 → outOK σ rs aps b k = true →
     read S'.mem (S.getReg (BitVec.ofNat 5 b) + k) 4 = σ.pool.val (ctxOf S) (outNode σ b k)
 
 /-- Memory outside regions covering the stores is unchanged (`block_from`'s last result). -/
-def Frames (σ : SState) (S S' : State) : Prop :=
+def Frames (σ : SState) (S S' : State .regular) : Prop :=
   ∀ wr : List Region, writesIn wr σ = true → (∀ R ∈ wr, R.b < 32 ∧ R.Holds (ctxOf S) initPool) →
     ∀ a : Word, (∀ R ∈ wr, R.Outside S a) → S'.mem a = S.mem a
 
 /-- Words `i … i+n` of `code` (at `A`, in ROM) as a straight-line block, from a state at word `i`: the machine runs
 it to the state the symbolic state denotes; the input and ROM are unchanged. -/
-theorem block_at (code : List Word) (i n : Nat) (instrs : List Instr) (σ : SState) (S : State) (A : Word)
+theorem block_at (code : List Word) (i n : Nat) (instrs : List Instr) (σ : SState) (S : State .regular) (A : Word)
     (rs : List Region) (aps : List (Region × Region))
     (hdec : ((code.drop i).take n).map decode = instrs.map some) (hrun : symRun instrs initState = some σ)
     (hn : i + n ≤ code.length) (hpc : S.pc = A + BitVec.ofNat 32 (4 * i)) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * code.length ≤ ROM_END) (hcode : CodeAt S A code)
+    (hrom : A.toNat + 4 * code.length ≤ ROM_END .regular) (hcode : CodeAt S A code)
     (hR : ∀ R ∈ rs, R.b < 32 ∧ R.Holds (ctxOf S) initPool)
     (hA : ∀ q ∈ aps, Apart (ctxOf S) initPool q.1 q.2)
     (hconds : σ.conds.all (checkCond rs aps) = true) :
@@ -181,11 +181,11 @@ theorem block_at (code : List Word) (i n : Nat) (instrs : List Instr) (σ : SSta
 
 /-- A straight-line block (words `i … i+n` of `C`, at `A`) followed by `ret` (word `i+n`): `n+1` steps, to the
 state after `ret`. `hra`: the block leaves `ra` aligned. -/
-theorem block_ret {S : State} {A : Word} {C : List Word} (i n : Nat) (instrs : List Instr) (σ : SState)
+theorem block_ret {S : State .regular} {A : Word} {C : List Word} (i n : Nat) (instrs : List Instr) (σ : SState)
     (rs : List Region) (aps : List (Region × Region))
     (hdec : ((C.drop i).take n).map decode = instrs.map some) (hrun : symRun instrs initState = some σ)
     (hn : i + n < C.length) (hpc : S.pc = A + BitVec.ofNat 32 (4 * i)) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * C.length ≤ ROM_END) (hcode : CodeAt S A C) (hw : C[i + n]? = some 0x00008067#32)
+    (hrom : A.toNat + 4 * C.length ≤ ROM_END .regular) (hcode : CodeAt S A C) (hw : C[i + n]? = some 0x00008067#32)
     (hR : ∀ R ∈ rs, R.b < 32 ∧ R.Holds (ctxOf S) initPool)
     (hA : ∀ q ∈ aps, Apart (ctxOf S) initPool q.1 q.2)
     (hconds : σ.conds.all (checkCond rs aps) = true)
@@ -200,11 +200,11 @@ theorem block_ret {S : State} {A : Word} {C : List Word} (i n : Nat) (instrs : L
 /-- A straight-line block (words `i … i+n` of `C`, at `A`) followed by a branch `c r1 r2 off` at word `i+n`, to the
 word `j`, if taken. Its result is the state the branch leaves: `S'.setPC` the target if the condition holds, else
 the next instruction. -/
-theorem block_branch {S : State} {A : Word} {C : List Word} (i n : Nat) (instrs : List Instr) (σ : SState)
+theorem block_branch {S : State .regular} {A : Word} {C : List Word} (i n : Nat) (instrs : List Instr) (σ : SState)
     (rs : List Region) (aps : List (Region × Region))
     (hdec : ((C.drop i).take n).map decode = instrs.map some) (hrun : symRun instrs initState = some σ)
     (hn : i + n < C.length) (hpc : S.pc = A + BitVec.ofNat 32 (4 * i)) (hal : A.toNat % 4 = 0)
-    (hrom : A.toNat + 4 * C.length ≤ ROM_END) (hcode : CodeAt S A C) (bw : Word) (hw : C[i + n]? = some bw)
+    (hrom : A.toNat + 4 * C.length ≤ ROM_END .regular) (hcode : CodeAt S A C) (bw : Word) (hw : C[i + n]? = some bw)
     (c : Cond) (r1 r2 : Reg) (off : Word) (hd : decode bw = some (.branch c r1 r2 off))
     (j : Nat) (hj : (4 * (i + n) + off.toNat) % 4294967296 = 4 * j)
     (hR : ∀ R ∈ rs, R.b < 32 ∧ R.Holds (ctxOf S) initPool)
@@ -225,25 +225,25 @@ theorem block_branch {S : State} {A : Word} {C : List Word} (i n : Nat) (instrs 
     exact run_trans hrun' (run_branch_f hcode hal hrom hrom' (i + n) bw hw hpc' c r1 r2 off hd h')
 
 /-- A register that ends as a 4-byte load from initial register `b` plus `k`. -/
-theorem Rel.reg_load {σ : SState} {S0 S : State} (instrs : List Instr) (hrun : symRun instrs initState = some σ)
+theorem Rel.reg_load {σ : SState} {S0 S : State .regular} (instrs : List Instr) (hrun : symRun instrs initState = some σ)
     (h : Rel (ctxOf S0) σ S) (r : Reg) (b : Nat) (k : Word) (hb : b < 32) (hi : (σ.reg r).val < σ.pool.len)
     (hn : nodeAt σ.pool (σ.reg r).val = .load 4 true b k) :
     S.getReg r = read S0.mem (S0.getReg (BitVec.ofNat 5 b) + k) 4 := by
   rw [(h.2.2.1 r).2]; exact load_val instrs σ hrun S0 _ b k true hb hi hn
 
 /-- A block with no stores leaves memory as it was. -/
-theorem Rel.mem_nil {σ : SState} {S0 S : State} (h : Rel (ctxOf S0) σ S) (hw : σ.writes = []) : S.mem = S0.mem := by
+theorem Rel.mem_nil {σ : SState} {S0 S : State .regular} (h : Rel (ctxOf S0) σ S) (hw : σ.writes = []) : S.mem = S0.mem := by
   rw [h.2.2.2.2, hw]; rfl
 
 /-- A stored word that is a constant. -/
-theorem out_const {σ : SState} {rs : List Region} {aps : List (Region × Region)} {S S' : State}
+theorem out_const {σ : SState} {rs : List Region} {aps : List (Region × Region)} {S S' : State .regular}
     (hwf : σ.pool.WF) (hout : Outs σ rs aps S S') (b : Nat) (k w : Word) (hb : b < 32)
     (hok : outOK σ rs aps b k = true) (hi : outNode σ b k < σ.pool.len)
     (hn : nodeAt σ.pool (outNode σ b k) = .const w) : read S'.mem (S.getReg (BitVec.ofNat 5 b) + k) 4 = w := by
   rw [hout b k hb hok]; exact val_const hwf _ _ w hi hn
 
 /-- A stored word that is a 4-byte load from initial register `b'` plus `k'`. -/
-theorem out_load {σ : SState} {rs : List Region} {aps : List (Region × Region)} {S S' : State}
+theorem out_load {σ : SState} {rs : List Region} {aps : List (Region × Region)} {S S' : State .regular}
     (instrs : List Instr) (hrun : symRun instrs initState = some σ) (hout : Outs σ rs aps S S') (b : Nat) (k : Word)
     (b' : Nat) (k' : Word) (hb : b < 32) (hb' : b' < 32) (hok : outOK σ rs aps b k = true)
     (hi : outNode σ b k < σ.pool.len) (hn : nodeAt σ.pool (outNode σ b k) = .load 4 true b' k') :
@@ -251,7 +251,7 @@ theorem out_load {σ : SState} {rs : List Region} {aps : List (Region × Region)
   rw [hout b k hb hok]; exact load_val instrs σ hrun S _ b' k' true hb' hi hn
 
 /-- Memory outside one region `R` (`al = 1`) that covers all the stores is unchanged. -/
-theorem out_frame {σ : SState} {S S' : State} (hfr : Frames σ S S') (R : Region) (hw : writesIn [R] σ = true)
+theorem out_frame {σ : SState} {S S' : State .regular} (hfr : Frames σ S S') (R : Region) (hw : writesIn [R] σ = true)
     (hb : R.b < 32) (hR : R.Holds (ctxOf S) initPool) (a : Word) (ha : R.Outside S a) : S'.mem a = S.mem a :=
   hfr [R] hw (fun R' h => by simp only [List.mem_singleton] at h; subst h; exact ⟨hb, hR⟩) a
     (fun R' h => by simp only [List.mem_singleton] at h; subst h; exact ha)

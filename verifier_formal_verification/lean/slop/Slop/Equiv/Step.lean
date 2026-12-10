@@ -6,7 +6,8 @@ import Slop.Equiv.Fetch
 open Sail SailRV32 SailRV32.Functions Human
 
 namespace Slop.Equiv
-variable {next : BitVec 32}
+
+variable {g : RV.RomGeometry} {next : BitVec 32}
 set_option maxHeartbeats 400000
 set_option maxRecDepth 1000000
 
@@ -33,9 +34,9 @@ noncomputable def stepSail (next : BitVec 32) (σ : SailState) : Option (SailSta
   | _ => none
 
 theorem step_eq (m : Airbender.Machine) (σ' : SailState) (r : Bool)
-    (hd : Airbender.delegation m.sail m.shadow = none)
+    (hd : Airbender.delegation g m.sail m.shadow = none)
     (h : stepSail (m.input.headD 0) m.sail = some (σ', r)) :
-    Airbender.step m = if r then (match m.input with | _ :: rest => some ⟨σ', m.shadow, rest⟩ | [] => none)
+    Airbender.step g m = if r then (match m.input with | _ :: rest => some ⟨σ', m.shadow, rest⟩ | [] => none)
       else some ⟨σ', m.shadow, m.input⟩ := by
   unfold stepSail at h
   unfold Airbender.step
@@ -45,8 +46,8 @@ theorem step_eq (m : Airbender.Machine) (σ' : SailState) (r : Bool)
   obtain ⟨rfl, rfl⟩ := h
   cases r' <;> rcases m.input with _ | ⟨w, rest⟩ <;> rfl
 
-theorem step_of_exec (σ : SailState) (hs : Airbender.Configured σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (i : RV.Instr)
+theorem step_of_exec (σ : SailState) (hs : Airbender.Configured g σ) (ha : (σ.regs .PC).toNat % 4 = 0)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (i : RV.Instr)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some i) (σ2 : SailState)
     (hexec : runSail (Airbender.execute next (Airbender.toSail i)) (σ.set .nextPC (σ.regs .PC + 4)) = .ok RETIRE_SUCCESS σ2)
     (hal : (σ2.regs .nextPC).toNat % 4 = 0) :

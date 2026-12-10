@@ -8,6 +8,8 @@ public import Mathlib.Tactic.IntervalCases
 (`blake_g_run`, `blake_g_run10`). -/
 
 namespace RV
+
+variable {g : RomGeometry}
 open Spec Delegation
 set_option maxHeartbeats 400000
 set_option linter.unusedSimpArgs false
@@ -88,7 +90,7 @@ theorem gs_80 (m v : Vector Word 16) :
     show 8 * 2 = 8 * 1 + 8 from rfl, gs_round, show 8 * 1 = 8 * 0 + 8 from rfl, gs_round]
   rfl
 
-theorem blake_g_gen (red : Bool) (s : State) (p q : Word) (hp : Buffer p 64 64) (hq : Buffer q 64 64) (hpq : p ≠ q)
+theorem blake_g_gen (red : Bool) (s : State g) (p q : Word) (hp : Buffer p 64 64) (hq : Buffer q 64 64) (hpq : p ≠ q)
     (h10 : s.getReg 10 = p) (h11 : s.getReg 11 = q) (h12 : s.getReg 12 = gCtl red 0) :
     ∃ t, calls (.replicate (nG red) .blakeG) s = some t ∧ ChangesOnly s t p 64 12 ∧ t.getReg 12 = gCtl red 0 ∧
       readWords t.mem p 16 = gs (readWords s.mem q 16) (readWords s.mem p 16) (nG red) := by
@@ -127,12 +129,12 @@ theorem blake_g_gen (red : Bool) (s : State) (p q : Word) (hp : Buffer p 64 64) 
   exact ⟨t, h1, h2, by rw [h3, Nat.mod_self], h4⟩
 
 theorem blake_g_run : BlakeGRun := by
-  intro s p q hp hq hpq h10 h11 h12
+  intro _ s p q hp hq hpq h10 h11 h12
   obtain ⟨t, h1, h2, h3, h4⟩ := blake_g_gen true s p q hp hq hpq h10 h11 h12
   exact ⟨t, h1, h2, h3, by rw [h4]; exact gs_56 _ _⟩
 
 theorem blake_g_run10 : BlakeGRun10 := by
-  intro s p q hp hq hpq h10 h11 h12
+  intro _ s p q hp hq hpq h10 h11 h12
   obtain ⟨t, h1, h2, h3, h4⟩ := blake_g_gen false s p q hp hq hpq h10 h11 h12
   exact ⟨t, h1, h2, h3, by rw [h4]; exact gs_80 _ _⟩
 

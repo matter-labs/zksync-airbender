@@ -32,7 +32,7 @@ theorem ext4_mul_add_mop_impl (A : Word) :
   simp only [mulAddPre, argOk, disj16, RAM_END] at hpre
   obtain ⟨⟨ha4, hasp, haR⟩, ⟨hx4, hxsp, hxR⟩, ⟨hc4, hcsp, hcR⟩, hax, hac, -, -, -⟩ := hpre
   rw [MulAddMop.ret] at hcall
-  have hsp : ROM_END + 16 ≤ (s.getReg 2#5).toNat ∧ (s.getReg 2#5).toNat % 16 = 0 :=
+  have hsp : ROM_END .regular + 16 ≤ (s.getReg 2#5).toNat ∧ (s.getReg 2#5).toNat % 16 = 0 :=
     ⟨hcall.2.2.2.2.2.1, hcall.2.2.2.2.1⟩
   simp only [ROM_END] at hsp
   apply returnsW_of_sym _ MulAddMop.instrs MulAddMop.σ s 16 16 [rSp, rA0, rA1, rA2]

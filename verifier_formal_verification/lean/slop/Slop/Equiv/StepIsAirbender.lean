@@ -11,8 +11,10 @@ open Sail SailRV32 SailRV32.Functions Human
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
+variable {g : RV.RomGeometry}
+
 /-- On Sail's state: our step is a step of the machine fed the next input word. -/
-theorem step_sail (s t : RV.State) (σ : SailState) (h : Airbender.AgreeSail s σ) (ht : RV.step s = some t)
+theorem step_sail (s t : RV.State g) (σ : SailState) (h : Airbender.AgreeSail s σ) (ht : RV.step s = some t)
     (hnd : ∀ k, RV.decode (RV.read s.rom s.pc 4) ≠ some (.delegate k)) :
     ∃ σ' r, stepSail (s.input.headD 0) σ = some (σ', r) ∧ Airbender.AgreeSail t σ' ∧
       if r then ∃ w, s.input = w :: t.input else t.input = s.input := by
@@ -20,11 +22,11 @@ theorem step_sail (s t : RV.State) (σ : SailState) (h : Airbender.AgreeSail s �
   split_ifs at ht with hc
   obtain ⟨ha, hrom⟩ := hc
   have hpcs : σ.regs .PC = s.pc := h.2.1
-  have h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START := by rw [hpcs]; exact hrom
+  have h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g := by rw [hpcs]; exact hrom
   have ha' : (σ.regs .PC).toNat % 4 = 0 := by rw [hpcs]; exact ha
   have hrd : RV.read s.rom s.pc 4 = readBytes σ.mem (σ.regs .PC).toNat 4 := by
     rw [← RV.read_loadView_rom s s.pc 4 hrom, hpcs,
-      read_eq4 σ.mem s.loadView h.2.2.2 _ (by simp only [RV.ROM_END] at hrom; omega), BitVec.setWidth_eq]
+      read_eq4 σ.mem s.loadView h.2.2.2 _ (by have := RV.rom_end_le g; omega), BitVec.setWidth_eq]
   rw [hrd] at ht hnd
   obtain ⟨i, hdec, hex⟩ := Option.bind_eq_some_iff.mp ht
   cases hr : RV.Instr.readsInput i
@@ -61,7 +63,7 @@ theorem step_sail (s t : RV.State) (σ : SailState) (h : Airbender.AgreeSail s �
     exact ⟨σ', true, e, a, w, rfl⟩
 
 theorem step_is_airbender : Airbender.StepIsAirbender := by
-  intro s t m ⟨hA, hsh, hin⟩ ht
+  intro g s t m ⟨hA, hsh, hin⟩ ht
   have ht' := ht
   unfold RV.step at ht'
   split_ifs at ht' with hc
@@ -78,7 +80,7 @@ theorem step_is_airbender : Airbender.StepIsAirbender := by
   have hnone := delegation_none hA m.shadow hdec (fun k h => hd ⟨k, h⟩)
   obtain ⟨σ', r, e, a, hr⟩ := step_sail s t m.sail hA ht hnd
   -- only a delegation call writes the shadow RAM
-  have hsh' : ∀ addr : RV.Word, addr.toNat < RV.ROM_END → m.shadow addr = t.mem addr := fun addr ha =>
+  have hsh' : ∀ addr : RV.Word, addr.toNat < RV.ROM_END g → m.shadow addr = t.mem addr := fun addr ha =>
     (hsh addr ha).trans (RV.exec_keeps_shadow hex (fun k h => hd ⟨k, h⟩) addr ha).symm
   rw [← hin] at e hr
   rw [step_eq m σ' r hnone e]

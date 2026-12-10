@@ -7,6 +7,8 @@ public import Slop.Deleg.Calls
 step's result, `x10` advances; a run of calls along a chain of control words (`calls_chain`). -/
 
 namespace RV
+
+variable {g : RomGeometry}
 open Spec Delegation
 set_option maxHeartbeats 400000
 set_option linter.unusedSimpArgs false
@@ -55,7 +57,7 @@ def ctl (c : Nat × Nat × Nat) : Word := control c.1 c.2.1 c.2.2
 /-- One call of kind `k` on piece `(op, x, r)`: the 31 lanes at `x11` become `step`'s, `x10` the next piece's. -/
 def OneCall (step : Nat → Fin 5 → Nat → Vector Lane 31 → Vector Lane 31) (next : Nat → Nat → Nat → Nat × Nat × Nat)
     (k : DelegationKind) (op : Nat) (x : Fin 5) (r : Nat) : Prop :=
-  ∀ (s : State) (p : Word), Buffer p 248 256 → s.getReg 10 = control op x r → s.getReg 11 = p →
+  ∀ (g : RomGeometry) (s : State g) (p : Word), Buffer p 248 256 → s.getReg 10 = control op x r → s.getReg 11 = p →
     ∃ t, calls [k] s = some t ∧ readLanes t.mem p 31 = step op x r (readLanes s.mem p 31) ∧
       t.getReg 10 = ctl (next op x r) ∧ ChangesOnly s t p 248 10
 
@@ -64,7 +66,7 @@ theorem oneCall (valid : Nat → Nat → Nat → Prop) [∀ op x r, Decidable (v
     (k : DelegationKind) (hk : ∀ x10 x11 x12 mem, effect k x10 x11 x12 mem = keccakCall valid step next x10 x11 mem)
     (op : Nat) (x : Fin 5) (r : Nat) (hop : op < 8) (hr : op + 8 * x.val + 64 * r < 2 ^ 11) (hv : valid op x r) :
     OneCall step next k op x r := by
-  intro s p hp h10 h11
+  intro _ s p hp h10 h11
   have he := keccakCall_ctl valid step next op x r _ _ _ hop x.isLt hr hv rfl p hp s.mem
   obtain ⟨hp2, hp3⟩ := hp
   obtain ⟨t, h1, m', ch', r'⟩ := calls_one (k := k) (s := s) (by rw [hk, h10, h11]; exact he) p 248 hp3
@@ -85,14 +87,14 @@ theorem calls_chain (step : Nat → Fin 5 → Nat → Vector Lane 31 → Vector 
     (next : Nat → Nat → Nat → Nat × Nat × Nat) (r : Nat) :
     ∀ (l : List (DelegationKind × Nat × Fin 5)) (c e : Nat × Nat × Nat), Chain next r c l e →
       (∀ q ∈ l, OneCall step next q.1 q.2.1 q.2.2 r) →
-      ∀ (s : State) (p : Word), Buffer p 248 256 → s.getReg 10 = ctl c → s.getReg 11 = p →
+      ∀ (s : State g) (p : Word), Buffer p 248 256 → s.getReg 10 = ctl c → s.getReg 11 = p →
       ∃ t, calls (l.map Prod.fst) s = some t ∧
         readLanes t.mem p 31 = l.foldl (fun S q => step q.2.1 q.2.2 r S) (readLanes s.mem p 31) ∧
         t.getReg 10 = ctl e ∧ ChangesOnly s t p 248 10
   | [], c, e, hc, _, s, p, _, h10, _ => ⟨s, rfl, rfl, by rw [h10, show c = e from hc], .refl _ _ _ _⟩
   | (k, op, x) :: l, c, e, hc, hq, s, p, hp, h10, h11 => by
     obtain ⟨rfl, hc'⟩ := hc
-    obtain ⟨t, h1, hl, h10', ch⟩ := hq (k, op, x) List.mem_cons_self s p hp h10 h11
+    obtain ⟨t, h1, hl, h10', ch⟩ := hq (k, op, x) List.mem_cons_self _ s p hp h10 h11
     obtain ⟨u, h2, hl', h10'', ch'⟩ := calls_chain step next r l _ e hc' (fun q hq' => hq q (List.mem_cons_of_mem _ hq'))
       t p hp h10' ((ch.2 11 (by decide)).trans h11)
     refine ⟨u, ?_, by rw [hl', hl, List.foldl_cons], h10'', ch.trans ch'⟩

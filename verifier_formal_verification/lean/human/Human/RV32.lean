@@ -105,8 +105,10 @@ def Instr.readsInput : Instr → Bool
   | .inputRead _ => true
   | _ => false
 
+variable {g : RomGeometry}
+
 /-- What one instruction does to the state (`none`: Airbender cannot run it). -/
-def exec (s : State) : Instr → Option State
+def exec (s : State g) : Instr → Option (State g)
   | .lui rd imm            => some (s.setReg rd imm).nextInstr
   | .auipc rd imm          => some (s.setReg rd (s.pc + imm)).nextInstr
   | .jal rd offset         => (s.jumpAligned (s.pc + offset)).map (·.setReg rd (s.pc + 4))
@@ -122,7 +124,7 @@ def exec (s : State) : Instr → Option State
       else if aligned addr numBytes ∧ readable addr numBytes then some (s.setReg rd value).nextInstr else none
   | .store numBytes rs2 rs1 offset =>
       let addr := s.getReg rs1 + offset
-      if aligned addr numBytes ∧ writable addr numBytes then some (s.store addr (s.getReg rs2) numBytes).nextInstr
+      if aligned addr numBytes ∧ writable g addr numBytes then some (s.store addr (s.getReg rs2) numBytes).nextInstr
       else none
   | .opImm op rd rs1 imm   => some (s.setReg rd (alu op (s.getReg rs1) imm)).nextInstr
   | .op op rd rs1 rs2      => some (s.setReg rd (alu op (s.getReg rs1) (s.getReg rs2))).nextInstr
@@ -222,11 +224,11 @@ def decode (word : Word) : Option Instr :=
   | _, _, _       => none
 
 /-- One step: fetch from ROM at an aligned PC, decode, execute. -/
-def step (s : State) : Option State :=
-  if s.pc.toNat % 4 = 0 ∧ s.pc.toNat + 4 ≤ ROM_END then (decode (read s.rom s.pc 4)).bind (exec s) else none
+def step (s : State g) : Option (State g) :=
+  if s.pc.toNat % 4 = 0 ∧ s.pc.toNat + 4 ≤ ROM_END g then (decode (read s.rom s.pc 4)).bind (exec s) else none
 
 /-- `numSteps` steps (`none` if any step has no next state). -/
-def run : (numSteps : Nat) → State → Option State
+def run : (numSteps : Nat) → State g → Option (State g)
   | 0,     s => some s
   | n + 1, s => (step s).bind (run n)
 

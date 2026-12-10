@@ -8,13 +8,13 @@ open Sail SailRV32 SailRV32.Functions Human
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
-variable {s t : RV.State} {σ : SailState} {next : BitVec 32}
+variable {g : RV.RomGeometry} {s t : RV.State g} {σ : SailState} {next : BitVec 32}
 
 theorem set1_PC (σ : SailState) (v : BitVec 32) (h : σ.regs .PC = s.pc) : (σ.set .nextPC v).regs .PC = s.pc := by
   rw [set_regs_ne _ _ _ _ (by decide)]; exact h
 
 theorem kind_jal (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (rd : BitVec 5) (x : BitVec 21)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (rd : BitVec 5) (x : BitVec 21)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.jal rd (x.signExtend 32)))
     (ht : RV.exec s (.jal rd (x.signExtend 32)) = some t) :
     ∃ σ', stepSail next σ = some (σ', false) ∧ Airbender.AgreeSail t σ' := by
@@ -29,7 +29,7 @@ theorem kind_jal (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 
   exact step_jump h ha h2 _ hdec rd _ _ hT e
 
 theorem kind_jalr (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (rd rs1 : BitVec 5) (x : BitVec 12)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (rd rs1 : BitVec 5) (x : BitVec 12)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.jalr rd rs1 (x.signExtend 32)))
     (ht : RV.exec s (.jalr rd rs1 (x.signExtend 32)) = some t) :
     ∃ σ', stepSail next σ = some (σ', false) ∧ Airbender.AgreeSail t σ' := by
@@ -44,7 +44,7 @@ theorem kind_jalr (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 =
   exact step_jump h ha h2 _ hdec rd _ _ hT e
 
 theorem kind_branch (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (c : RV.Cond) (rs1 rs2 : BitVec 5) (x : BitVec 13)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (c : RV.Cond) (rs1 rs2 : BitVec 5) (x : BitVec 13)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.branch c rs1 rs2 (x.signExtend 32)))
     (ht : RV.exec s (.branch c rs1 rs2 (x.signExtend 32)) = some t) :
     ∃ σ', stepSail next σ = some (σ', false) ∧ Airbender.AgreeSail t σ' := by

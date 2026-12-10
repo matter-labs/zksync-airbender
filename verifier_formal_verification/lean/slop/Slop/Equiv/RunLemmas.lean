@@ -8,6 +8,8 @@ open Sail Sail.ArchSem SailRV32 SailRV32.Functions Human
 
 namespace Slop.Equiv
 
+variable {g : RV.RomGeometry}
+
 theorem run_readReg_bind {β : Type} (r : Register) (f : RegisterType r → SailM β) (σ : SailState) {res}
     (h : runSail (f (σ.regs r)) σ = res) : runSail (readReg r >>= f) σ = res := by
   rw [Slop.runF_bind, Slop.runF_readReg]; exact h
@@ -16,8 +18,8 @@ theorem run_writeReg_bind {β : Type} (r : Register) (v : RegisterType r) (f : U
     (h : runSail (f ()) (σ.set r v) = res) : runSail (writeReg r v >>= f) σ = res := by
   rw [Slop.runF_bind, Slop.runF_writeReg]; exact h
 
-theorem sys_set {σ : SailState} (hs : Airbender.Configured σ) (r : Register) (v : RegisterType r)
-    (hr : Airbender.writtenByProgram r = true) : Airbender.Configured (σ.set r v) := by
+theorem sys_set {σ : SailState} (hs : Airbender.Configured g σ) (r : Register) (v : RegisterType r)
+    (hr : Airbender.writtenByProgram r = true) : Airbender.Configured g (σ.set r v) := by
   intro r' hr'
   have hne : r ≠ r' := by intro h; subst h; simp_all
   simp only [SailState.set, hne, dite_false]

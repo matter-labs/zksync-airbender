@@ -34,8 +34,8 @@ theorem merkleRoot_take_succ (leaf : Vector Word 8) (path : List MerkleStep) (j 
 /-- A call to a function proven by `ImplementsAtW`, keeping track of the input: the contract is applied to the
 state with the input empty (contracts do not mention it), and the run lifted (`run_lift`): the callee reads none. -/
 theorem run_callAtW_input {entry : Word} {code : List Word} {callees : List (Word × List Word)} {frame len : Nat}
-    {pre : State → Prop} {post : State → State → Prop} (hI : ImplementsAtW entry code callees frame pre len post)
-    (X : State) (P : State → Prop) (hpc : X.pc = entry) (hcal : ∀ c ∈ callees, CodeAt X c.1 c.2)
+    {pre : State .regular → Prop} {post : State .regular → State .regular → Prop} (hI : ImplementsAtW entry code callees frame pre len post)
+    (X : State .regular) (P : State .regular → Prop) (hpc : X.pc = entry) (hcal : ∀ c ∈ callees, CodeAt X c.1 c.2)
     (hc : Call X code frame) (hpre : pre (X.withInput []))
     (h : ∀ U, U.pc = X.getReg 1#5 → post (X.withInput []) (U.withInput []) →
       (∀ i, calleeSaved i → U.getReg i = X.getReg i) →
@@ -70,17 +70,17 @@ def mcReads (side : Word) (sib : Vector Word 8) : List (Reg × Word) :=
   [(11#5, side), (10#5, sib[0]), (12#5, sib[1]), (13#5, sib[2]), (14#5, sib[3]), (15#5, sib[4]), (16#5, sib[5]),
     (17#5, sib[6]), (5#5, sib[7])]
 
-theorem readsTo_pc : ∀ (ps : List (Reg × Word)) (R : State),
+theorem readsTo_pc : ∀ (ps : List (Reg × Word)) (R : State .regular),
     (readsTo R ps).pc = R.pc + BitVec.ofNat 32 (4 * ps.length)
   | [], _ => by simp [readsTo]
   | (rd, v) :: ps, R => by rw [readsTo, readsTo_pc ps, next_pc, set_pc, List.length_cons]; bv_omega
 
-theorem readsTo_mem : ∀ (ps : List (Reg × Word)) (R : State), (readsTo R ps).mem = R.mem
+theorem readsTo_mem : ∀ (ps : List (Reg × Word)) (R : State .regular), (readsTo R ps).mem = R.mem
   | [], _ => rfl
   | (_, _) :: ps, _ => (readsTo_mem ps _).trans rfl
 
 /-- A register no read writes keeps its value. -/
-theorem readsTo_getReg_other : ∀ (ps : List (Reg × Word)) (R : State) (r : Reg), (∀ p ∈ ps, p.1 ≠ r) →
+theorem readsTo_getReg_other : ∀ (ps : List (Reg × Word)) (R : State .regular) (r : Reg), (∀ p ∈ ps, p.1 ≠ r) →
     (readsTo R ps).getReg r = R.getReg r
   | [], _, _, _ => rfl
   | (rd, v) :: ps, R, r, h => by
@@ -91,7 +91,7 @@ theorem readsTo_getReg_other : ∀ (ps : List (Reg × Word)) (R : State) (r : Re
     · exact r_set_miss _ _ _ _ h0 hne
 
 /-- A register read once holds the word read. -/
-theorem readsTo_getReg : ∀ (ps : List (Reg × Word)) (R : State) (r : Reg) (v : Word), (ps.map (·.1)).Nodup →
+theorem readsTo_getReg : ∀ (ps : List (Reg × Word)) (R : State .regular) (r : Reg) (v : Word), (ps.map (·.1)).Nodup →
     r ≠ 0 → (r, v) ∈ ps → (readsTo R ps).getReg r = v
   | [], _, _, _, _, _, h => by simp at h
   | (rd, w) :: ps, R, r, v, hn, h0, h => by
@@ -104,8 +104,8 @@ theorem readsTo_getReg : ∀ (ps : List (Reg × Word)) (R : State) (r : Reg) (v 
 
 /-- The frame facts survive a change of memory away from the saved words and `MERKLE`'s `len` bytes, the ROM and
 the callee-saved registers kept. -/
-theorem MFrame.of_mem {s0 E E' : State} {F len : Nat} {root : Vector Word 8} (h : MFrame s0 F len root E)
-    (hsp0 : ROM_END + F ≤ (s0.getReg 2#5).toNat) (hsp0' : (s0.getReg 2#5).toNat ≤ 0x1400000)
+theorem MFrame.of_mem {s0 E E' : State .regular} {F len : Nat} {root : Vector Word 8} (h : MFrame s0 F len root E)
+    (hsp0 : ROM_END .regular + F ≤ (s0.getReg 2#5).toNat) (hsp0' : (s0.getReg 2#5).toNat ≤ 0x1400000)
     (hm : ∀ a : Word, a.toNat + F < (s0.getReg 2#5).toNat ∨ (s0.getReg 2#5).toNat - 52 ≤ a.toNat →
       a.toNat < MERKLE.toNat ∨ MERKLE.toNat + len ≤ a.toNat → E'.mem a = E.mem a) (hrom : E'.rom = E.rom)
     (hr : ∀ r : Reg, calleeSaved r → E'.getReg r = E.getReg r) : MFrame s0 F len root E' := by
@@ -130,16 +130,16 @@ theorem MFrame.of_mem {s0 E E' : State} {F len : Nat} {root : Vector Word 8} (h 
 
 theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Word)) (FS al len : Nat)
     (hS : ImplementsAtW (A + 0x1bc#32) codeS calleesS FS (merklePre al len) len merklePost)
-    (s0 : State) (F : Nat) (leaf root : Vector Word 8) (path : List MerkleStep) (rest : List Word)
-    (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * 111 + 0x21c + 24 ≤ ROM_END)
-    (hSr : (A + 0x1bc#32).toNat + 4 * codeS.length ≤ ROM_END)
-    (hcalr : ∀ c ∈ calleesS, c.1.toNat + 4 * c.2.length ≤ ROM_END)
+    (s0 : State .regular) (F : Nat) (leaf root : Vector Word 8) (path : List MerkleStep) (rest : List Word)
+    (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * 111 + 0x21c + 24 ≤ ROM_END .regular)
+    (hSr : (A + 0x1bc#32).toNat + 4 * codeS.length ≤ ROM_END .regular)
+    (hcalr : ∀ c ∈ calleesS, c.1.toNat + 4 * c.2.length ≤ ROM_END .regular)
     (hcode : CodeAt s0 A Code.merkle_check) (_herr : CodeAt s0 (A + 0x3d4#32) Code.finish_error)
     (hcS : CodeAt s0 (A + 0x1bc#32) codeS) (hcal : ∀ c ∈ calleesS, CodeAt s0 c.1 c.2)
     (hMal : MERKLE.toNat % al = 0) (hlen : len ≤ 256) (hF : 96 + FS ≤ F) (hF2 : 112 ≤ F)
-    (hsp0 : ROM_END + F ≤ (s0.getReg 2#5).toNat) (hsp0' : (s0.getReg 2#5).toNat ≤ 0x1400000)
+    (hsp0 : ROM_END .regular + F ≤ (s0.getReg 2#5).toNat) (hsp0' : (s0.getReg 2#5).toNat ≤ 0x1400000)
     (hsp16 : (s0.getReg 2#5).toNat % 16 = 0) (_hra : (s0.getReg 1#5).toNat % 4 = 0) (hd : path.length ≤ 32) :
-    ∀ k j (L : State), 0 < k → j + k = path.length → L.pc = A + 184#32 → MFrame s0 F len root L →
+    ∀ k j (L : State .regular), 0 < k → j + k = path.length → L.pc = A + 184#32 → MFrame s0 F len root L →
       L.getReg 9#5 = MERKLE → L.getReg 27#5 = BitVec.ofNat 32 k →
       readWords L.mem MERKLE 8 = merkleRoot leaf (path.take j) → L.input = pathWords (path.drop j) ++ rest →
       ∃ m E, run m L = some E ∧ E.pc = A + 272#32 ∧ MFrame s0 F len root E ∧ E.input = rest ∧
@@ -153,7 +153,7 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
   generalize hpe : path[j]'hj = st
   obtain ⟨side, sib⟩ := st
   have hL : Code.merkle_check.length = 111 := by decide +kernel
-  have hromL : A.toNat + 4 * Code.merkle_check.length ≤ ROM_END := by
+  have hromL : A.toNat + 4 * Code.merkle_check.length ≤ ROM_END .regular := by
     rw [hL]; simp only [ROM_END] at hrom ⊢; omega
   have hcodeL : CodeAt L A Code.merkle_check := codeAt_of_rom hcode hromL fr.rom
   have hsp0r := hsp0
@@ -228,7 +228,7 @@ theorem mc_loop (A : Word) (codeS : List Word) (calleesS : List (Word × List Wo
       by rw [show J.pc = A + 0x1bc#32 by rw [hJ]; rfl]; simp only [ROM_END] at hSr ⊢; bv_omega,
       by show (J.getReg 1#5).toNat % 4 = 0; rw [hJ, jal_getReg1]; bv_omega,
       by show (J.getReg 2#5).toNat % 16 = 0; rw [hJ2]; bv_omega,
-      by show ROM_END + FS ≤ (J.getReg 2#5).toNat; rw [hJ2]; simp only [ROM_END]; bv_omega,
+      by show ROM_END .regular + FS ≤ (J.getReg 2#5).toNat; rw [hJ2]; simp only [ROM_END]; bv_omega,
       by show (J.getReg 2#5).toNat ≤ RAM_END; rw [hJ2]; simp only [RAM_END]; bv_omega⟩
     (by
       simp only [merklePre, withInput_getReg, hJ10, hJ12, hJ2, RAM_END]

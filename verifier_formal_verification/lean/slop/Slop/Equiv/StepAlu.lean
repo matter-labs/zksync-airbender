@@ -7,10 +7,10 @@ open Sail SailRV32 SailRV32.Functions Human
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
-variable {s t : RV.State} {σ : SailState} {next : BitVec 32}
+variable {g : RV.RomGeometry} {s t : RV.State g} {σ : SailState} {next : BitVec 32}
 
 theorem kind_lui (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (rd : BitVec 5) (u : BitVec 20)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (rd : BitVec 5) (u : BitVec 20)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.lui rd (u ++ (0 : BitVec 12))))
     (ht : RV.exec s (.lui rd (u ++ (0 : BitVec 12))) = some t) :
     ∃ σ', stepSail next σ = some (σ', false) ∧ Airbender.AgreeSail t σ' := by
@@ -18,7 +18,7 @@ theorem kind_lui (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 
   exact step_write h ha h2 _ hdec rd _ (exec_lui _ rd u)
 
 theorem kind_auipc (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (rd : BitVec 5) (u : BitVec 20)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (rd : BitVec 5) (u : BitVec 20)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.auipc rd (u ++ (0 : BitVec 12))))
     (ht : RV.exec s (.auipc rd (u ++ (0 : BitVec 12))) = some t) :
     ∃ σ', stepSail next σ = some (σ', false) ∧ Airbender.AgreeSail t σ' := by
@@ -30,7 +30,7 @@ theorem kind_auipc (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 
   exact step_write h ha h2 _ hdec rd _ e
 
 theorem kind_itype (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (o : RV.Op) (rd rs1 : BitVec 5) (x : BitVec 12)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (o : RV.Op) (rd rs1 : BitVec 5) (x : BitVec 12)
     (ho : o = .add ∨ o = .slt ∨ o = .sltu ∨ o = .xor ∨ o = .or ∨ o = .and)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.opImm o rd rs1 (x.signExtend 32)))
     (ht : RV.exec s (.opImm o rd rs1 (x.signExtend 32)) = some t) :
@@ -41,7 +41,7 @@ theorem kind_itype (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 
   exact step_write h ha h2 _ hdec rd _ e
 
 theorem kind_shift (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (o : RV.Op) (rd rs1 sh : BitVec 5)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (o : RV.Op) (rd rs1 sh : BitVec 5)
     (ho : o = .sll ∨ o = .srl ∨ o = .sra)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.opImm o rd rs1 (sh.zeroExtend 32)))
     (ht : RV.exec s (.opImm o rd rs1 (sh.zeroExtend 32)) = some t) :
@@ -52,7 +52,7 @@ theorem kind_shift (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 
   exact step_write h ha h2 _ hdec rd _ e
 
 theorem kind_op (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (o : RV.Op) (rd rs1 rs2 : BitVec 5)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (o : RV.Op) (rd rs1 rs2 : BitVec 5)
     (ho : (o = .add ∨ o = .sub ∨ o = .sll ∨ o = .slt ∨ o = .sltu ∨ o = .xor ∨ o = .srl ∨ o = .sra ∨ o = .or ∨
       o = .and) ∨ (o = .mul ∨ o = .mulhu ∨ o = .divu ∨ o = .remu))
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.op o rd rs1 rs2))

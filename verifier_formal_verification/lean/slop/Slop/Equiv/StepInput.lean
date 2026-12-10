@@ -11,7 +11,7 @@ open Sail SailRV32 SailRV32.Functions Human
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
-variable {s t : RV.State} {σ : SailState} {next : BitVec 32}
+variable {g : RV.RomGeometry} {s t : RV.State g} {σ : SailState} {next : BitVec 32}
 
 /-- Our CSR 0x7c0 rows: a read has `rd ≠ x0`, a write a nonzero source. -/
 theorem decode_csr {w : BitVec 32} {i : RV.Instr} (h : RV.decode w = some i) :
@@ -34,13 +34,13 @@ theorem exec_write (σ : SailState) (src : BitVec 5) (hsrc : src ≠ 0) :
     Bool.and_false, Bool.false_eq_true, Slop.runF_pure]
 
 theorem kind_input (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (rd : BitVec 5)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (rd : BitVec 5)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.inputRead rd)) :
     ∃ σ', stepSail next σ = some (σ', true) ∧ Airbender.AgreeSail (s.setReg rd next).nextInstr σ' :=
   step_write h ha h2 _ hdec rd next (exec_input _ rd ((decode_csr hdec).1 rd rfl))
 
 theorem kind_write (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (src : BitVec 5)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (src : BitVec 5)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.inputWrite src))
     (ht : RV.exec s (.inputWrite src) = some t) :
     ∃ σ', stepSail next σ = some (σ', false) ∧ Airbender.AgreeSail t σ' := by

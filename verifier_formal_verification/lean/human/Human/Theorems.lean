@@ -20,13 +20,15 @@ The proofs are `RV.program_correct` and `RV.program_correct_mop` in `slop/Slop/R
 namespace RV
 open ABI
 
+variable {g : RomGeometry}
+
 /-- A flat binary (such as `build/app.bin` = `Image.bytes`: the code, then the `.rodata` load image) is the ROM
 image from address 0. -/
-def ImageLoaded (bytes : Array (BitVec 8)) (s : State) : Prop :=
+def ImageLoaded (bytes : Array (BitVec 8)) (s : State g) : Prop :=
   ∀ i (h : i < bytes.size), s.rom (BitVec.ofNat 32 i) = bytes[i]
 
 /-- RAM is zero, as Airbender guarantees at start (the shadow RAM below `ROM_END` is arbitrary). -/
-def RamZero (s : State) : Prop := ∀ addr : Word, ROM_END ≤ addr.toNat → addr.toNat < RAM_END → s.mem addr = 0
+def RamZero (s : State g) : Prop := ∀ addr : Word, ROM_END g ≤ addr.toNat → addr.toNat < RAM_END → s.mem addr = 0
 
 /-- A register value as a BabyBear element. -/
 def bb (w : Word) : Spec.F := w.toNat
@@ -35,7 +37,7 @@ def bb (w : Word) : Spec.F := w.toNat
 `bytes` loaded and RAM zero, the input (CSR `0x7c0`) starting with a Mersenne31 element `x` (`x ≤ P`), a BabyBear Ext4
 element `y` (4 canonical limbs, `< BabyBearP`), the prover's Fiat–Shamir claim `v` (4 words, `Human/SpecFS.lean`) and
 a Merkle path of at most 32 levels to a root (`pathInput`, `Human/SpecMerkle.lean`). -/
-def Assumptions (bytes : Array (BitVec 8)) (start : State) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8)
+def Assumptions (bytes : Array (BitVec 8)) (start : State g) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8)
     (path : List Spec.MerkleStep) (rest : List Word) : Prop :=
   start.pc = 0 ∧ ImageLoaded bytes start ∧ RamZero start ∧
   start.input = x :: y0 :: y1 :: y2 :: y3 :: v0 :: v1 :: v2 :: v3 :: (Spec.pathInput root path ++ rest) ∧
@@ -49,9 +51,10 @@ def Assumptions (bytes : Array (BitVec 8)) (start : State) (x y0 y1 y2 y3 v0 v1 
 * the other output registers `x18 … x25` zero (riscv_common's 16-word output convention),
 and stays there: any number of further steps keeps the PC at `halt` and every register unchanged (Airbender reads
 the outputs some steps later); if the claim or the path is wrong, no run ever reaches `halt` (the program fails:
-Airbender cannot prove it). For the image `bytes` with its final self-jump at `halt`. -/
-def ProgramCorrectOf (bytes : Array (BitVec 8)) (halt : Nat) : Prop :=
-  ∀ (start : State) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8) (path : List Spec.MerkleStep)
+Airbender cannot prove it). For the image `bytes` with its final self-jump at `halt`, on the machine with ROM
+geometry `g`. -/
+def ProgramCorrectOf (g : RomGeometry) (bytes : Array (BitVec 8)) (halt : Nat) : Prop :=
+  ∀ (start : State g) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8) (path : List Spec.MerkleStep)
     (rest : List Word), Assumptions bytes start x y0 y1 y2 y3 v0 v1 v2 v3 root path rest →
     (Spec.claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ Spec.pathOK #v[x, y0, y1, y2, y3] root path →
     ∃ numSteps final, run numSteps start = some final ∧ final.pc = BitVec.ofNat 32 halt ∧
@@ -71,22 +74,23 @@ def ProgramCorrectOf (bytes : Array (BitVec 8)) (halt : Nat) : Prop :=
 
 /-- `ProgramCorrectOf` is not vacuous: some start and input meet its `Assumptions` with a right claim and path, and
 some with a wrong one, so both of its conclusions are about real runs. -/
-def NonVacuousOf (bytes : Array (BitVec 8)) : Prop :=
-  (∃ (start : State) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8) (path : List Spec.MerkleStep)
+def NonVacuousOf (g : RomGeometry) (bytes : Array (BitVec 8)) : Prop :=
+  (∃ (start : State g) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8) (path : List Spec.MerkleStep)
     (rest : List Word), Assumptions bytes start x y0 y1 y2 y3 v0 v1 v2 v3 root path rest ∧
       (Spec.claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ Spec.pathOK #v[x, y0, y1, y2, y3] root path)) ∧
-  (∃ (start : State) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8) (path : List Spec.MerkleStep)
+  (∃ (start : State g) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8) (path : List Spec.MerkleStep)
     (rest : List Word), Assumptions bytes start x y0 y1 y2 y3 v0 v1 v2 v3 root path rest ∧
       ¬ (Spec.claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ Spec.pathOK #v[x, y0, y1, y2, y3] root path))
 
-/-- The final theorem for the plain-Rust image (`build/app.bin`, `lean/image/Image.lean`): Airbender's decoder accepts
-it (`Accepted`, `Human/Delegations.lean`), it is correct, and that is not vacuous. -/
+/-- The final theorem for the plain-Rust image (`build/app.bin`, `lean/image/Image.lean`, a regular build: 2^22-byte
+ROM): Airbender's decoder accepts it (`Accepted`, `Human/Delegations.lean`), it is correct, and that is not vacuous. -/
 def ProgramCorrect : Prop :=
-  Accepted Image.bytes ∧ ProgramCorrectOf Image.bytes Image.halt ∧ NonVacuousOf Image.bytes
+  Accepted Image.bytes ∧ ProgramCorrectOf .regular Image.bytes Image.halt ∧ NonVacuousOf .regular Image.bytes
 
 /-- The final theorem for the field-opcode image (`build/app_mop.bin`, `lean/image/ImageMop.lean`: field opcodes and the
-Blake2s delegation). -/
+Blake2s delegation; a regular build). -/
 def ProgramCorrectMop : Prop :=
-  Accepted ImageMop.bytes ∧ ProgramCorrectOf ImageMop.bytes ImageMop.halt ∧ NonVacuousOf ImageMop.bytes
+  Accepted ImageMop.bytes ∧ ProgramCorrectOf .regular ImageMop.bytes ImageMop.halt ∧
+    NonVacuousOf .regular ImageMop.bytes
 
 end RV

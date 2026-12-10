@@ -11,15 +11,15 @@ public import Human.Theorems
 namespace RV
 
 /-- `T` is at `zksync_os_finish_error`'s `csrrw x0, cycle, x0`: no next state (Airbender cannot prove the run). -/
-def AtFinishError (T : State) : Prop :=
-  T.pc.toNat % 4 = 0 ∧ T.pc.toNat + 4 ≤ ROM_END ∧ read T.rom T.pc 4 = 0xc0001073#32
+def AtFinishError (T : State .regular) : Prop :=
+  T.pc.toNat % 4 = 0 ∧ T.pc.toNat + 4 ≤ ROM_END .regular ∧ read T.rom T.pc 4 = 0xc0001073#32
 
-theorem AtFinishError.step_none {T : State} (h : AtFinishError T) : step T = none := by
+theorem AtFinishError.step_none {T : State .regular} (h : AtFinishError T) : step T = none := by
   rw [step_fetch T _ h.1 h.2.1 h.2.2, show decode 0xc0001073#32 = none by decide +kernel]; rfl
 
 /-- A run that gets stuck (at `T`) never was at the halt loop at `H`. -/
-theorem stuck_never_halts (s T : State) (m : Nat) (h : run m s = some T) (hT : step T = none) (H : Word)
-    (hal : H.toNat % 4 = 0) (hrom : H.toNat + 4 ≤ ROM_END) (hw : read s.rom H 4 = 0x0000006f#32) :
+theorem stuck_never_halts (s T : State .regular) (m : Nat) (h : run m s = some T) (hT : step T = none) (H : Word)
+    (hal : H.toNat % 4 = 0) (hrom : H.toNat + 4 ≤ ROM_END .regular) (hw : read s.rom H 4 = 0x0000006f#32) :
     ∀ n F, run n s = some F → F.pc ≠ H := by
   intro n F hF hpc
   have hwF : read F.rom F.pc 4 = 0x0000006f#32 := by rw [hpc, run_rom hF]; exact hw
@@ -35,7 +35,7 @@ theorem stuck_never_halts (s T : State) (m : Nat) (h : run m s = some T) (hT : s
 
 /-- With a wrong Fiat–Shamir claim the program ends at `zksync_os_finish_error` (for the Sail-side transfer). -/
 def StuckOnBadClaim (bytes : Array (BitVec 8)) : Prop :=
-  ∀ (start : State) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8) (path : List Spec.MerkleStep)
+  ∀ (start : State .regular) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8) (path : List Spec.MerkleStep)
     (rest : List Word), Assumptions bytes start x y0 y1 y2 y3 v0 v1 v2 v3 root path rest →
     ¬ (Spec.claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ Spec.pathOK #v[x, y0, y1, y2, y3] root path) →
     ∃ m W, run m start = some W ∧ AtFinishError W

@@ -25,7 +25,7 @@ theorem memcpy_tail32 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 =
     (hd4 : d.toNat % 4 = 0) (hs4 : s.toNat % 4 = 0)
     (n c R : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 4294967296) (hsn : s.toNat + n ≤ 4294967296)
     (hdisj : s.toNat + n ≤ d.toNat ∨ d.toNat + n ≤ s.toNat) (hR : R < 64) (hc4 : c % 4 = 0) (hcn : c + R ≤ n)
-    (S : State) (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1936#32)
+    (S : State .regular) (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1936#32)
     (h11 : S.getReg 11#5 = s + BitVec.ofNat 32 c) (h13 : S.getReg 13#5 = d + BitVec.ofNat 32 c)
     (h12 : S.getReg 12#5 = BitVec.ofNat 32 R) (hm : S.loadView = blockCopy N d s c) :
     ∃ m S', run m S = some S' ∧ (S'.pc = A + 1984#32 ∨ S'.pc = A + 2216#32) ∧ S'.loadView = blockCopy N d s (c + R) ∧
@@ -75,7 +75,7 @@ theorem memcpy_tail32 (A d s : Word) (N : Word → BitVec 8) (hA : A.toNat % 4 =
 
 
 /-- `memcpy`'s epilogue (either copy: `+0x7c0` or `+0x8a8`): restores `ra`, `s0`, `sp` and returns. -/
-theorem memcpy_epi (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304) (S : State)
+theorem memcpy_epi (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304) (S : State .regular)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 1984#32 ∨ S.pc = A + 2216#32) (sp0 ra0 s00 : Word)
     (h2 : S.getReg 2#5 = sp0 + 4294967280#32) (hra : read S.mem (sp0 + 4294967292#32) 4 = ra0)
     (hs0 : read S.mem (sp0 + 4294967288#32) 4 = s00) (hsp : sp0.toNat % 16 = 0) (hsp1 : 4194304 + 16 ≤ sp0.toNat)
@@ -102,7 +102,7 @@ theorem memcpy_epi (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 �
 
 
 /-- The end of `memcpy`: from an epilogue, with the copy done into the memory `T.mem` after the prologue. -/
-theorem memcpy_finish (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304) (S T S1 : State)
+theorem memcpy_finish (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304) (S T S1 : State .regular)
     (d s : Word) (n : Nat) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 4294967296)
     (hsp : (S.getReg 2#5).toNat % 16 = 0) (hsp1 : 4194304 + 16 ≤ (S.getReg 2#5).toNat)
     (hsp2 : (S.getReg 2#5).toNat ≤ 4294967296) (hra : (S.getReg 1#5).toNat % 4 = 0)
@@ -142,7 +142,7 @@ theorem memcpy_finish (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 167
 /-- `memcpy` (riscv_common's, as in the real Airbender guests) on 4-aligned, disjoint ranges, any length `n`: returns
 to `ra` with `n` bytes copied from `s` to `d` in the memory after its prologue (which saves `ra` and `s0` just below
 `sp`); `sp` and the other registers outside `a1 … a5` restored or unchanged. -/
-theorem memcpy_aligned (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304) (S : State)
+theorem memcpy_aligned (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304) (S : State .regular)
     (d s : Word) (n : Nat) (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A)
     (h10 : S.getReg 10#5 = d) (h11 : S.getReg 11#5 = s) (h12 : S.getReg 12#5 = BitVec.ofNat 32 n)
     (hd4 : d.toNat % 4 = 0) (hs4 : s.toNat % 4 = 0) (hd : 4194304 ≤ d.toNat) (hdn : d.toNat + n ≤ 4294967296)

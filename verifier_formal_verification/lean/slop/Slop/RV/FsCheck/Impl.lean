@@ -56,17 +56,17 @@ it returns (callee-saved registers restored, memory changed only in its frames);
 stuck. -/
 theorem fs_check_run (A Aep Aerr : Word) (codeF codeEP : List Word) (calleesEP : List (Word × List Word)) (FEP : Nat)
     (hEP : ImplementsAtW Aep codeEP calleesEP FEP e4polyPre 16 e4polyPost)
-    (hEPr : Aep.toNat + 4 * codeEP.length ≤ ROM_END) (hEP4 : Aep.toNat % 4 = 0) (hFEP : FEP ≤ 0x100000)
-    (hcalr : ∀ c ∈ calleesEP, c.1.toNat + 4 * c.2.length ≤ ROM_END)
-    (s : State) (hpc : s.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * 113 ≤ ROM_END)
+    (hEPr : Aep.toNat + 4 * codeEP.length ≤ ROM_END .regular) (hEP4 : Aep.toNat % 4 = 0) (hFEP : FEP ≤ 0x100000)
+    (hcalr : ∀ c ∈ calleesEP, c.1.toNat + 4 * c.2.length ≤ ROM_END .regular)
+    (s : State .regular) (hpc : s.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * 113 ≤ ROM_END .regular)
     (hcode : CodeAt s A codeF) (hlen : codeF.length = 113)
     (hbA : codeF.take 53 = Code.fs_check.take 53) (hbB : (codeF.drop 54).take 58 = (Code.fs_check.drop 54).take 58)
     (j53 : Word) (hj53 : codeF[53]? = some j53) (dj53 : decode j53 = some (.jal 1#5 (Aep - (A + BitVec.ofNat 32 (4 * 53)))))
     (j112 : Word) (hj112 : codeF[112]? = some j112)
     (dj112 : decode j112 = some (.jal 1#5 (Aerr - (A + BitVec.ofNat 32 (4 * 112)))))
     (hEPc : CodeAt s Aep codeEP) (hcal : ∀ c ∈ calleesEP, CodeAt s c.1 c.2)
-    (herr : CodeAt s Aerr Code.finish_error) (hAerr : Aerr.toNat % 4 = 0) (hAerrr : Aerr.toNat + 24 ≤ ROM_END)
-    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END + 80 + FEP ≤ (s.getReg 2#5).toNat)
+    (herr : CodeAt s Aerr Code.finish_error) (hAerr : Aerr.toNat % 4 = 0) (hAerrr : Aerr.toNat + 24 ≤ ROM_END .regular)
+    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END .regular + 80 + FEP ≤ (s.getReg 2#5).toNat)
     (hsph : (s.getReg 2#5).toNat ≤ 0x1400190) (hra : (s.getReg 1#5).toNat % 4 = 0)
     (hst : argOk (s.getReg 2#5) (s.getReg 10#5)) (hv : argOk (s.getReg 2#5) (s.getReg 11#5))
     (htab : CodeMem s.mem 0x1400190#32 Code.COEFFS4) :
@@ -97,7 +97,7 @@ theorem fs_check_run (A Aep Aerr : Word) (codeF codeEP : List Word) (calleesEP :
       (by rw [hpc1']; exact hEP4), (by rw [hpc1']; simp only [ROM_END]; omega),
       (by show (S1.getReg 1#5).toNat % 4 = 0; rw [r1]; bv_omega),
       (by show (S1.getReg 2#5).toNat % 16 = 0; rw [r2]; bv_omega),
-      (by show ROM_END + FEP ≤ (S1.getReg 2#5).toNat; rw [hsp1]; simp only [ROM_END]; omega),
+      (by show ROM_END .regular + FEP ≤ (S1.getReg 2#5).toNat; rw [hsp1]; simp only [ROM_END]; omega),
       (by show (S1.getReg 2#5).toNat ≤ RAM_END; rw [hsp1]; simp only [RAM_END]; omega)⟩
     (by
       simp only [e4polyPre, argOk, RAM_END, r2, r10, r11, canon4]

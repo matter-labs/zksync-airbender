@@ -9,7 +9,7 @@ open Sail SailRV32 SailRV32.Functions Human
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
-variable {s t : RV.State} {σ : SailState} {next : BitVec 32}
+variable {g : RV.RomGeometry} {s t : RV.State g} {σ : SailState} {next : BitVec 32}
 
 theorem mopOfIndex_mopIndex (op : RV.FieldOp) : Airbender.mopOfIndex (Airbender.mopIndex op) = some op := by
   cases op <;> rfl
@@ -20,7 +20,7 @@ theorem exec_mop (σ : SailState) (op : RV.FieldOp) (rd rs1 rs2 : BitVec 5) :
   simp only [Airbender.toSail, Airbender.execute.eq_def, mopOfIndex_mopIndex, Slop.runF_bind, rX_run, wX_run, Slop.runF_pure]
 
 theorem kind_mop (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (op : RV.FieldOp) (rd rs1 rs2 : BitVec 5)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (op : RV.FieldOp) (rd rs1 rs2 : BitVec 5)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.mop op rd rs1 rs2))
     (ht : RV.exec s (.mop op rd rs1 rs2) = some t) :
     ∃ σ', stepSail next σ = some (σ', false) ∧ Airbender.AgreeSail t σ' := by
@@ -35,7 +35,7 @@ theorem exec_xorrot (σ : SailState) (n : BitVec 5) (rd rs1 : BitVec 5) :
   simp only [Airbender.toSail, Airbender.execute.eq_def, Slop.runF_bind, rX_run, wX_run, Slop.runF_pure]
 
 theorem kind_xorrot (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (n : BitVec 5) (rd rs1 : BitVec 5)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (n : BitVec 5) (rd rs1 : BitVec 5)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.xorRot n rd rs1))
     (ht : RV.exec s (.xorRot n rd rs1) = some t) :
     ∃ σ', stepSail next σ = some (σ', false) ∧ Airbender.AgreeSail t σ' := by
@@ -63,7 +63,7 @@ theorem exec_rev8 (σ : SailState) (rd rs1 : BitVec 5) :
     Slop.runF_pure, rev8_eq]
 
 theorem kind_rev8 (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
-    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START) (rd rs1 : BitVec 5)
+    (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (rd rs1 : BitVec 5)
     (hdec : RV.decode (readBytes σ.mem (σ.regs .PC).toNat 4) = some (.rev8 rd rs1))
     (ht : RV.exec s (.rev8 rd rs1) = some t) :
     ∃ σ', stepSail next σ = some (σ', false) ∧ Airbender.AgreeSail t σ' := by

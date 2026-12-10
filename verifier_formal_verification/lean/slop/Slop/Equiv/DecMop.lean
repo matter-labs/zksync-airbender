@@ -8,27 +8,29 @@ open Sail SailRV32 SailRV32.Functions Human
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
-theorem dec_mop_add (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 115) (h1 : Bits w 12 3 4) (h2 : Bits w 25 7 65) :
+variable {g : RV.RomGeometry}
+
+theorem dec_mop_add (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 115) (h1 : Bits w 12 3 4) (h2 : Bits w 25 7 65) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.mop .add (w.extractLsb' 7 5) (w.extractLsb' 15 5) (w.extractLsb' 20 5))) σ := by
   walk_decoder hs
   close_row
 
-theorem dec_mop_sub (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 115) (h1 : Bits w 12 3 4) (h2 : Bits w 25 7 67) :
+theorem dec_mop_sub (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 115) (h1 : Bits w 12 3 4) (h2 : Bits w 25 7 67) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.mop .sub (w.extractLsb' 7 5) (w.extractLsb' 15 5) (w.extractLsb' 20 5))) σ := by
   walk_decoder hs
   close_row
 
-theorem dec_mop_mul (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 115) (h1 : Bits w 12 3 4) (h2 : Bits w 25 7 69) :
+theorem dec_mop_mul (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 115) (h1 : Bits w 12 3 4) (h2 : Bits w 25 7 69) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.mop .mul (w.extractLsb' 7 5) (w.extractLsb' 15 5) (w.extractLsb' 20 5))) σ := by
   walk_decoder hs
   close_row
 
-theorem dec_mop_fma (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 115) (h1 : Bits w 12 3 4) (h2 : Bits w 25 7 71) :
+theorem dec_mop_fma (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 115) (h1 : Bits w 12 3 4) (h2 : Bits w 25 7 71) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.mop .fma (w.extractLsb' 7 5) (w.extractLsb' 15 5) (w.extractLsb' 20 5))) σ := by
   walk_decoder hs
   close_row
 
-theorem dec_mop_triadd (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 115) (h1 : Bits w 12 3 4) (h2 : Bits w 25 7 97) :
+theorem dec_mop_triadd (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 115) (h1 : Bits w 12 3 4) (h2 : Bits w 25 7 97) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.mop .triAdd (w.extractLsb' 7 5) (w.extractLsb' 15 5) (w.extractLsb' 20 5))) σ := by
   walk_decoder hs
   close_row

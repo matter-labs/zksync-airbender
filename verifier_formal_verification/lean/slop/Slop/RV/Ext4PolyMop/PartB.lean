@@ -22,9 +22,9 @@ theorem word47 (h : 47 < Code.ext4_poly_mop.length) : Code.ext4_poly_mop[47]'h =
 
 /-- From the return of `ext4_horner` (frame `sp - 48` as part A left it, `e` at `sp - 28`): back at `ra` with
 `out = to_u32(e)`, the callee-saved registers restored, memory changed only at `out`. -/
-theorem poly_mop_part_b (A : Word) (s S2 : State) (hpc : S2.pc = A + 120#32)
-    (hcode : CodeAt S2 A Code.ext4_poly_mop) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 192 ≤ ROM_END)
-    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END + 112 ≤ (s.getReg 2#5).toNat)
+theorem poly_mop_part_b (A : Word) (s S2 : State .regular) (hpc : S2.pc = A + 120#32)
+    (hcode : CodeAt S2 A Code.ext4_poly_mop) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 192 ≤ ROM_END .regular)
+    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END .regular + 112 ≤ (s.getReg 2#5).toNat)
     (_hspr : (s.getReg 2#5).toNat ≤ RAM_END)
     (ho4 : (s.getReg 10#5).toNat % 4 = 0) (hos : (s.getReg 2#5).toNat ≤ (s.getReg 10#5).toNat)
     (hor : (s.getReg 10#5).toNat + 16 ≤ RAM_END) (hra : (s.getReg 1#5).toNat % 4 = 0)

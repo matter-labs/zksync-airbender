@@ -7,6 +7,8 @@ open Sail Sail.ArchSem SailRV32 SailRV32.Functions Human
 
 namespace Slop.Equiv
 
+variable {g : RV.RomGeometry}
+
 theorem me_run_pure {α : Type} (v : α) : PreSail.PreSailME.run (pure v : SailME α α) = pure v := rfl
 
 theorem me_run_lift_bind {α β : Type} (m : SailM α) (f : α → SailME β β) :
@@ -30,7 +32,7 @@ theorem bit1_of_aligned (t : BitVec 32) (ht : t.toNat % 4 = 0) : bit_to_bool (Sa
     rw [← BitVec.getLsbD_eq_getElem]; simp only [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]; simp; omega
   simp [Sail.BitVec.access, bit_to_bool, this]; rfl
 
-theorem jump_to_run (σ : SailState) (hs : Airbender.Configured σ) (t : BitVec 32) (ht : t.toNat % 4 = 0) :
+theorem jump_to_run (σ : SailState) (hs : Airbender.Configured g σ) (t : BitVec 32) (ht : t.toNat % 4 = 0) :
     runSail (jump_to t) σ = .ok RETIRE_SUCCESS (σ.set .nextPC t) := by
   unfold jump_to SailME.run
   simp only [ext_control_check_pc, me_run_lift_bind, me_run_ite, bit0_of_aligned t ht, bit1_of_aligned t ht]

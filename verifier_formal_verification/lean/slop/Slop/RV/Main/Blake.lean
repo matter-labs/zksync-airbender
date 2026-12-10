@@ -18,7 +18,7 @@ set_option maxHeartbeats 400000
 run reaches `main + 0x14c` with `s3 = BLAKE` holding the Blake2s digest of `s4 … s8`; other callee-saved registers,
 memory above `sp` outside `BLAKE`, and ROM unchanged. -/
 def MainBlakeOK (codeM codeB : List Word) (Ab : Word) : Prop :=
-  ∀ S : State, S.pc = 0xc0#32 → CodeAt S 0x38#32 codeM → CodeAt S Ab codeB → S.getReg 2#5 = 0x13fff80#32 →
+  ∀ S : State .regular, S.pc = 0xc0#32 → CodeAt S 0x38#32 codeM → CodeAt S Ab codeB → S.getReg 2#5 = 0x13fff80#32 →
     (∀ a : Word, 0x1401000 ≤ a.toNat → a.toNat < 0x1401100 → S.mem a = 0) →
     ∃ m U, run m S = some U ∧ U.pc = 0x14c#32 ∧ U.getReg 19#5 = 0x1401000#32 ∧
       (∀ r, calleeSaved r → r ≠ 19#5 → U.getReg r = S.getReg r) ∧
@@ -93,7 +93,7 @@ theorem main_blake (codeM : List Word) (Ab : Word) (hlen : codeM.length = 98)
       (by rw [hpc3]; exact hAb), (by rw [hpc3]; simp only [ROM_END]; omega),
       (by show (S3.getReg 1#5).toNat % 4 = 0; rw [hS3, jal_getReg1]; decide),
       (by show (S3.getReg 2#5).toNat % 16 = 0; rw [s3sp]; decide),
-      (by show ROM_END + 160 ≤ (S3.getReg 2#5).toNat; rw [s3sp]; decide),
+      (by show ROM_END .regular + 160 ≤ (S3.getReg 2#5).toNat; rw [s3sp]; decide),
       (by show (S3.getReg 2#5).toNat ≤ RAM_END; rw [s3sp]; decide)⟩
     (by simp only [blakePre, s3a0, s3sp, s3a2, RAM_END]; decide)
   replace hpc5 : U.pc = S3.getReg 1#5 := hpc5
@@ -202,7 +202,7 @@ theorem main_blake_deleg (codeM : List Word) (Ab : Word) (hlen : codeM.length = 
       (by rw [hpc3]; exact hAb), (by rw [hpc3]; simp only [ROM_END]; omega),
       (by show (S3.getReg 1#5).toNat % 4 = 0; rw [hS3, jal_getReg1]; decide),
       (by show (S3.getReg 2#5).toNat % 16 = 0; rw [s3sp]; decide),
-      (by show ROM_END + 16 ≤ (S3.getReg 2#5).toNat; rw [s3sp]; decide),
+      (by show ROM_END .regular + 16 ≤ (S3.getReg 2#5).toNat; rw [s3sp]; decide),
       (by show (S3.getReg 2#5).toNat ≤ RAM_END; rw [s3sp]; decide)⟩
     (by simp only [blakeDPre, s3a0, s3sp, s3a2, RAM_END]; decide)
   replace hpc5 : U.pc = S3.getReg 1#5 := hpc5

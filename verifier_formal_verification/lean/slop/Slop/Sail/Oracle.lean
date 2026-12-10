@@ -190,8 +190,15 @@ theorem runOracle_sound {α : Type} (known : (r : Register) → Option (Register
     runSail m s = .ok a s :=
   oracleGo_sound known km s hk hm _ m a h
 
-/-- What the oracle knows of any `Configured` state: the registers a program cannot change, as after reset. -/
+/-- After reset, only the memory map depends on the ROM geometry. -/
+theorem resetState_regs {g : RV.RomGeometry} {r : Register} (h : r ≠ .pma_regions) :
+    (Airbender.resetState g).regs r = (Airbender.resetState .regular).regs r := by
+  simp only [Airbender.resetState, SailState.set, Ne.symm h, ↓reduceDIte]
+
+/-- What the oracle knows of any `Configured` state: the registers a program cannot change, as after reset, except
+the memory map (it depends on the ROM geometry). -/
 noncomputable def knownDemo : (r : Register) → Option (RegisterType r) :=
-  fun r => if Airbender.writtenByProgram r then none else some (Airbender.resetState.regs r)
+  fun r => if Airbender.writtenByProgram r ∨ r = .pma_regions then none
+    else some ((Airbender.resetState .regular).regs r)
 
 end Slop

@@ -46,7 +46,7 @@ open PolyR
 
 /-- The exit of `poly_loop`: `j` to the epilogue (word 22), the epilogue block (words 24–29: restores `ra`, `s0`,
 `s1`, `s2`, `s3`, `sp`) and `ret`. -/
-theorem poly_epi (A : Word) (S : State) (sp0 ra0 v8 v9 v18 v19 : Word) (hA4 : A.toNat % 4 = 0)
+theorem poly_epi (A : Word) (S : State .regular) (sp0 ra0 v8 v9 v18 v19 : Word) (hA4 : A.toNat % 4 = 0)
     (hAr : A.toNat + 124 ≤ 4194304) (hcode : CodeAt S A Code.poly_eval) (hpc : S.pc = A + 88#32)
     (h2 : S.getReg 2#5 = sp0 + 4294967264#32) (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 ≤ sp0.toNat)
     (_hhi : sp0.toNat ≤ 4294967296) (hra : ra0.toNat % 4 = 0)
@@ -103,7 +103,7 @@ theorem poly_epi (A : Word) (S : State) (sp0 ra0 v8 v9 v18 v19 : Word) (hA4 : A.
 `C` of field elements at any readable address `T` outside the loop's stack frame; `k` coefficients remain. -/
 theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.toNat + 124 ≤ 4194304)
     (hT : T.toNat + 4 * C.length ≤ 4294967296) (hT4 : T.toNat % 4 = 0) (hC : ∀ i (h : i < C.length), C[i].toNat ≤ P) (k : Nat) :
-    ∀ (S : State) (sp0 ra0 v8 v9 v18 v19 x acc : Word),
+    ∀ (S : State .regular) (sp0 ra0 v8 v9 v18 v19 x acc : Word),
     1 ≤ k → k ≤ C.length →
     S.pc = A + 60#32 → S.getReg 2#5 = sp0 + 4294967264#32 → S.getReg 9#5 = x → S.getReg 18#5 = BitVec.ofNat 32 k →
     S.getReg 19#5 = T + BitVec.ofNat 32 (4 * (k - 1)) → S.getReg 10#5 = acc →
@@ -133,7 +133,7 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
     have hcA : CodeAt S (A + 60#32) ((Code.poly_eval.drop 15).take 2) := by
       have h := codeAt_take (codeAt_drop hcode 15 (by omega)) 2
       rwa [show A + BitVec.ofNat 32 (4 * 15) = A + 60#32 by bv_omega] at h
-    have hromP : A.toNat + 4 * Code.poly_eval.length ≤ ROM_END := by rw [hLp]; simp only [ROM_END]; omega
+    have hromP : A.toNat + 4 * Code.poly_eval.length ≤ ROM_END .regular := by rw [hLp]; simp only [ROM_END]; omega
     have hjw : read S.rom (A + 60#32 + BitVec.ofNat 32 (4 * ((Code.poly_eval.drop 15).take 2).length)) 4 =
         0xf81ff0ef#32 := by
       rw [hL2, show A + 60#32 + BitVec.ofNat 32 (4 * 2) = A + BitVec.ofNat 32 (4 * 17) by bv_omega]
@@ -173,8 +173,8 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
       rw [hc, show A + 4294967236#32 + 0xffffffcc#32 = A + 4294967184#32 by bv_omega]
       exact hadd'
     · unfold Call
-      show CodeAt Sj Sj.pc Code.mul_mod ∧ Sj.pc.toNat % 4 = 0 ∧ Sj.pc.toNat + 4 * Code.mul_mod.length ≤ ROM_END ∧
-        (Sj.getReg 1#5).toNat % 4 = 0 ∧ (Sj.getReg 2#5).toNat % 16 = 0 ∧ ROM_END + 16 ≤ (Sj.getReg 2#5).toNat ∧
+      show CodeAt Sj Sj.pc Code.mul_mod ∧ Sj.pc.toNat % 4 = 0 ∧ Sj.pc.toNat + 4 * Code.mul_mod.length ≤ ROM_END .regular ∧
+        (Sj.getReg 1#5).toNat % 4 = 0 ∧ (Sj.getReg 2#5).toNat % 16 = 0 ∧ ROM_END .regular + 16 ≤ (Sj.getReg 2#5).toNat ∧
         (Sj.getReg 2#5).toNat ≤ RAM_END
       rw [hr2, hspv]
       refine ⟨by rw [hpcj]; exact codeAt_of_rom hmul (by rw [show Code.mul_mod.length = 15 from rfl]; simp only [ROM_END]; bv_omega) (run_rom hrj), by rw [hpcj]; bv_omega, ?_, ?_, ?_, ?_, ?_⟩
@@ -222,8 +222,8 @@ theorem poly_loop (A T : Word) (C : List Word) (hA : 256 ≤ A.toNat) (hAr : A.t
     have hJsp : (J.getReg 2).toNat = sp0.toNat - 32 := by rw [show J.getReg 2 = J.getReg 2#5 from rfl, hJ2]; bv_omega
     have hcallJ : Call J Code.add_mod 16 := by
       unfold Call
-      show CodeAt J J.pc Code.add_mod ∧ J.pc.toNat % 4 = 0 ∧ J.pc.toNat + 4 * Code.add_mod.length ≤ ROM_END ∧
-        (J.getReg 1#5).toNat % 4 = 0 ∧ (J.getReg 2#5).toNat % 16 = 0 ∧ ROM_END + 16 ≤ (J.getReg 2#5).toNat ∧
+      show CodeAt J J.pc Code.add_mod ∧ J.pc.toNat % 4 = 0 ∧ J.pc.toNat + 4 * Code.add_mod.length ≤ ROM_END .regular ∧
+        (J.getReg 1#5).toNat % 4 = 0 ∧ (J.getReg 2#5).toNat % 16 = 0 ∧ ROM_END .regular + 16 ≤ (J.getReg 2#5).toNat ∧
         (J.getReg 2#5).toNat ≤ RAM_END
       rw [hJd, jal_pc, jal_getReg1, ← hJd, hJ2]
       refine ⟨codeAt_of_rom hadd (by rw [show Code.add_mod.length = 13 from rfl]; simp only [ROM_END]; bv_omega)

@@ -8,6 +8,8 @@ public import Slop.Deleg.KeccakCalls
 (`round_rep`), then the last delayed ι. -/
 
 namespace RV
+
+variable {g : RomGeometry}
 open Spec Delegation
 set_option maxHeartbeats 400000
 set_option linter.unusedSimpArgs false
@@ -41,7 +43,7 @@ theorem s5Round_calls (r : Nat) (hr : r < 24) : ∀ q ∈ s5Round, OneCall speci
 
 theorem s5Round_kinds : s5Round.map Prod.fst = .replicate 27 .keccak := rfl
 
-theorem s5_rounds (s : State) (p : Word) (hp : Buffer p 248 256) (h10 : s.getReg 10 = 0) (h11 : s.getReg 11 = p) :
+theorem s5_rounds (s : State g) (p : Word) (hp : Buffer p 248 256) (h10 : s.getReg 10 = 0) (h11 : s.getReg 11 = p) :
     ∀ n ≤ 24, ∃ t, calls (.replicate (27 * n) .keccak) s = some t ∧
       (∃ W, Rep n (fun q => (kB (readLanes s.mem p 25) n)[q]) W (readLanes t.mem p 31)) ∧
       t.getReg 10 = ctl (0, 0, n) ∧ ChangesOnly s t p 248 10
@@ -74,9 +76,9 @@ theorem lanes_final (B : Vector Lane 25) (W : Fin 6 → Lane) (mem : Word → Bi
       show 0 ≠ i by omega]
 
 theorem keccak_special5_run : KeccakSpecial5Run := by
-  intro s p hp h10 h11
+  intro _ s p hp h10 h11
   obtain ⟨t, h1, ⟨W, hW⟩, t10, ch⟩ := s5_rounds s p hp h10 h11 24 le_rfl
-  obtain ⟨u, h2, hl, -, ch'⟩ := oneCall _ _ _ _ s5_effect 0 0 24 (by omega) (by omega) (by omega) t p hp t10
+  obtain ⟨u, h2, hl, -, ch'⟩ := oneCall _ _ _ _ s5_effect 0 0 24 (by omega) (by omega) (by omega) _ t p hp t10
     ((ch.2 11 (by decide)).trans h11)
   have hu := op0_rep 24 le_rfl 0 _ _ _ hW _ rfl
   rw [← hl] at hu

@@ -23,12 +23,12 @@ set_option maxHeartbeats 400000
 
 /-- The evaluator (state +0, extended state +32, block +128, counter +192) 128-aligned in RAM above `sp`, `last` a
 `bool`. -/
-def blakeDPre (s : State) : Prop :=
+def blakeDPre (s : State .regular) : Prop :=
   (s.getReg 10#5).toNat % 128 = 0 ∧ (s.getReg 2#5).toNat ≤ (s.getReg 10#5).toNat ∧
   (s.getReg 10#5).toNat + 196 ≤ RAM_END ∧ (s.getReg 12#5 = 0#32 ∨ s.getReg 12#5 = 1#32)
 
 /-- The state becomes the compression of the block, with the counter advanced by `len`. -/
-def blakeDPost (s s' : State) : Prop :=
+def blakeDPost (s s' : State .regular) : Prop :=
   readWords s'.mem (s.getReg 10#5) 8 =
     compress (readWords s.mem (s.getReg 10#5) 8) (readWords s.mem (s.getReg 10#5 + 128#32) 16)
       (read s.mem (s.getReg 10#5 + 192#32) 4 + s.getReg 11#5) (s.getReg 12#5 = 1#32) ∧
@@ -40,7 +40,7 @@ theorem blake2s_compress_mop_impl (A : Word) :
   rw [hentry] at hcode hal hrom
   replace hra : (s.getReg 1#5).toNat % 4 = 0 := hra
   replace hsp : (s.getReg 2#5).toNat % 16 = 0 := hsp
-  replace hlo : ROM_END + 16 ≤ (s.getReg 2#5).toNat := hlo
+  replace hlo : ROM_END .regular + 16 ≤ (s.getReg 2#5).toNat := hlo
   have hL : Code.blake2s_compress_mop.length = 29 := rfl
   have hlo' := hlo
   have hR' := hR
@@ -81,7 +81,7 @@ theorem blake2s_compress_mop_impl (A : Word) :
     Rel.reg_addr BDPro.instrs BDPro.run hrel1 2#5 2 _ (by decide) (by decide +kernel) (by decide +kernel)
   -- words 18 … 24: the seven calls
   have hcS := codeAt_of_rom hcode hrom hrom1
-  obtain ⟨T, hrunT, tpc, -, -, trr, -, th, tm⟩ := blake_calls S (s.getReg 10#5) (by simp only [ROM_END]; omega) h128
+  obtain ⟨T, hrunT, tpc, -, -, trr, -, th, tm⟩ := blake_calls S (s.getReg 10#5) h128
     (by simp only [RAM_END]; omega) (s1r _ (by decide +kernel))
     (Rel.reg_addr BDPro.instrs BDPro.run hrel1 11#5 10 _ (by decide) (by decide +kernel) (by decide +kernel))
     ((Rel.reg_cst hrel1 12#5 0x90000#32 (by decide +kernel)).trans (by decide)) (by rw [hpc1]; bv_omega)

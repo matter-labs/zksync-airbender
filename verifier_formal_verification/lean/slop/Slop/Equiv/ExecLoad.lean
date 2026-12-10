@@ -6,7 +6,8 @@ extended bytes to `rd`; a load into x0 does nothing (Airbender). -/
 open Sail SailRV32 SailRV32.Functions Human
 
 namespace Slop.Equiv
-variable {next : BitVec 32}
+
+variable {g : RV.RomGeometry} {next : BitVec 32}
 set_option maxHeartbeats 400000
 set_option maxRecDepth 1000000
 
@@ -17,7 +18,7 @@ theorem regidx_beq_zreg (rd : BitVec 5) (h : rd ≠ 0) : (regidx.Regidx rd == zr
 theorem exec_load_x0 (σ : SailState) (rs1 : BitVec 5) (off : BitVec 32) (n : Nat) (sg : Bool) :
     runSail (Airbender.execute next (Airbender.toSail (.load n sg 0 rs1 off))) σ = .ok RETIRE_SUCCESS σ := rfl
 
-theorem exec_load (σ : SailState) (hs : Airbender.Configured σ) (rd rs1 : BitVec 5) (x : BitVec 12) (n : Nat) (sg : Bool)
+theorem exec_load (σ : SailState) (hs : Airbender.Configured g σ) (rd rs1 : BitVec 5) (x : BitVec 12) (n : Nat) (sg : Bool)
     (hn : n = 1 ∨ n = 2 ∨ n = 4) (hrd : rd ≠ 0) (ha : (xget σ rs1 + x.signExtend 32).toNat % n = 0)
     (hr : (xget σ rs1 + x.signExtend 32).toNat + n ≤ Airbender.RAM_END) :
     runSail (Airbender.execute next (Airbender.toSail (.load n sg rd rs1 (x.signExtend 32)))) σ =

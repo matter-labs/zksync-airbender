@@ -19,7 +19,7 @@ sym_run HEpi := (Code.ext4_horner.drop 26).take 15
 
 /-- The epilogue of `ext4_horner` (from `+0x68`): copies `acc` (at `sp0 - 40`) to `out` (`s1`), restores the saved
 registers from the frame and returns. -/
-theorem horner_epi (A sp0 out ra v8 v9 v18 v19 v20 : Word) (S : State) (hA : A.toNat % 4 = 0)
+theorem horner_epi (A sp0 out ra v8 v9 v18 v19 v20 : Word) (S : State .regular) (hA : A.toNat % 4 = 0)
     (hAr : A.toNat + 168 ≤ 4194304) (hcode : CodeAt S A Code.ext4_horner) (hpc : S.pc = A + 104#32)
     (h2 : S.getReg 2#5 = sp0 + 4294967248#32) (h9 : S.getReg 9#5 = out)
     (hsp : sp0.toNat % 16 = 0) (hlo : 4194304 + 48 ≤ sp0.toNat) (_hhi : sp0.toNat ≤ 4294967296)

@@ -7,11 +7,13 @@ public import Slop.Deleg.BlakeCall
 `compressRounds 10`), in compression mode the two-to-one hash (`hash2`, its 10-round version). -/
 
 namespace RV
+
+variable {g : RomGeometry}
 open Spec
 set_option maxHeartbeats 400000
 set_option linter.unusedSimpArgs false
 
-theorem blake_mode_run (s : State) (p q : Word) (hp : Buffer p 96 128) (hq : Buffer q 64 64) (hpq : Apart p 96 q 64)
+theorem blake_mode_run (s : State g) (p q : Word) (hp : Buffer p 96 128) (hq : Buffer q 64 64) (hpq : Apart p 96 q 64)
     (red right comp : Bool) (h10 : s.getReg 10 = p) (h11 : s.getReg 11 = q)
     (h12 : s.getReg 12 = bCtl red right comp 0) :
     let h := readWords s.mem p 8
@@ -95,7 +97,7 @@ theorem compress_rounds (h : Vector Word 8) (m : Vector Word 16) (t : Word) (las
   have e14 : e[14] = (if last then 0xFFFFFFFF#32 else 0#32) ^^^ IV 6 := by simp [e]
   rw [compress_eq h m t last e e12 e14, compressRounds_eq 7 h m t last e e12 e14]
 
-theorem blake_compress_gen (red : Bool) (s : State) (p q t : Word) (last : Bool) (hp : Buffer p 96 128)
+theorem blake_compress_gen (red : Bool) (s : State g) (p q t : Word) (last : Bool) (hp : Buffer p 96 128)
     (hq : Buffer q 64 64) (hpq : Apart p 96 q 64) (h10 : s.getReg 10 = p) (h11 : s.getReg 11 = q)
     (h12 : s.getReg 12 = bCtl red false false 0)
     (e12 : (readWords s.mem (p + 32) 16)[12] = t ^^^ IV 4)
@@ -108,12 +110,12 @@ theorem blake_compress_gen (red : Bool) (s : State) (p q t : Word) (last : Bool)
   rfl
 
 theorem blake_compress_run : BlakeCompressRun := by
-  intro s p q t last hp hq hpq h10 h11 h12 e12 e14
+  intro _ s p q t last hp hq hpq h10 h11 h12 e12 e14
   rw [compress_rounds]
   exact blake_compress_gen true s p q t last hp hq hpq h10 h11 (by rw [h12]; decide +kernel) e12 e14
 
 theorem blake_compress_run10 : BlakeCompressRun10 := by
-  intro s p q t last hp hq hpq h10 h11 h12 e12 e14
+  intro _ s p q t last hp hq hpq h10 h11 h12 e12 e14
   exact blake_compress_gen false s p q t last hp hq hpq h10 h11 (by rw [h12]; decide +kernel) e12 e14
 
 theorem vget_idx {α : Type} {n : Nat} (v : Vector α n) {i j : Nat} (hi : i < n) (hj : j < n) (h : i = j) :
@@ -123,7 +125,7 @@ theorem readWords_take (mem : Word → BitVec 8) (q : Word) :
     readWords mem q 8 = Vector.ofFn fun i : Fin 8 => (readWords mem q 16)[i.val] := by
   apply Vector.ext; intro i hi; simp [readWords]
 
-theorem blake_hash_gen (red : Bool) (s : State) (p q : Word) (right : Bool) (hp : Buffer p 96 128)
+theorem blake_hash_gen (red : Bool) (s : State g) (p q : Word) (right : Bool) (hp : Buffer p 96 128)
     (hq : Buffer q 64 64) (hpq : Apart p 96 q 64) (h10 : s.getReg 10 = p) (h11 : s.getReg 11 = q)
     (h12 : s.getReg 12 = bCtl red right true 0) :
     ∃ s', calls (.replicate (nR red) .blakeRound) s = some s' ∧ ChangesOnly s s' p 96 12 ∧
@@ -165,7 +167,7 @@ theorem blake_hash_gen (red : Bool) (s : State) (p q : Word) (right : Bool) (hp 
     simp only [bH0, ↓reduceIte]
 
 theorem blake_hash_run : BlakeHashRun := by
-  intro s p q right hp hq hpq h10 h11 h12
+  intro _ s p q right hp hq hpq h10 h11 h12
   obtain ⟨s', h1, h2, h3⟩ := blake_hash_gen true s p q right hp hq hpq h10 h11
     (by rw [h12]; cases right <;> decide +kernel)
   refine ⟨s', h1, h2, ?_⟩
@@ -173,7 +175,7 @@ theorem blake_hash_run : BlakeHashRun := by
   cases right <;> simp only [hash2, compress_rounds, ↓reduceIte, Bool.false_eq_true] <;> rfl
 
 theorem blake_hash_run10 : BlakeHashRun10 := by
-  intro s p q right hp hq hpq h10 h11 h12
+  intro _ s p q right hp hq hpq h10 h11 h12
   exact blake_hash_gen false s p q right hp hq hpq h10 h11 (by rw [h12]; cases right <;> decide +kernel)
 
 end RV

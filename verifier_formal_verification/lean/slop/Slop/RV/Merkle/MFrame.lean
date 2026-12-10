@@ -15,7 +15,7 @@ abbrev MERKLE : Word := 0x1401100#32
 
 /-- What `merkle_check` ends with, from its start `s0` (frame `F` bytes), the node it computed and the root it
 read: matching, it returns (input left: `rest`); differing, the run is stuck in `zksync_os_finish_error`. -/
-def McFinal (s0 : State) (F len : Nat) (node root : Vector Word 8) (rest : List Word) (T : State) : Prop :=
+def McFinal (s0 : State .regular) (F len : Nat) (node root : Vector Word 8) (rest : List Word) (T : State .regular) : Prop :=
   (node = root → T.pc = s0.getReg 1#5 ∧ (∀ i, calleeSaved i → T.getReg i = s0.getReg i) ∧ T.input = rest ∧
     ∀ a : Word, a.toNat + F < (s0.getReg 2#5).toNat ∨ (s0.getReg 2#5).toNat ≤ a.toNat →
       a.toNat < MERKLE.toNat ∨ MERKLE.toNat + len ≤ a.toNat → T.mem a = s0.mem a) ∧
@@ -23,7 +23,7 @@ def McFinal (s0 : State) (F len : Nat) (node root : Vector Word 8) (rest : List 
 
 /-- `merkle_check`'s frame (`sp = sp₀ - 96`, `s1 = MERKLE`, `s10 = MERKLE - 0x100`), the registers it saved
 there, the root in `s9 … s2` (as read), memory outside the frame and `MERKLE` and ROM as at the start `s0`. -/
-structure MFrame (s0 : State) (F len : Nat) (root : Vector Word 8) (E : State) : Prop where
+structure MFrame (s0 : State .regular) (F len : Nat) (root : Vector Word 8) (E : State .regular) : Prop where
   sp : E.getReg 2#5 = s0.getReg 2#5 + 4294967200#32
   s10 : E.getReg 26#5 = 0x1401000#32
   r0 : E.getReg 25#5 = root[0]
@@ -52,7 +52,7 @@ structure MFrame (s0 : State) (F len : Nat) (root : Vector Word 8) (E : State) :
   rom : E.rom = s0.rom
 
 /-- The frame facts survive steps that change neither memory, ROM nor the frame's registers. -/
-theorem MFrame.of_eq {s0 E E' : State} {F len : Nat} {root : Vector Word 8} (h : MFrame s0 F len root E)
+theorem MFrame.of_eq {s0 E E' : State .regular} {F len : Nat} {root : Vector Word 8} (h : MFrame s0 F len root E)
     (hm : E'.mem = E.mem) (hrom : E'.rom = E.rom) (hr : ∀ r : Reg, r = 2#5 ∨ r = 26#5 ∨ r = 25#5 ∨ r = 24#5 ∨ r = 23#5 ∨ r = 22#5 ∨
       r = 21#5 ∨ r = 20#5 ∨ r = 19#5 ∨ r = 18#5 → E'.getReg r = E.getReg r) : MFrame s0 F len root E' := by
   have hr' := hr

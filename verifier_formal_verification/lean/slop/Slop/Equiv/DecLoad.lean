@@ -8,27 +8,29 @@ open Sail SailRV32 SailRV32.Functions Human
 namespace Slop.Equiv
 set_option maxHeartbeats 400000
 
-theorem dec_lb (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 3) (h1 : Bits w 12 3 0) :
+variable {g : RV.RomGeometry}
+
+theorem dec_lb (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 3) (h1 : Bits w 12 3 0) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.load 1 true (w.extractLsb' 7 5) (w.extractLsb' 15 5) ((w.extractLsb' 20 12).signExtend 32))) σ := by
   walk_decoder hs
   close_row
 
-theorem dec_lh (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 3) (h1 : Bits w 12 3 1) :
+theorem dec_lh (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 3) (h1 : Bits w 12 3 1) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.load 2 true (w.extractLsb' 7 5) (w.extractLsb' 15 5) ((w.extractLsb' 20 12).signExtend 32))) σ := by
   walk_decoder hs
   close_row
 
-theorem dec_lw (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 3) (h1 : Bits w 12 3 2) :
+theorem dec_lw (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 3) (h1 : Bits w 12 3 2) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.load 4 true (w.extractLsb' 7 5) (w.extractLsb' 15 5) ((w.extractLsb' 20 12).signExtend 32))) σ := by
   walk_decoder hs
   close_row
 
-theorem dec_lbu (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 3) (h1 : Bits w 12 3 4) :
+theorem dec_lbu (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 3) (h1 : Bits w 12 3 4) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.load 1 false (w.extractLsb' 7 5) (w.extractLsb' 15 5) ((w.extractLsb' 20 12).signExtend 32))) σ := by
   walk_decoder hs
   close_row
 
-theorem dec_lhu (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured σ) (h0 : Bits w 0 7 3) (h1 : Bits w 12 3 5) :
+theorem dec_lhu (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured g σ) (h0 : Bits w 0 7 3) (h1 : Bits w 12 3 5) :
     runSail (ext_decode w) σ = .ok (Airbender.toSail (.load 2 false (w.extractLsb' 7 5) (w.extractLsb' 15 5) ((w.extractLsb' 20 12).signExtend 32))) σ := by
   walk_decoder hs
   close_row

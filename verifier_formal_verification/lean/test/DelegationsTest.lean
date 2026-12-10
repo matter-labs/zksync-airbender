@@ -18,14 +18,14 @@ def wordsAt (mem : Word → BitVec 8) (base n : Nat) : Array Word :=
   (Array.range n).map fun i => read mem (BitVec.ofNat 32 (base + 4 * i)) 4
 
 /-- `n` calls of `k` from `s`, the memory re-flattened to the `size` words at `base` after each call. -/
-def calls (k : DelegationKind) (base size : Nat) : Nat → State → Option State
+def calls (k : DelegationKind) (base size : Nat) : Nat → State .regular → Option (State .regular)
   | 0, s => some s
   | n + 1, s => do
     let s ← (Delegation.effect k (s.getReg 10) (s.getReg 11) (s.getReg 12) s.mem).bind s.applyEffect
     calls k base size n { s with mem := memOf base (wordsAt s.mem base size) }
 
-def start (base : Nat) (ws : Array Word) (x10 x11 x12 : Word) : State :=
-  (((({ pc := 0, regFile := fun _ => 0, rom := fun _ => 0, mem := memOf base ws } : State).setReg 10 x10).setReg 11 x11).setReg 12 x12)
+def start (base : Nat) (ws : Array Word) (x10 x11 x12 : Word) : State .regular :=
+  (((({ pc := 0, regFile := fun _ => 0, rom := fun _ => 0, mem := memOf base ws } : State .regular).setReg 10 x10).setReg 11 x11).setReg 12 x12)
 
 def B : Nat := 0x1401000
 
@@ -92,7 +92,7 @@ def checkKeccak (seed : Nat) : Bool :=
   let want := keccakF (lanes ws)
   let s₀ := start B ws 0 (BitVec.ofNat 32 B) 0
   let special5 := calls .keccak B 62 649 s₀
-  let f1600 : Option State := (List.range 24).foldl (fun s _ => s.bind fun s => do
+  let f1600 : Option (State .regular) := (List.range 24).foldl (fun s _ => s.bind fun s => do
       let s ← calls .keccakParity B 62 5 s
       let s ← calls .keccakThetaRho B 62 5 s
       calls .keccakChi5 B 62 5 s) (some s₀) |>.bind (calls .keccakParity B 62 1)

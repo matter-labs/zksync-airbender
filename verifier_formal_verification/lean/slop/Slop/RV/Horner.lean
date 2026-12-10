@@ -20,7 +20,7 @@ sym_run HSet := (Code.ext4_horner.drop 14).take 5
 /-- Both paths from the epilogue (word 26) of `ext4_horner`, entered from `s`: the state `E` there holds the saved
 registers in the frame, `out` in `s1`, and the sum in `acc` (at `sp₀ - 40`); memory outside the frame and the
 registers `s5 … s11` are as at entry. -/
-theorem horner_fin (A : Word) (s E : State) (FM : Nat) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 168 ≤ 4194304)
+theorem horner_fin (A : Word) (s E : State .regular) (FM : Nat) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 168 ≤ 4194304)
     (hcode : CodeAt E A Code.ext4_horner) (hpc : E.pc = A + 104#32)
     (h2 : E.getReg 2#5 = s.getReg 2#5 + 4294967248#32) (h9 : E.getReg 9#5 = s.getReg 10#5)
     (hsp : (s.getReg 2#5).toNat % 16 = 0) (hlo : 4194304 + 48 + FM ≤ (s.getReg 2#5).toNat)
@@ -64,7 +64,7 @@ theorem ext4_horner_impl (A : Word) (codeM : List Word) (calleesM : List (Word �
   rw [hentry] at hcode hal hromL
   have hra : (s.getReg 1#5).toNat % 4 = 0 := hra
   have hsp : (s.getReg 2#5).toNat % 16 = 0 := hsp
-  have hlo : ROM_END + (48 + FM) ≤ (s.getReg 2#5).toNat := hlo
+  have hlo : ROM_END .regular + (48 + FM) ≤ (s.getReg 2#5).toNat := hlo
   replace hlo : 4194304 + 48 + FM ≤ (s.getReg 2#5).toNat := by simp only [ROM_END] at hlo; omega
   have hhi : (s.getReg 2#5).toNat ≤ 4294967296 := hhi
   have hL : Code.ext4_horner.length = 42 := rfl

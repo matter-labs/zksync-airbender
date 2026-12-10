@@ -53,7 +53,7 @@ def window (m : Word → BitVec 8) : Array (BitVec 8) :=
     if lo + i < 0x1400400 ∨ 0x1401000 ≤ lo + i then m (BitVec.ofNat 32 (lo + i)) else 0
 
 /-- `RV.run` in chunks of 100 steps (until `halt`), flattening registers and memory in between. -/
-def runFlat (k : Nat) (s : State) (halt : Nat) : IO (Option State) := do
+def runFlat (k : Nat) (s : State .regular) (halt : Nat) : IO (Option (State .regular)) := do
   let mut s := s
   for c in [0:k] do
     if s.pc.toNat = halt then break
@@ -97,14 +97,14 @@ def input (x : Nat) (y : List Nat) (c : Case) : List Word :=
 /-- A failing case must end in `zksync_os_finish_error`: the run gets stuck. -/
 def runBad (name : String) (bytes : Array (BitVec 8)) (halt : Nat) (x : Nat) (y : List Nat) (c : Case) :
     IO Bool := do
-  let s0 : State := { pc := 0, regFile := fun _ => 0, rom := mem0 bytes, mem := fun _ => 0, input := input x y c }
+  let s0 : State .regular := { pc := 0, regFile := fun _ => 0, rom := mem0 bytes, mem := fun _ => 0, input := input x y c }
   let what := match c with | .badClaim => "wrong claim" | .badRoot => "wrong root" | _ => "33 levels"
   match ← runFlat 4000 s0 halt with
   | none => IO.println s!"{name} x = {x}, {what}: stuck OK"; return true
   | some s => IO.println s!"{name} x = {x}, {what}: pc = {s.pc.toNat} MISMATCH"; return false
 
 def runOne (name : String) (bytes : Array (BitVec 8)) (halt : Nat) (x : Nat) (y : List Nat) : IO Bool := do
-  let s0 : State := { pc := 0, regFile := fun _ => 0, rom := mem0 bytes, mem := fun _ => 0, input := input x y .ok }
+  let s0 : State .regular := { pc := 0, regFile := fun _ => 0, rom := mem0 bytes, mem := fun _ => 0, input := input x y .ok }
   match ← runFlat 4000 s0 halt with
   | none => IO.println s!"{name} x = {x}, y = {y}: stuck"; return false
   | some s =>

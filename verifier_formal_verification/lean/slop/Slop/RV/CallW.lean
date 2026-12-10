@@ -10,7 +10,7 @@ namespace RV
 open ABI
 
 /-- `Returns`, where memory may also change in `[dst, dst + len)`. -/
-def ReturnsW (before : State) (frameBytes : Nat) (dst : Word) (len : Nat) (post : State → State → Prop) : Prop :=
+def ReturnsW (before : State .regular) (frameBytes : Nat) (dst : Word) (len : Nat) (post : State .regular → State .regular → Prop) : Prop :=
   ∃ numSteps after, run numSteps before = some after ∧ after.pc = before.getReg ra ∧ post before after ∧
     (∀ i, calleeSaved i → after.getReg i = before.getReg i) ∧
     (∀ addr : Word, addr.toNat + frameBytes < (before.getReg sp).toNat ∨ (before.getReg sp).toNat ≤ addr.toNat →
@@ -18,13 +18,13 @@ def ReturnsW (before : State) (frameBytes : Nat) (dst : Word) (len : Nat) (post 
 
 /-- `ImplementsAtPre` for a function writing `len` bytes at `a0`. -/
 def ImplementsAtW (entry : Word) (code : List Word) (callees : List (Word × List Word)) (frame : Nat)
-    (pre : State → Prop) (len : Nat) (post : State → State → Prop) : Prop :=
+    (pre : State .regular → Prop) (len : Nat) (post : State .regular → State .regular → Prop) : Prop :=
   ∀ s, s.pc = entry → (∀ c ∈ callees, CodeAt s c.1 c.2) → Call s code frame → pre s →
     ReturnsW s frame (s.getReg a0) len post
 
 theorem run_callAtW {entry : Word} {code : List Word} {callees : List (Word × List Word)} {frame len : Nat}
-    {pre : State → Prop} {post : State → State → Prop} (hI : ImplementsAtW entry code callees frame pre len post)
-    (S : State) (P : State → Prop) (hpc : S.pc = entry) (hcal : ∀ c ∈ callees, CodeAt S c.1 c.2)
+    {pre : State .regular → Prop} {post : State .regular → State .regular → Prop} (hI : ImplementsAtW entry code callees frame pre len post)
+    (S : State .regular) (P : State .regular → Prop) (hpc : S.pc = entry) (hcal : ∀ c ∈ callees, CodeAt S c.1 c.2)
     (hc : Call S code frame) (hpre : pre S)
     (h : ∀ S1, S1.pc = S.getReg 1 → post S S1 → (∀ i, calleeSaved i → S1.getReg i = S.getReg i) →
       (∀ a : Word, a.toNat + frame < (S.getReg 2).toNat ∨ (S.getReg 2).toNat ≤ a.toNat →

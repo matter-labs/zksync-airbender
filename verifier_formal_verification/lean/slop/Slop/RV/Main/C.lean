@@ -18,7 +18,7 @@ abbrev rBl : Region := ⟨19, 0, 8, 4⟩
 end MainC
 open MainC
 
-theorem main_c (U : State) (codeM : List Word) (Af : Word) (c p e0 e1 e2 e3 d0 d1 : Word)
+theorem main_c (U : State .regular) (codeM : List Word) (Af : Word) (c p e0 e1 e2 e3 d0 d1 : Word)
     (hAf : Af.toNat % 4 = 0) (hAfr : Af.toNat + 0x78 + 0x84 ≤ 4194304)
     (hpc : U.pc = 0x180#32) (h2 : U.getReg 2#5 = 0x13fff80#32) (h9 : U.getReg 9#5 = c) (h18 : U.getReg 18#5 = p)
     (h19 : U.getReg 19#5 = 0x1401000#32)

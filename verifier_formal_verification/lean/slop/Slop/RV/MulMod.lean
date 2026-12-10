@@ -9,7 +9,7 @@ public import Slop.RV.Code.mul_mod
 namespace RV
 
 /-- `a0 ≤ P`, `a1 ≤ P` ⇒ result `≤ P` and `≡ a0 * a1 (mod P)`. -/
-def mulModPost : State → State → Prop := fun s s' =>
+def mulModPost : State .regular → State .regular → Prop := fun s s' =>
   (s.getReg 10).toNat ≤ P → (s.getReg 11).toNat ≤ P →
     (s'.getReg 10).toNat ≤ P ∧ (s'.getReg 10).toNat % P = ((s.getReg 10).toNat * (s.getReg 11).toNat) % P
 
@@ -60,7 +60,7 @@ theorem mul_split (a b : Word) (ha : a.toNat ≤ P) (hb : b.toNat ≤ P) :
 
 /-- `mul_mod` at any address `A`, with `add_mod` where its tail call goes (`A - 0x34`). -/
 theorem mul_mod_impl (A : Word) (hlow : 0x34 ≤ A.toNat) :
-    ImplementsAt A Code.mul_mod [(A + 0xffffffcc#32, Code.add_mod)] 16 mulModPost := by
+    ImplementsAt .regular A Code.mul_mod [(A + 0xffffffcc#32, Code.add_mod)] 16 mulModPost := by
   intro s hentry hcallees hcall
   have hadd : CodeAt s (A + 0xffffffcc#32) Code.add_mod := hcallees (A + 0xffffffcc#32, Code.add_mod) (by simp)
   clear hcallees

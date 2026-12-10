@@ -22,9 +22,9 @@ theorem word139 (h : 139 < Code.ext4_poly.length) : Code.ext4_poly[139]'h = 0x00
 
 /-- From the return of `ext4_horner` (frame `sp - 64` as part A left it, `e` at `sp - 44` canonical): back at `ra`
 with `out = to_u32(e)`, the callee-saved registers restored, memory changed only at `out`. -/
-theorem poly_part_b (A : Word) (s S2 : State) (hpc : S2.pc = A + 348#32) (hcode : CodeAt S2 A Code.ext4_poly)
-    (hal : A.toNat % 4 = 0) (hrom : A.toNat + 560 ≤ ROM_END)
-    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END + 192 ≤ (s.getReg 2#5).toNat)
+theorem poly_part_b (A : Word) (s S2 : State .regular) (hpc : S2.pc = A + 348#32) (hcode : CodeAt S2 A Code.ext4_poly)
+    (hal : A.toNat % 4 = 0) (hrom : A.toNat + 560 ≤ ROM_END .regular)
+    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END .regular + 192 ≤ (s.getReg 2#5).toNat)
     (_hspr : (s.getReg 2#5).toNat ≤ RAM_END)
     (ho4 : (s.getReg 10#5).toNat % 4 = 0) (hos : (s.getReg 2#5).toNat ≤ (s.getReg 10#5).toNat)
     (hor : (s.getReg 10#5).toNat + 16 ≤ RAM_END) (hra : (s.getReg 1#5).toNat % 4 = 0)

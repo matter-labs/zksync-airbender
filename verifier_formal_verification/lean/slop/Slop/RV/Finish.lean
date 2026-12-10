@@ -19,7 +19,7 @@ set_option maxHeartbeats 400000
 /-- riscv_common's `zksync_os_finish_success` (at `A`), called with `a0` pointing to the 8 output words (in RAM, at
 or above `sp`): builds the 16-word output array (the 8 words, then 8 zeros) in its frame and jumps to
 `zksync_os_finish_success_extended` (linked right after it, at `A + 0x78`) with `a0` pointing to it. -/
-theorem finish_success_run (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 0x78 ≤ 4194304) (S : State)
+theorem finish_success_run (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 0x78 ≤ 4194304) (S : State .regular)
     (hc1 : CodeAt S A Code.finish_success)
     (hpc : S.pc = A) (P : Word) (h10 : S.getReg 10#5 = P) (w0 w1 w2 w3 w4 w5 w6 w7 : Word)
     (h0 : read S.mem P 4 = w0) (h1 : read S.mem (P + 4#32) 4 = w1)
@@ -40,7 +40,7 @@ theorem finish_success_run (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 0x
       read S'.mem (S.getReg 2#5 + 4294967280#32) 4 = 0 ∧ read S'.mem (S.getReg 2#5 + 4294967284#32) 4 = 0 ∧
       S'.rom = S.rom := by
   have hL : Code.finish_success.length = 30 := rfl
-  have hrom : A.toNat + 4 * Code.finish_success.length ≤ ROM_END := by simp only [ROM_END, hL]; omega
+  have hrom : A.toNat + 4 * Code.finish_success.length ≤ ROM_END .regular := by simp only [ROM_END, hL]; omega
   have hPn : (S.getReg 10#5).toNat = P.toNat := by rw [h10]
   obtain ⟨S1, hrun1, hpc1, -, hrel, hrom1, hout, -⟩ := block_at _ 0 29 FinSucc.instrs FinSucc.σ S A
     [⟨2, -80, 0, 16⟩, ⟨10, 0, 32, 4⟩] [(⟨10, 0, 32, 4⟩, ⟨2, -80, 0, 16⟩)] FinSucc.dec FinSucc.run (by decide)

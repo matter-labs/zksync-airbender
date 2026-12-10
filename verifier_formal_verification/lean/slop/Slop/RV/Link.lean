@@ -35,8 +35,8 @@ theorem write4_at (m : Word → BitVec 8) (b v : Word) (j : Nat) (hj : j < 4) :
   · rw [show b + BitVec.ofNat 32 3 = b + 1 + 1 + 1 by bv_omega]
     simp
 
-theorem codeAt_of_bytes {bytes : Array (BitVec 8)} {s : State} (himg : ImageLoaded bytes s) (a : Nat)
-    (code : List Word) (hb : a + 4 * code.length ≤ bytes.size) (hs : bytes.size ≤ ROM_END)
+theorem codeAt_of_bytes {bytes : Array (BitVec 8)} {s : State .regular} (himg : ImageLoaded bytes s) (a : Nat)
+    (code : List Word) (hb : a + 4 * code.length ≤ bytes.size) (hs : bytes.size ≤ ROM_END .regular)
     (h : (bytes.toList.drop a).take (4 * code.length) = bytesOf code) :
     CodeAt s (BitVec.ofNat 32 a) code := by
   intro i hi
@@ -113,8 +113,8 @@ theorem linkedFrom_mem : ∀ (l : List (BitVec 8)) (pos : Nat) (layout : List (N
       rwa [List.drop_drop, show a - pos + (p.1 - a) = p.1 - pos by omega] at h2
 
 /-- Piece `i` of a layout checked by `linkedFrom` is code at its address. -/
-theorem codeAt_of_linked {bytes : Array (BitVec 8)} {s : State} (himg : ImageLoaded bytes s)
-    (hs : bytes.size ≤ ROM_END) {layout : List (Nat × List Word)} (h : linkedFrom bytes.toList 0 layout = true)
+theorem codeAt_of_linked {bytes : Array (BitVec 8)} {s : State .regular} (himg : ImageLoaded bytes s)
+    (hs : bytes.size ≤ ROM_END .regular) {layout : List (Nat × List Word)} (h : linkedFrom bytes.toList 0 layout = true)
     {a : Nat} {code : List Word} (i : Nat) (hi : layout[i]? = some (a, code)) : CodeAt s (BitVec.ofNat 32 a) code := by
   obtain ⟨-, hc⟩ := linkedFrom_mem _ 0 layout h _ (List.mem_of_getElem? hi)
   simp only [Nat.sub_zero] at hc

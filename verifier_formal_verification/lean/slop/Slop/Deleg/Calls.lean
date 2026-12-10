@@ -9,7 +9,9 @@ public import Human.DelegationRuns
 namespace RV
 set_option linter.unusedSimpArgs false
 
-theorem calls_append (ks ks' : List DelegationKind) (s : State) :
+variable {g : RomGeometry}
+
+theorem calls_append (ks ks' : List DelegationKind) (s : State g) :
     calls (ks ++ ks') s = (calls ks s).bind (calls ks') := by
   induction ks generalizing s with
   | nil => rfl
@@ -17,19 +19,19 @@ theorem calls_append (ks ks' : List DelegationKind) (s : State) :
     simp only [List.cons_append, calls]
     cases (Delegation.effect k (s.getReg 10) (s.getReg 11) (s.getReg 12) s.delegationRAM).bind s.applyEffect <;> simp [ih]
 
-theorem calls_replicate_succ (n : Nat) (k : DelegationKind) (s : State) :
+theorem calls_replicate_succ (n : Nat) (k : DelegationKind) (s : State g) :
     calls (.replicate (n + 1) k) s = (calls (.replicate n k) s).bind (calls [k]) := by
   rw [List.replicate_succ', calls_append]
 
-theorem ChangesOnly.refl (s : State) (a : Word) (n : Nat) (r : Reg) : ChangesOnly s s a n r :=
+theorem ChangesOnly.refl (s : State g) (a : Word) (n : Nat) (r : Reg) : ChangesOnly s s a n r :=
   ⟨fun _ _ => rfl, fun _ _ => rfl⟩
 
-theorem ChangesOnly.trans {s t u : State} {a : Word} {n : Nat} {r : Reg} (h1 : ChangesOnly s t a n r)
+theorem ChangesOnly.trans {s t u : State g} {a : Word} {n : Nat} {r : Reg} (h1 : ChangesOnly s t a n r)
     (h2 : ChangesOnly t u a n r) : ChangesOnly s u a n r :=
   ⟨fun b hb => (h2.1 b hb).trans (h1.1 b hb), fun i hi => (h2.2 i hi).trans (h1.2 i hi)⟩
 
 /-- Words outside the changed bytes read the same. -/
-theorem ChangesOnly.readWords {s t : State} {a : Word} {N : Nat} {r : Reg} (h : ChangesOnly s t a N r) (b : Word)
+theorem ChangesOnly.readWords {s t : State g} {a : Word} {N : Nat} {r : Reg} (h : ChangesOnly s t a N r) (b : Word)
     (m : Nat) (hb : b.toNat + 4 * m ≤ 2 ^ 32) (ho : b.toNat + 4 * m ≤ a.toNat ∨ a.toNat + N ≤ b.toNat) :
     RV.readWords t.mem b m = RV.readWords s.mem b m := by
   apply Vector.ext; intro i hi
@@ -37,7 +39,7 @@ theorem ChangesOnly.readWords {s t : State} {a : Word} {N : Nat} {r : Reg} (h : 
   exact read_congr _ _ _ _ fun j hj => h.1 _ (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega)
 
 /-- One call whose writes are aligned words inside `[a, a + N)` in RAM. -/
-theorem calls_one {s : State} {k : DelegationKind} {e : Effect}
+theorem calls_one {s : State g} {k : DelegationKind} {e : Effect}
     (he : Delegation.effect k (s.getReg 10) (s.getReg 11) (s.getReg 12) s.mem = some e) (a : Word) (N : Nat)
     (_hN : a.toNat + N ≤ RAM_END) (hR : e.reg ≠ 0)
     (hw : ∀ aw ∈ e.writes, aw.1.toNat % 4 = 0 ∧ a.toNat ≤ aw.1.toNat ∧
@@ -65,7 +67,7 @@ theorem writesAt_in {n : Nat} (a : Word) (v : Vector Word n) (h2 : a.toNat % 4 =
   obtain ⟨j, hj, e⟩ := writesAt_addr a v (by simp only [RAM_END] at h3; omega) aw h
   omega
 
-theorem readWords_writesAt {n : Nat} (s : State) (a : Word) (v : Vector Word n) (ha : a.toNat + 4 * n ≤ 2 ^ 32) :
+theorem readWords_writesAt {n : Nat} (s : State g) (a : Word) (v : Vector Word n) (ha : a.toNat + 4 * n ≤ 2 ^ 32) :
     RV.readWords (s.storeAll (writesAt a v)).mem a n = v := by
   simpa using readWords_storeAll s [] [] a v ha (by simp)
 
@@ -79,7 +81,7 @@ theorem readWords_sub (mem : Word → BitVec 8) (a : Word) (n i m : Nat) (h : i 
   apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
 
 theorem calls_run : CallsRun := by
-  intro ks
+  intro g ks
   induction ks with
   | nil => intro s t _ _ _ h; exact h
   | cons k ks ih =>
@@ -95,7 +97,7 @@ theorem calls_run : CallsRun := by
     obtain ⟨-, pc1, -, -⟩ := applyEffect_some ha
     have hrom1 : s1.rom = s.rom := step_rom hstep
     have hpc1 : s1.pc.toNat = s.pc.toNat + 4 := by
-      rw [pc1, BitVec.toNat_add]; simp only [ROM_END] at hrom; simp; omega
+      rw [pc1, BitVec.toNat_add]; have := rom_end_le g; simp; omega
     rw [List.length_cons, run_succ, hstep, Option.bind_some]
     refine ih s1 t (by omega) (by omega) (fun i hi => ?_) h2
     have hw' := hw (i + 1) (by simp; omega)
@@ -103,6 +105,6 @@ theorem calls_run : CallsRun := by
     rw [← hw', hrom1]
     congr 2
     apply BitVec.eq_of_toNat_eq
-    simp only [BitVec.toNat_add, BitVec.toNat_ofNat, hpc1]; simp only [ROM_END] at hrom; omega
+    simp only [BitVec.toNat_add, BitVec.toNat_ofNat, hpc1]; have := rom_end_le g; omega
 
 end RV

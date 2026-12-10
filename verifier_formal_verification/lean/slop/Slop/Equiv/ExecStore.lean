@@ -6,13 +6,14 @@ to Sail's memory; registers unchanged. -/
 open Sail SailRV32 SailRV32.Functions Human
 
 namespace Slop.Equiv
-variable {next : BitVec 32}
+
+variable {g : RV.RomGeometry} {next : BitVec 32}
 set_option maxHeartbeats 400000
 set_option maxRecDepth 1000000
 
-theorem exec_store (σ : SailState) (hs : Airbender.Configured σ) (rs2 rs1 : BitVec 5) (x : BitVec 12) (n : Nat)
+theorem exec_store (σ : SailState) (hs : Airbender.Configured g σ) (rs2 rs1 : BitVec 5) (x : BitVec 12) (n : Nat)
     (hn : n = 1 ∨ n = 2 ∨ n = 4) (ha : (xget σ rs1 + x.signExtend 32).toNat % n = 0)
-    (h1 : Airbender.RAM_START ≤ (xget σ rs1 + x.signExtend 32).toNat)
+    (h1 : Airbender.RAM_START g ≤ (xget σ rs1 + x.signExtend 32).toNat)
     (h2 : (xget σ rs1 + x.signExtend 32).toNat + n ≤ Airbender.RAM_END) :
     runSail (Airbender.execute next (Airbender.toSail (.store n rs2 rs1 (x.signExtend 32)))) σ =
       .ok RETIRE_SUCCESS

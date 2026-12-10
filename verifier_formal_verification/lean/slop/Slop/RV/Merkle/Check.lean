@@ -23,14 +23,14 @@ theorem pathInput_eq (root : Vector Word 8) (path : List MerkleStep) :
 
 theorem merkle_check_run (A : Word) (codeS : List Word) (calleesS : List (Word × List Word)) (FS al len : Nat)
     (hS : ImplementsAtW (A + 0x1bc#32) codeS calleesS FS (merklePre al len) len merklePost)
-    (s0 : State) (F : Nat) (root : Vector Word 8) (path : List MerkleStep) (rest : List Word)
-    (hpc : s0.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * 111 + 0x21c + 24 ≤ ROM_END)
-    (hSr : (A + 0x1bc#32).toNat + 4 * codeS.length ≤ ROM_END)
-    (hcalr : ∀ c ∈ calleesS, c.1.toNat + 4 * c.2.length ≤ ROM_END)
+    (s0 : State .regular) (F : Nat) (root : Vector Word 8) (path : List MerkleStep) (rest : List Word)
+    (hpc : s0.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * 111 + 0x21c + 24 ≤ ROM_END .regular)
+    (hSr : (A + 0x1bc#32).toNat + 4 * codeS.length ≤ ROM_END .regular)
+    (hcalr : ∀ c ∈ calleesS, c.1.toNat + 4 * c.2.length ≤ ROM_END .regular)
     (hcode : CodeAt s0 A Code.merkle_check) (herr : CodeAt s0 (A + 0x3d4#32) Code.finish_error)
     (hcS : CodeAt s0 (A + 0x1bc#32) codeS) (hcal : ∀ c ∈ calleesS, CodeAt s0 c.1 c.2)
     (hMal : MERKLE.toNat % al = 0) (hlen : len ≤ 256) (hlen32 : 32 ≤ len) (hF : 96 + FS ≤ F) (hF2 : 112 ≤ F)
-    (hsp0 : ROM_END + F ≤ (s0.getReg 2#5).toNat) (hsp0' : (s0.getReg 2#5).toNat ≤ 0x1400000)
+    (hsp0 : ROM_END .regular + F ≤ (s0.getReg 2#5).toNat) (hsp0' : (s0.getReg 2#5).toNat ≤ 0x1400000)
     (hsp16 : (s0.getReg 2#5).toNat % 16 = 0) (hra : (s0.getReg 1#5).toNat % 4 = 0)
     (hlf : (s0.getReg 10#5).toNat % 4 = 0) (hlf1 : (s0.getReg 2#5).toNat ≤ (s0.getReg 10#5).toNat)
     (_hlf2 : (s0.getReg 10#5).toNat + 32 ≤ MERKLE.toNat ∨ MERKLE.toNat + len ≤ (s0.getReg 10#5).toNat)
@@ -39,7 +39,7 @@ theorem merkle_check_run (A : Word) (codeS : List Word) (calleesS : List (Word �
     ∃ m T, run m s0 = some T ∧
       McFinal s0 F len (merkleRoot (readWords s0.mem (s0.getReg 10#5) 8) path) root rest T := by
   have hL : Code.merkle_check.length = 111 := by decide +kernel
-  have hromL : A.toNat + 4 * Code.merkle_check.length ≤ ROM_END := by
+  have hromL : A.toNat + 4 * Code.merkle_check.length ≤ ROM_END .regular := by
     rw [hL]; simp only [ROM_END] at hrom ⊢; omega
   have hsp0r := hsp0
   simp only [ROM_END] at hsp0r

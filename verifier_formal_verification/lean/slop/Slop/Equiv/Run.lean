@@ -4,7 +4,7 @@ import Slop.Equiv.Regs
 import Slop.Equiv.NormAttr
 import Slop.Sail.KernelRfl
 
-/-! `sail_run hs`: walk a goal `runSail M σ = r` through Sail code on an Airbender state (`hs : Configured σ`).
+/-! `sail_run hs`: walk a goal `runSail M σ = r` through Sail code on an Airbender state (`hs : Configured g σ`).
 At each step it first tries to evaluate the whole rest in the kernel (`oracle_run`: fixed registers only);
 otherwise it takes one step at the head: `pure`/bind/`if` with a closed condition, register reads and writes
 (the `Configured` proof is carried across writes to volatile registers), `currentlyEnabled`, `SailME.run`, or unfolding
@@ -16,7 +16,9 @@ open Sail Sail.ArchSem SailRV32 SailRV32.Functions Human
 
 namespace Slop.Equiv
 
-theorem oracle_run_eq {α : Type} {σ : SailState} (hs : Airbender.Configured σ) (m : SailM α) (a : α) {r}
+variable {g : RV.RomGeometry}
+
+theorem oracle_run_eq {α : Type} {σ : SailState} (hs : Airbender.Configured g σ) (m : SailM α) (a : α) {r}
     (h : runOracle knownDemo (fun _ => none) m = some a) (hr : EStateM.Result.ok a σ = r) : runSail m σ = r := by
   rw [oracle_run hs m a h]; exact hr
 
@@ -39,13 +41,13 @@ theorem run_bind_ok2 {α β : Type} (m : SailM α) (f : α → SailM β) (σ σ'
     (hm : runSail m σ = .ok a σ') (h : runSail (f a) σ' = r) : runSail (m >>= f) σ = r := by
   rw [Slop.runF_bind_ok m f σ σ' a hm]; exact h
 
-theorem sys_xset {σ : SailState} (hs : Airbender.Configured σ) (i : BitVec 5) (v : BitVec 32) : Airbender.Configured (xset σ i v) := by
+theorem sys_xset {σ : SailState} (hs : Airbender.Configured g σ) (i : BitVec 5) (v : BitVec 32) : Airbender.Configured g (xset σ i v) := by
   intro r hr
   rw [xset_regs σ i v r (by refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (intro h; subst h; simp [Airbender.writtenByProgram] at hr))]
   exact hs r hr
 
-theorem sys_of_regs {σ σ' : SailState} (hs : Airbender.Configured σ) (h : σ'.regs = σ.regs) : Airbender.Configured σ' := by
+theorem sys_of_regs {σ σ' : SailState} (hs : Airbender.Configured g σ) (h : σ'.regs = σ.regs) : Airbender.Configured g σ' := by
   intro r hr; rw [h]; exact hs r hr
 
 theorem run_memRead_bind {β γ : Type} (req : MemRequest)
@@ -58,8 +60,8 @@ theorem run_memRead_bind {β γ : Type} (req : MemRequest)
   exact h
 
 /-- Reading a register that is as after reset, whose reset value `v` is known. -/
-theorem run_readReg_bind_sys {β : Type} {σ : SailState} (hs : Airbender.Configured σ) (r : Register)
-    (hv : Airbender.writtenByProgram r = false) (v : RegisterType r) (hr : Airbender.resetState.regs r = v)
+theorem run_readReg_bind_sys {β : Type} {σ : SailState} (hs : Airbender.Configured g σ) (r : Register)
+    (hv : Airbender.writtenByProgram r = false) (v : RegisterType r) (hr : (Airbender.resetState g).regs r = v)
     (f : RegisterType r → SailM β) {res} (h : runSail (f v) σ = res) : runSail (readReg r >>= f) σ = res := by
   rw [Slop.runF_bind, Slop.runF_readReg, hs r hv, hr]; exact h
 
@@ -274,7 +276,7 @@ partial def sailRunLoop (side : Option Syntax) (lemmas : Array Expr) (g0 : MVarI
     -- 1. the whole rest, by the kernel (never while the reset state is mentioned: it would be re-evaluated)
     if wholeRest && wait == 0 && !M.containsConst (· == ``Airbender.resetState) then
       if let some (v, pf) ← g.withContext (oracleValue M) then
-        g ← g.withContext (step1 g ``oracle_run_eq #[none, σ, hs, M, v, r, pf])
+        g ← g.withContext (step1 g ``oracle_run_eq #[none, none, σ, hs, M, v, r, pf])
         return (g, hs, "done (kernel)")
       wait := backoff; backoff := backoff * 2
     else wait := wait - 1
@@ -322,13 +324,15 @@ partial def sailRunLoop (side : Option Syntax) (lemmas : Array Expr) (g0 : MVarI
         let reg := m'.appArg!
         -- a register as after reset with a `sail_norm` value (e.g. the privilege is `Machine`): use the value
         let known ← g.withContext do
-          let r0 ← mkAppM ``Human.SailState.regs #[mkConst ``Airbender.resetState, reg]
+          -- the ROM geometry `g` of `hs : Configured g σ`
+          let geo := (← whnfR (← inferType hs)).getArg! 0
+          let r0 ← mkAppM ``Human.SailState.regs #[mkApp (mkConst ``Airbender.resetState) geo, reg]
           let some (v, hr) ← normExpr r0 | return none
           if v.containsConst (· == ``Airbender.resetState) then return none
           let hv ← try kernelDecide (← mkEq (← mkAppM ``Airbender.writtenByProgram #[reg]) (toExpr false)) catch _ => return none
           return some (v, hv, hr)
         if let some (v, hv, hr) := known then
-          g ← g.withContext (step1 g ``run_readReg_bind_sys #[none, none, hs, reg, hv, v, hr, f, r]); continue
+          g ← g.withContext (step1 g ``run_readReg_bind_sys #[none, none, none, hs, reg, hv, v, hr, f, r]); continue
         g ← g.withContext (step1 g ``run_readReg_bind #[none, reg, f, σ, r]); continue
       if m'.isAppOf ``writeReg then
         let (reg, v) := (m'.getArg! (m'.getAppNumArgs - 2), m'.appArg!)

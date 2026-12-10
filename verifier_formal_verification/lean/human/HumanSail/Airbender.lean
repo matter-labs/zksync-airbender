@@ -38,22 +38,22 @@ def region (base size : Nat) (readable writable executable : Bool) : PMA_Region 
     supports_pte_read := false, supports_pte_write := false,
     misaligned_atomicity_granule_size_exp := 0, vector_misaligned_atomicity_granule_size_exp := 0 }
 
-/-- Memory map: ROM `[0, 2^22)` holds the program, RAM `[2^22, 2^32)`. Nothing else.
-The same map as our spec's (`RV.ROM_END`, `RV.RAM_END` in `Human/RV32.lean`). -/
-def RAM_START : Nat := RV.ROM_END
+/-- Memory map of the machine with ROM geometry `g`: ROM `[0, ROM_END g)` holds the program, RAM `[ROM_END g, 2^32)`.
+Nothing else. The same map as our spec's (`RV.ROM_END`, `RV.RAM_END` in `Human/State.lean`). -/
+def RAM_START (g : RV.RomGeometry) : Nat := RV.ROM_END g
 def RAM_END   : Nat := RV.RAM_END
-def memoryMap : List PMA_Region :=
-  [ region 0         RAM_START               (readable := true) (writable := false) (executable := true),
-    region RAM_START (RAM_END - RAM_START)   (readable := true) (writable := true)  (executable := false) ]
+def memoryMap (g : RV.RomGeometry) : List PMA_Region :=
+  [ region 0             (RAM_START g)           (readable := true) (writable := false) (executable := true),
+    region (RAM_START g) (RAM_END - RAM_START g) (readable := true) (writable := true)  (executable := false) ]
 
 /-- Sail's own initialisation and reset (all registers at their defaults, memory 0). -/
 noncomputable def sailResetRun :=
   runSail (do sail_model_init (); init_model "") { regs := fun r => by cases r <;> exact default, mem := fun _ => 0, cycles := 0 }
 
-/-- The state after reset, with Airbender's `misa` and memory map. -/
-noncomputable def resetState : SailState :=
+/-- The state after reset, with Airbender's `misa` and the memory map of ROM geometry `g`. -/
+noncomputable def resetState (g : RV.RomGeometry) : SailState :=
   let σ := match sailResetRun with | .ok _ σ => σ | .error _ σ => σ
-  (σ.set .misa misa).set .pma_regions memoryMap
+  (σ.set .misa misa).set .pma_regions (memoryMap g)
 
 /-- The registers a program can change: x1..x31 and the PC (plus Sail's bookkeeping `nextPC` and counters). -/
 def writtenByProgram : Register → Bool
@@ -62,9 +62,10 @@ def writtenByProgram : Register → Bool
   | .x29 | .x30 | .x31 | .PC | .nextPC | .minstret | .minstret_increment => true
   | _ => false
 
-/-- A state of the Airbender machine: every register a program never writes (privilege, `misa`, `mstatus`,
-memory map, …) is as after reset. -/
-def Configured (σ : SailState) : Prop := ∀ r, writtenByProgram r = false → σ.regs r = resetState.regs r
+/-- A state of the Airbender machine with ROM geometry `g`: every register a program never writes (privilege, `misa`,
+`mstatus`, memory map, …) is as after reset. -/
+def Configured (g : RV.RomGeometry) (σ : SailState) : Prop :=
+  ∀ r, writtenByProgram r = false → σ.regs r = (resetState g).regs r
 
 /-! ## The Sail model as generated
 
@@ -183,32 +184,35 @@ store that only delegations reach (`Human/State.lean`). -/
 abbrev Shadow := RV.Word → BitVec 8
 
 /-- RAM as a delegation sees it: shadow RAM below `ROM_END`, Sail's memory above. -/
-noncomputable def ramView (σ : SailState) (shadow : Shadow) : RV.Word → BitVec 8 :=
-  fun a => if a.toNat < RV.ROM_END then shadow a else σ.mem a.toNat
+noncomputable def ramView (g : RV.RomGeometry) (σ : SailState) (shadow : Shadow) : RV.Word → BitVec 8 :=
+  fun a => if a.toNat < RV.ROM_END g then shadow a else σ.mem a.toNat
 
 /-- A delegation call's effect (as `RV.State.applyEffect`): the words written to RAM (shadow RAM below `ROM_END`,
 Sail's memory above), the register, the next PC; no next state unless every write is an aligned word. -/
-noncomputable def applyEffect (σ : SailState) (shadow : Shadow) (e : RV.Effect) : Option (SailState × Shadow) :=
+noncomputable def applyEffect (g : RV.RomGeometry) (σ : SailState) (shadow : Shadow) (e : RV.Effect) :
+    Option (SailState × Shadow) :=
   if e.writes.all fun aw => decide (RV.aligned aw.1 4) then
-    let ram := (({ pc := 0, regFile := fun _ => 0, rom := fun _ => 0, mem := ramView σ shadow } : RV.State).storeAll
+    let ram := (({ pc := 0, regFile := fun _ => 0, rom := fun _ => 0, mem := ramView g σ shadow } : RV.State g).storeAll
       e.writes).mem
-    let σ₁ : SailState := { σ with mem := fun n => if RV.ROM_END ≤ n ∧ n < 2 ^ 32 then ram (BitVec.ofNat 32 n) else σ.mem n }
+    let σ₁ : SailState :=
+      { σ with mem := fun n => if RV.ROM_END g ≤ n ∧ n < 2 ^ 32 then ram (BitVec.ofNat 32 n) else σ.mem n }
     let σ₂ := match runSail (wX_bits (.Regidx e.reg) e.val) σ₁ with | .ok _ σ' => σ' | .error _ σ' => σ'
     let pc' := σ.regs .PC + 4
-    some (((σ₂.set .PC pc').set .nextPC pc'), fun a => if a.toNat < RV.ROM_END then ram a else shadow a)
+    some (((σ₂.set .PC pc').set .nextPC pc'), fun a => if a.toNat < RV.ROM_END g then ram a else shadow a)
   else none
 
 /-- Airbender's delegations are custom circuits with nothing in Sail to compare against (there `csrrw x0, <csr>, x0`
 is an illegal instruction), so the machine runs our definition (`RV.Delegation`, `Human/Delegations.lean`) on RAM
 (`ramView`). `none`: the instruction at the PC is not a delegation call. -/
-noncomputable def delegation (σ : SailState) (shadow : Shadow) : Option (Option (SailState × Shadow)) :=
+noncomputable def delegation (g : RV.RomGeometry) (σ : SailState) (shadow : Shadow) :
+    Option (Option (SailState × Shadow)) :=
   let pc := σ.regs .PC
   let mem : RV.Word → BitVec 8 := fun a => σ.mem a.toNat
-  if pc.toNat % 4 = 0 ∧ pc.toNat + 4 ≤ RAM_START then
+  if pc.toNat % 4 = 0 ∧ pc.toNat + 4 ≤ RAM_START g then
     match RV.decode (RV.read mem pc 4) with
     | some (.delegate k) =>
-        some ((RV.Delegation.effect k (getReg σ 10) (getReg σ 11) (getReg σ 12) (ramView σ shadow)).bind
-          (applyEffect σ shadow))
+        some ((RV.Delegation.effect k (getReg σ 10) (getReg σ 11) (getReg σ 12) (ramView g σ shadow)).bind
+          (applyEffect g σ shadow))
     | _ => none
   else none
 
@@ -231,10 +235,10 @@ noncomputable def sailStep (next : BitVec 32) : SailM (Option Bool) := do
     tick_pc ()
     pure (some instr.readsInput)
 
-/-- One step of the machine: a delegation call, or one Sail instruction (no next state for an input read once the
-input is used up). -/
-noncomputable def step (m : Machine) : Option Machine :=
-  match delegation m.sail m.shadow with
+/-- One step of the machine with ROM geometry `g`: a delegation call, or one Sail instruction (no next state for an
+input read once the input is used up). -/
+noncomputable def step (g : RV.RomGeometry) (m : Machine) : Option Machine :=
+  match delegation g m.sail m.shadow with
   | some r => r.map fun (σ', shadow') => ⟨σ', shadow', m.input⟩
   | none =>
     match runSail (sailStep (m.input.headD 0)) m.sail, m.input with

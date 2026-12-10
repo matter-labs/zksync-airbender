@@ -23,9 +23,9 @@ set_option linter.unusedSimpArgs false
 
 /-- `zksync_os_finish_error` (its code at `Aerr`, 16 free bytes below `sp`): the run reaches its
 `csrrw x0, cycle, x0`. -/
-theorem finish_error_stuck (S : State) (Aerr : Word) (hpc : S.pc = Aerr) (hAerr : Aerr.toNat % 4 = 0)
-    (hAerrr : Aerr.toNat + 24 ≤ ROM_END) (herr : CodeAt S Aerr Code.finish_error)
-    (hsp1 : ROM_END + 16 ≤ (S.getReg 2#5).toNat)
+theorem finish_error_stuck (S : State .regular) (Aerr : Word) (hpc : S.pc = Aerr) (hAerr : Aerr.toNat % 4 = 0)
+    (hAerrr : Aerr.toNat + 24 ≤ ROM_END .regular) (herr : CodeAt S Aerr Code.finish_error)
+    (hsp1 : ROM_END .regular + 16 ≤ (S.getReg 2#5).toNat)
     (hsp3 : (S.getReg 2#5).toNat % 16 = 0) :
     ∃ n T, run n S = some T ∧ AtFinishError T := by
   have hL : Code.finish_error.length = 6 := by decide +kernel
@@ -60,7 +60,7 @@ theorem read_above_frame (m : Word → BitVec 8) (sp b v0 v1 v2 v3 v4 v5 v6 v7 v
 
 /-- `MERKLE`'s eight words equal `root` iff the computed comparison (the root registers against the words at
 `s10 + 256`, `s10 = MERKLE - 0x100`) holds. -/
-theorem exit_mroot (E : State) (root : Vector Word 8) (h26 : E.getReg 26#5 = 0x1401000#32)
+theorem exit_mroot (E : State .regular) (root : Vector Word 8) (h26 : E.getReg 26#5 = 0x1401000#32)
     (r0 : E.getReg 25#5 = root[0]) (r1 : E.getReg 24#5 = root[1]) (r2 : E.getReg 23#5 = root[2])
     (r3 : E.getReg 22#5 = root[3]) (r4 : E.getReg 20#5 = root[4]) (r5 : E.getReg 21#5 = root[5])
     (r6 : E.getReg 19#5 = root[6]) (r7 : E.getReg 18#5 = root[7]) :
@@ -99,7 +99,7 @@ theorem exit_read_frame (m m' : Word → BitVec 8) (sp k : Word) (hk : 16 ≤ k.
   read_congr2 m m' _ _ 4 (fun j hj => h _ (by bv_omega) (by bv_omega))
 
 /-- One callee-saved register restored from the frame (a load at `sp + k`, `sp` as at the start). -/
-theorem exit_restore (S7 S8 E s0 : State) (r : Reg) (k k' : Word) (hk : 16 ≤ k.toNat) (hk2 : k.toNat + 4 ≤ 96)
+theorem exit_restore (S7 S8 E s0 : State .regular) (r : Reg) (k k' : Word) (hk : 16 ≤ k.toNat) (hk2 : k.toNat + 4 ≤ 96)
     (hsp : (E.getReg 2#5).toNat + 96 ≤ 2 ^ 32) (hsp7 : S7.getReg 2#5 = E.getReg 2#5)
     (hfr : ∀ a : Word, (E.getReg 2#5).toNat + 16 ≤ a.toNat → a.toNat < (E.getReg 2#5).toNat + 96 → S7.mem a = E.mem a)
     (hload : S8.getReg r = read S7.mem (S7.getReg 2#5 + k) 4)
@@ -107,11 +107,11 @@ theorem exit_restore (S7 S8 E s0 : State) (r : Reg) (k k' : Word) (hk : 16 ≤ k
     S8.getReg r = s0.getReg r := by
   rw [hload, hsp7, exit_read_frame E.mem S7.mem (E.getReg 2#5) k hk hk2 hsp hfr, hkk, hv]
 
-theorem mc_exit (s0 E : State) (A : Word) (F len : Nat) (root : Vector Word 8) (rest : List Word)
-    (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * 111 + 0x21c + 24 ≤ ROM_END)
+theorem mc_exit (s0 E : State .regular) (A : Word) (F len : Nat) (root : Vector Word 8) (rest : List Word)
+    (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * 111 + 0x21c + 24 ≤ ROM_END .regular)
     (hcode : CodeAt E A Code.merkle_check) (herr : CodeAt E (A + 0x3d4#32) Code.finish_error)
     (hpc : E.pc = A + 272#32) (fr : MFrame s0 F len root E)
-    (hin : E.input = rest) (hF : 112 ≤ F) (hsp0 : ROM_END + F ≤ (s0.getReg 2#5).toNat)
+    (hin : E.input = rest) (hF : 112 ≤ F) (hsp0 : ROM_END .regular + F ≤ (s0.getReg 2#5).toNat)
     (hsp0' : (s0.getReg 2#5).toNat ≤ 0x1400000) (hsp16 : (s0.getReg 2#5).toNat % 16 = 0)
     (hra : (s0.getReg 1#5).toNat % 4 = 0) :
     ∃ m T, run m E = some T ∧ McFinal s0 F len (readWords E.mem MERKLE 8) root rest T := by
@@ -119,7 +119,7 @@ theorem mc_exit (s0 E : State) (A : Word) (F len : Nat) (root : Vector Word 8) (
     hmE, -⟩ := fr
   have hL : Code.merkle_check.length = 111 := by decide +kernel
   simp only [ROM_END] at hrom hsp0
-  have hromL : A.toNat + 4 * Code.merkle_check.length ≤ ROM_END := by rw [hL]; simp only [ROM_END]; omega
+  have hromL : A.toNat + 4 * Code.merkle_check.length ≤ ROM_END .regular := by rw [hL]; simp only [ROM_END]; omega
   have h2s : E.getReg 2#5 + 96#32 = s0.getReg 2#5 := by rw [h2]; bv_omega
   have hEn : (E.getReg 2#5).toNat + 96 = (s0.getReg 2#5).toNat := by rw [← h2s]; bv_omega
   have h26n : (E.getReg 26#5).toNat = 0x1401000 := by rw [h26]; rfl

@@ -14,7 +14,7 @@ set_option maxHeartbeats 400000
 
 /-- From reset (`pc = 0`, any registers): enters `main` with `sp = 0x13ffff0` (two words saved just above it),
 `ra` aligned, memory unchanged outside `[0x13ffff8, 0x1400000)`. -/
-theorem start_run (S : State) (hpc : S.pc = 0) (hc : CodeAt S 0 Code.start) :
+theorem start_run (S : State .regular) (hpc : S.pc = 0) (hc : CodeAt S 0 Code.start) :
     ∃ m S', run m S = some S' ∧ S'.pc = 0x38#32 ∧ S'.getReg 2#5 = 0x13ffff0#32 ∧ (S'.getReg 1#5).toNat % 4 = 0 ∧
       (∀ a : Word, a.toNat < 0x13ffff8 ∨ 0x1400000 ≤ a.toNat → S'.mem a = S.mem a) := by
   rv_code_facts hc Code.start

@@ -18,7 +18,7 @@ theorem memcpy_length : Code.memcpy.length = 1676 := rfl
 /-- One iteration of `memcpy`'s 64-byte loop (`memcpy + 0x58` up to its back-branch at `+0xe4`): 64 bytes from
 `q` (`a1`) to `p` (`a3`); `a1`, `a3` advance by 64, `a2` decreases by 64; registers other than `a1`, `a2`, `a3`, `a5`
 unchanged. -/
-theorem memcpy_iter (A : Word) (S : State) (p q r : Word)
+theorem memcpy_iter (A : Word) (S : State .regular) (p q r : Word)
     (hA : A.toNat % 4 = 0) (hAr : A.toNat + 4 * 1676 ≤ 4194304)
     (hcode : CodeAt S A Code.memcpy) (hpc : S.pc = A + 88#32) (h11 : S.getReg 11#5 = q) (h13 : S.getReg 13#5 = p)
     (h12 : S.getReg 12#5 = r)

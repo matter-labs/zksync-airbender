@@ -9,22 +9,24 @@ as (`readWords_storeAll`) and that other words keep their value (`read_storeAll_
 
 namespace RV
 
-theorem step_delegate (s t : State) (w : Word) (k : DelegationKind) (e : Effect)
-    (hpc : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 4 ≤ ROM_END) (hw : read s.rom s.pc 4 = w)
+variable {g : RomGeometry}
+
+theorem step_delegate (s t : State g) (w : Word) (k : DelegationKind) (e : Effect)
+    (hpc : s.pc.toNat % 4 = 0) (hrom : s.pc.toNat + 4 ≤ ROM_END g) (hw : read s.rom s.pc 4 = w)
     (hd : decode w = some (.delegate k))
     (he : Delegation.effect k (s.getReg 10) (s.getReg 11) (s.getReg 12) s.delegationRAM = some e)
     (ht : s.applyEffect e = some t) : step s = some t := by
   rw [step_fetch s w hpc hrom hw, hd, Option.bind_some]
   simp only [exec, he, Option.bind_some, ht]
 
-theorem storeAll_append (s : State) (ws ws' : List (Word × Word)) :
+theorem storeAll_append (s : State g) (ws ws' : List (Word × Word)) :
     s.storeAll (ws ++ ws') = (s.storeAll ws).storeAll ws' := by
   induction ws generalizing s with
   | nil => rfl
   | cons w ws ih => exact ih _
 
 /-- A word no write touches keeps its value. -/
-theorem read_storeAll_other (s : State) (ws : List (Word × Word)) (b : Word) (hb : b.toNat + 4 ≤ 2 ^ 32)
+theorem read_storeAll_other (s : State g) (ws : List (Word × Word)) (b : Word) (hb : b.toNat + 4 ≤ 2 ^ 32)
     (h : ∀ aw ∈ ws, aw.1.toNat + 4 ≤ 2 ^ 32 ∧ (aw.1.toNat + 4 ≤ b.toNat ∨ b.toNat + 4 ≤ aw.1.toNat)) :
     read (s.storeAll ws).mem b 4 = read s.mem b 4 := by
   induction ws generalizing s with
@@ -44,7 +46,7 @@ theorem writesAt_addr {n : Nat} (a : Word) (v : Vector Word n) (ha : a.toNat + 4
   exact ⟨j, j.isLt, by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega⟩
 
 /-- The words of `writesAt a v`, when no later write touches them, read back as `v`. -/
-theorem readWords_storeAll {n : Nat} (s : State) (pre rest : List (Word × Word)) (a : Word) (v : Vector Word n)
+theorem readWords_storeAll {n : Nat} (s : State g) (pre rest : List (Word × Word)) (a : Word) (v : Vector Word n)
     (ha : a.toNat + 4 * n ≤ 2 ^ 32)
     (hrest : ∀ aw ∈ rest, aw.1.toNat + 4 ≤ 2 ^ 32 ∧ (aw.1.toNat + 4 ≤ a.toNat ∨ a.toNat + 4 * n ≤ aw.1.toNat)) :
     readWords (s.storeAll (pre ++ writesAt a v ++ rest)).mem a n = v := by
@@ -60,7 +62,7 @@ theorem readWords_storeAll {n : Nat} (s : State) (pre rest : List (Word × Word)
     rw [List.map_append, List.drop_eq_getElem_cons (by simpa using hi)]
     simp [hf]
   rw [split, List.append_assoc, List.append_assoc, storeAll_append, storeAll_append, List.cons_append,
-    show ∀ (t : State) x xs, t.storeAll (x :: xs) = (t.store x.1 x.2 4).storeAll xs from fun _ _ _ => rfl,
+    show ∀ (t : State g) x xs, t.storeAll (x :: xs) = (t.store x.1 x.2 4).storeAll xs from fun _ _ _ => rfl,
     read_storeAll_other _ _ _ (by omega)]
   · exact read_write_same4 _ _ _
   · intro aw hm
@@ -77,14 +79,14 @@ theorem readWords_storeAll {n : Nat} (s : State) (pre rest : List (Word × Word)
       omega
     · have := hrest aw hm; rw [hai]; omega
 
-theorem storeAll_pc_regs (s : State) (ws : List (Word × Word)) :
+theorem storeAll_pc_regs (s : State g) (ws : List (Word × Word)) :
     (s.storeAll ws).pc = s.pc ∧ (s.storeAll ws).regFile = s.regFile := by
   induction ws generalizing s with
   | nil => exact ⟨rfl, rfl⟩
   | cons w ws ih => exact ih _
 
 /-- The machine state after an effect. -/
-theorem applyEffect_some {s t : State} {e : Effect} (h : s.applyEffect e = some t) :
+theorem applyEffect_some {s t : State g} {e : Effect} (h : s.applyEffect e = some t) :
     t.mem = (s.storeAll e.writes).mem ∧ t.pc = s.pc + 4 ∧ t.input = s.input ∧
       ∀ r, t.getReg r = if r = e.reg ∧ r ≠ 0 then e.val else s.getReg r := by
   have hi := applyEffect_input h

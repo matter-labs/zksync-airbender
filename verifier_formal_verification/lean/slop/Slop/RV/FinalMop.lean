@@ -21,7 +21,7 @@ open Spec
 
 set_option maxHeartbeats 400000 in
 set_option maxRecDepth 1000000 in
-theorem program_correct_mop_run (s : State) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8)
+theorem program_correct_mop_run (s : State .regular) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (root : Vector Word 8)
     (path : List MerkleStep) (rest : List Word) (hpc : s.pc = 0)
     (himg : ImageLoaded ImageMop.bytes s) (hram : RamZero s)
     (hin : s.input = x :: y0 :: y1 :: y2 :: y3 :: v0 :: v1 :: v2 :: v3 :: (pathInput root path ++ rest))
@@ -41,7 +41,7 @@ theorem program_correct_mop_run (s : State) (x y0 y1 y2 y3 v0 v1 v2 v3 : Word) (
       W.rom = s.rom) ∧
     (¬ (claimOK #v[x, y0, y1, y2, y3] #v[v0, v1, v2, v3] ∧ pathOK #v[x, y0, y1, y2, y3] root path) →
       ∃ m W, run m s = some W ∧ AtFinishError W) := by
-  have hs : ImageMop.bytes.size ≤ ROM_END := fits_mop
+  have hs : ImageMop.bytes.size ≤ ROM_END .regular := fits_mop
   have cStart := codeAt_of_linked himg hs linked_mop 0 rfl
   have cMain := codeAt_of_linked himg hs linked_mop 1 rfl
   have cInit := codeAt_of_linked himg hs linked_mop 18 rfl

@@ -16,7 +16,7 @@ set_option maxHeartbeats 400000
 /-- riscv_common's `zksync_os_finish_success_extended` (at `A`), with `a0` pointing to the 16-word output array
 (at `sp + 8`, as `zksync_os_finish_success` calls it): loads the words into `x10 … x25` and reaches its final
 self-jump (`A + 0x80`). -/
-theorem finish_extended_run (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 0x84 ≤ 4194304) (S : State)
+theorem finish_extended_run (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 0x84 ≤ 4194304) (S : State .regular)
     (hc : CodeAt S A Code.finish_success_extended)
     (hpc : S.pc = A) (h10 : S.getReg 10#5 = S.getReg 2#5 + 8#32)
     (r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 : Word)

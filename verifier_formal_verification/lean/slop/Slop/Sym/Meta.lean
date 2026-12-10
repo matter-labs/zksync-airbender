@@ -29,7 +29,7 @@ deriving instance ToExpr for RV.Sym.SState
 deriving instance ToExpr for RV.Sym.Tree
 
 /-- Some state, for facts that hold in every context. -/
-def State0 : State := { pc := 0, regFile := fun _ => 0, rom := fun _ => 0, mem := fun _ => 0 }
+def State0 : State .regular := { pc := 0, regFile := fun _ => 0, rom := fun _ => 0, mem := fun _ => 0 }
 
 theorem symRun_append_eq {a b : List Instr} {σ σ1 σ2 : SState} (h1 : symRun a σ = some σ1)
     (h2 : symRun b σ1 = some σ2) : symRun (a ++ b) σ = some σ2 := by
@@ -48,7 +48,7 @@ theorem val_const {p : Pool} (hw : p.WF) (c : Ctx) (i : Nat) (w : Word) (hi : i 
     (h : nodeAt p i = .const w) : p.val c i = w := by
   rw [(nodeAt_spec c p hw i hi).2, h]; rfl
 
-theorem load_val (instrs : List Instr) (σ : SState) (hrun : symRun instrs initState = some σ) (S : State)
+theorem load_val (instrs : List Instr) (σ : SState) (hrun : symRun instrs initState = some σ) (S : State .regular)
     (i b : Nat) (k : Word) (sg : Bool) (hb : b < 32) (hi : i < σ.pool.len) (h : nodeAt σ.pool i = .load 4 sg b k) :
     σ.pool.val (ctxOf S) i = read S.mem (S.getReg (BitVec.ofNat 5 b) + k) 4 := by
   obtain ⟨-, he, -⟩ := symRun_mono (ctxOf S) instrs S initState σ (rel_init S) condsOK_init hrun
@@ -217,7 +217,7 @@ elab "sym_generalize" : tactic => Tactic.withMainContext do
   let (_, g') ← g.generalize args
   Tactic.replaceMainGoal [g']
 
-theorem getReg_x0 (S : State) : S.getReg (BitVec.ofNat 5 0) = 0#32 := by rfl
+theorem getReg_x0 (S : State .regular) : S.getReg (BitVec.ofNat 5 0) = 0#32 := by rfl
 
 /-- The side goals of `returnsW_of_sym` about regions (`hR`, `hA`, `hdst`): unfolded to linear arithmetic over the
 initial registers, for `omega` with the caller's hypotheses. -/

@@ -59,6 +59,6 @@ set_option maxRecDepth 100000 in
 theorem linked_plain : linkedFrom Image.bytes.toList 0 layoutPlain = true := by decide +kernel
 
 /-- The image fits in ROM. -/
-theorem fits_plain : Image.bytes.size ≤ ROM_END := by decide +kernel
+theorem fits_plain : Image.bytes.size ≤ ROM_END .regular := by decide +kernel
 
 end RV

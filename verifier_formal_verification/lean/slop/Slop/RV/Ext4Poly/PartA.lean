@@ -23,9 +23,9 @@ theorem word86 (h : 86 < Code.ext4_poly.length) : Code.ext4_poly[86]'h = 0x81dff
 /-- After block A and the `jal`: at `ext4_horner` (`A - 0x68c`) with its arguments (`out = sp - 44`, the table,
 `n = 32`, `x = yy = sp - 60` holding `y` in Montgomery form), the constants `p - 1, p, K` in `s2 … s4`, the saved
 registers in the frame `[sp - 64, sp)`, and nothing else changed. -/
-theorem poly_part_a (A : Word) (s : State) (hpc : s.pc = A) (hcode : CodeAt s A Code.ext4_poly)
-    (hal : A.toNat % 4 = 0) (hrom : A.toNat + 560 ≤ ROM_END) (hA : 0x68c ≤ A.toNat)
-    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END + 192 ≤ (s.getReg 2#5).toNat)
+theorem poly_part_a (A : Word) (s : State .regular) (hpc : s.pc = A) (hcode : CodeAt s A Code.ext4_poly)
+    (hal : A.toNat % 4 = 0) (hrom : A.toNat + 560 ≤ ROM_END .regular) (hA : 0x68c ≤ A.toNat)
+    (hsp16 : (s.getReg 2#5).toNat % 16 = 0) (hspl : ROM_END .regular + 192 ≤ (s.getReg 2#5).toNat)
     (hspT : (s.getReg 2#5).toNat ≤ 0x1400190)
     (hy4 : (s.getReg 11#5).toNat % 4 = 0) (hys : (s.getReg 2#5).toNat ≤ (s.getReg 11#5).toNat)
     (hyr : (s.getReg 11#5).toNat + 16 ≤ RAM_END) (hcy : canon4 s.mem (s.getReg 11#5)) :

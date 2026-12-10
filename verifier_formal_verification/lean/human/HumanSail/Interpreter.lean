@@ -26,10 +26,10 @@ structure SequentialAgrees (state : SailState) (sequential : SequentialSailState
   /-- The cycle counters are equal. -/
   cycles : sequential.cycleCount = state.cycles
 
-/-- The `SailState` that a lean-sail state describes. A register or byte that is not in its maps has its reset
-value or zero. -/
-noncomputable def SequentialSailState.view (sequential : SequentialSailState) : SailState where
-  regs register := (sequential.regs.get? register).getD (resetState.regs register)
+/-- The `SailState` that a lean-sail state describes. A register or byte that is not in its maps has its reset value
+(ROM geometry `g`) or zero. -/
+noncomputable def SequentialSailState.view (g : RV.RomGeometry) (sequential : SequentialSailState) : SailState where
+  regs register := (sequential.regs.get? register).getD ((resetState g).regs register)
   mem address := (sequential.mem.get? address).getD 0
   cycles := sequential.cycleCount
 
@@ -50,11 +50,11 @@ structure SequentialMachine where
   /-- The input words not read yet. -/
   input : List (BitVec 32)
 
-/-- One step of the machine (`step`) with lean-sail's interpreter. A Sail instruction runs under
+/-- One step of the machine with ROM geometry `g` (`step`) with lean-sail's interpreter. A Sail instruction runs under
 `interpretSailEffects`; a delegation call is Airbender's own operation (`delegation`) on the state that the lean-sail
 state describes. -/
-noncomputable def SequentialMachine.step (machine : SequentialMachine) : Option SequentialMachine :=
-  match delegation machine.sail.view machine.shadow with
+noncomputable def SequentialMachine.step (g : RV.RomGeometry) (machine : SequentialMachine) : Option SequentialMachine :=
+  match delegation g (machine.sail.view g) machine.shadow with
   | some result => result.map fun (state, shadow) => ⟨machine.sail.update state, shadow, machine.input⟩
   | none =>
     match (interpretSailEffects (sailStep (machine.input.headD 0))).run machine.sail, machine.input with
@@ -63,9 +63,9 @@ noncomputable def SequentialMachine.step (machine : SequentialMachine) : Option 
     | _, _ => none
 
 /-- `n` machine steps with lean-sail's interpreter. -/
-noncomputable def SequentialMachine.run : Nat → SequentialMachine → Option SequentialMachine
+noncomputable def SequentialMachine.run (g : RV.RomGeometry) : Nat → SequentialMachine → Option SequentialMachine
   | 0, machine => some machine
-  | n + 1, machine => machine.step.bind (SequentialMachine.run n)
+  | n + 1, machine => (machine.step g).bind (SequentialMachine.run g n)
 
 /-- Every successful `runSail` run of a Sail program is a successful run under lean-sail's `interpretSailEffects`
 from every agreeing lean-sail state: the same value, and the final states agree. -/
@@ -78,9 +78,9 @@ def RunSailSimulationClaim : Prop :=
 /-- Every finite run of the Airbender machine is a run of the same length with lean-sail's interpreter, from every
 agreeing lean-sail state: the final states agree, the shadow RAM and the input are the same. -/
 def MachineRunIsSequentialClaim : Prop :=
-  ∀ (n : Nat) (machine machine' : Machine) (sequential : SequentialSailState),
-    SequentialAgrees machine.sail sequential → run n machine = some machine' →
-    ∃ sequential', SequentialMachine.run n ⟨sequential, machine.shadow, machine.input⟩ =
+  ∀ (g : RV.RomGeometry) (n : Nat) (machine machine' : Machine) (sequential : SequentialSailState),
+    SequentialAgrees machine.sail sequential → run g n machine = some machine' →
+    ∃ sequential', SequentialMachine.run g n ⟨sequential, machine.shadow, machine.input⟩ =
         some ⟨sequential', machine'.shadow, machine'.input⟩ ∧ SequentialAgrees machine'.sail sequential'
 
 end Airbender

@@ -36,7 +36,7 @@ theorem kept_val (σ : SState) (h : keptOK σ = true) (i : Reg) (hi : calleeSave
   · rcases calleeSaved_cases i hi with h|h|h|h|h|h|h|h|h|h|h|h|h <;> subst h <;> exact key _ (by decide)
   · exact key 1 (by decide)
 
-theorem val_var (S : State) (p : Pool) (he : Ext (ctxOf S) initPool p) (i : Nat) (hi : i < 32) :
+theorem val_var (S : State .regular) (p : Pool) (he : Ext (ctxOf S) initPool p) (i : Nat) (hi : i < 32) :
     p.val (ctxOf S) i = S.getReg (BitVec.ofNat 5 i) := by
   rw [he.2.2 i (by simpa [initPool] using hi)]; exact initPool_val S i hi
 
@@ -53,12 +53,12 @@ theorem memOf_outside (c : Ctx) (p : Pool) (a : Word) : ∀ ws : List SWrite,
     rw [write_outside _ _ _ _ _ (h1 w (by simp)) (h2 w (by simp))]
     exact memOf_outside c p a ws (fun w' hw => h1 w' (by simp [hw])) (fun w' hw => h2 w' (by simp [hw]))
 
-theorem Rel.congr {c : Ctx} {σ : SState} {S S' : State} (h : Rel c σ S) (hr : ∀ r, S'.getReg r = S.getReg r)
+theorem Rel.congr {c : Ctx} {σ : SState} {S S' : State .regular} (h : Rel c σ S) (hr : ∀ r, S'.getReg r = S.getReg r)
     (hm : S'.mem = S.mem) : Rel c σ S' :=
   ⟨h.1, h.2.1, fun r => ⟨(h.2.2.1 r).1, (hr r).trans (h.2.2.1 r).2⟩, h.2.2.2.1, hm.trans h.2.2.2.2⟩
 
 /-- `a` is outside region `R` (around register `R.b` of `S`). -/
-def Region.Outside (S : State) (R : Region) (a : Word) : Prop :=
+def Region.Outside (S : State .regular) (R : Region) (a : Word) : Prop :=
   (a.toNat : Int) < ((S.getReg (BitVec.ofNat 5 R.b)).toNat : Int) + R.lo ∨
     ((S.getReg (BitVec.ofNat 5 R.b)).toNat : Int) + R.hi ≤ a.toNat
 
@@ -66,10 +66,10 @@ def Region.Outside (S : State) (R : Region) (a : Word) : Prop :=
 (regions over `S`'s registers), the machine runs it; the final state is what the symbolic state denotes over `S`,
 ROM is unchanged, stored words read back as nodes, and memory outside any region list covering the writes is
 unchanged. -/
-theorem block_from (code : List Word) (instrs : List Instr) (σ : SState) (S : State) (A : Word)
+theorem block_from (code : List Word) (instrs : List Instr) (σ : SState) (S : State .regular) (A : Word)
     (rs : List Region) (aps : List (Region × Region))
     (hdec : code.map decode = instrs.map some) (hrun : symRun instrs initState = some σ)
-    (hpc : S.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * code.length ≤ ROM_END) (hcode : CodeAt S A code)
+    (hpc : S.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * code.length ≤ ROM_END .regular) (hcode : CodeAt S A code)
     (hR : ∀ R ∈ rs, R.b < 32 ∧ R.Holds (ctxOf S) initPool)
     (hA : ∀ q ∈ aps, Apart (ctxOf S) initPool q.1 q.2)
     (hconds : σ.conds.all (checkCond rs aps) = true) :
@@ -112,40 +112,40 @@ theorem block_from (code : List Word) (instrs : List Instr) (σ : SState) (S : S
       (fun w hwm => by have := (hw w hwm).1; simp only [RAM_END] at this; omega)
 
 /-- A register that ends as a folded constant holds it. -/
-theorem Rel.reg_cst {c : Ctx} {σ : SState} {S : State} (h : Rel c σ S) (r : Reg) (w : Word)
+theorem Rel.reg_cst {c : Ctx} {σ : SState} {S : State .regular} (h : Rel c σ S) (r : Reg) (w : Word)
     (hw : (σ.reg r).cst = some w) : S.getReg r = w :=
   ((h.2.2.1 r).2).trans ((h.2.2.1 r).1.2.2.2 w hw)
 
 /-- A register that ends as the initial value of register `i`. -/
-theorem Rel.reg_var {σ : SState} {S0 S : State} (instrs : List Instr) (hrun : symRun instrs initState = some σ)
+theorem Rel.reg_var {σ : SState} {S0 S : State .regular} (instrs : List Instr) (hrun : symRun instrs initState = some σ)
     (h : Rel (ctxOf S0) σ S) (r : Reg) (i : Nat) (hi : i < 32) (hv : (σ.reg r).val = i) :
     S.getReg r = S0.getReg (BitVec.ofNat 5 i) := by
   obtain ⟨-, he, -⟩ := symRun_mono (ctxOf S0) instrs S0 initState σ (rel_init S0) condsOK_init hrun
   rw [(h.2.2.1 r).2, hv, val_var S0 σ.pool he i hi]
 
 /-- A register that ends in address form `base + off`, `base` an initial register. -/
-theorem Rel.reg_addr {σ : SState} {S0 S : State} (instrs : List Instr) (hrun : symRun instrs initState = some σ)
+theorem Rel.reg_addr {σ : SState} {S0 S : State .regular} (instrs : List Instr) (hrun : symRun instrs initState = some σ)
     (h : Rel (ctxOf S0) σ S) (r : Reg) (b : Nat) (k : Word) (hb : b < 32) (hv : (σ.reg r).base = b)
     (hk : (σ.reg r).off = k) : S.getReg r = S0.getReg (BitVec.ofNat 5 b) + k := by
   obtain ⟨-, he, -⟩ := symRun_mono (ctxOf S0) instrs S0 initState σ (rel_init S0) condsOK_init hrun
   rw [(h.2.2.1 r).2, (h.2.2.1 r).1.2.2.1, hv, hk, val_var S0 σ.pool he b hb]
 
 /-- An initial register's node, after a run. -/
-theorem val_init (instrs : List Instr) (σ : SState) (hrun : symRun instrs initState = some σ) (S : State) (i : Nat)
+theorem val_init (instrs : List Instr) (σ : SState) (hrun : symRun instrs initState = some σ) (S : State .regular) (i : Nat)
     (hi : i < 32) : σ.pool.val (ctxOf S) i = S.getReg (BitVec.ofNat 5 i) :=
   val_var S σ.pool (symRun_mono (ctxOf S) instrs S initState σ (rel_init S) condsOK_init hrun).2.1 i hi
 
 /-- A register that ends as its own initial value. -/
-theorem Rel.reg_same {σ : SState} {S0 S : State} (instrs : List Instr) (hrun : symRun instrs initState = some σ)
+theorem Rel.reg_same {σ : SState} {S0 S : State .regular} (instrs : List Instr) (hrun : symRun instrs initState = some σ)
     (h : Rel (ctxOf S0) σ S) (r : Reg) (hv : (σ.reg r).val = r.toNat) : S.getReg r = S0.getReg r := by
   rw [h.reg_var instrs hrun r r.toNat r.isLt hv]; simp
 
-theorem codeAt_take {S : State} {A : Word} {code : List Word} (h : CodeAt S A code) (n : Nat) :
+theorem codeAt_take {S : State .regular} {A : Word} {code : List Word} (h : CodeAt S A code) (n : Nat) :
     CodeAt S A (code.take n) := fun i hi => by
   have hi' : i < code.length := by simp at hi; omega
   simpa [List.getElem_take] using h i hi'
 
-theorem codeAt_drop {S : State} {A : Word} {code : List Word} (h : CodeAt S A code) (n : Nat)
+theorem codeAt_drop {S : State .regular} {A : Word} {code : List Word} (h : CodeAt S A code) (n : Nat)
     (_hr : A.toNat + 4 * code.length ≤ 2 ^ 32) : CodeAt S (A + BitVec.ofNat 32 (4 * n)) (code.drop n) := fun i hi => by
   have hi' : n + i < code.length := by simp at hi; omega
   rw [List.getElem_drop, ← h (n + i) hi']
@@ -153,10 +153,10 @@ theorem codeAt_drop {S : State} {A : Word} {code : List Word} (h : CodeAt S A co
 
 /-- A straight-line block followed by a call (`jal ra, off`): the state at the callee's entry is the block's final
 state with `pc` at the target and `ra` the return address. -/
-theorem block_jal (code : List Word) (instrs : List Instr) (σ : SState) (S : State) (A off : Word)
+theorem block_jal (code : List Word) (instrs : List Instr) (σ : SState) (S : State .regular) (A off : Word)
     (rs : List Region) (aps : List (Region × Region))
     (hdec : code.map decode = instrs.map some) (hrun : symRun instrs initState = some σ)
-    (hpc : S.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * (code.length + 1) ≤ ROM_END)
+    (hpc : S.pc = A) (hal : A.toNat % 4 = 0) (hrom : A.toNat + 4 * (code.length + 1) ≤ ROM_END .regular)
     (hcode : CodeAt S A code) (jw : Word) (hjw : read S.rom (A + BitVec.ofNat 32 (4 * code.length)) 4 = jw)
     (hj : decode jw = some (.jal 1#5 off)) (htgt : (A + BitVec.ofNat 32 (4 * code.length) + off).toNat % 4 = 0)
     (hR : ∀ R ∈ rs, R.b < 32 ∧ R.Holds (ctxOf S) initPool)
@@ -179,14 +179,14 @@ theorem block_jal (code : List Word) (instrs : List Instr) (σ : SState) (S : St
     Option.bind_some, exec_jal S' _ _ (by rw [hpc']; exact htgt), hpc']
   rfl
 
-theorem returnsW_of_sym (body : List Word) (instrs : List Instr) (σ : SState) (s : State) (frame len : Nat)
-    (rs : List Region) (aps : List (Region × Region)) (post : State → State → Prop)
+theorem returnsW_of_sym (body : List Word) (instrs : List Instr) (σ : SState) (s : State .regular) (frame len : Nat)
+    (rs : List Region) (aps : List (Region × Region)) (post : State .regular → State .regular → Prop)
     (hdec : body.map decode = instrs.map some) (hrun : symRun instrs initState = some σ)
     (hcall : Call s (body ++ [retWord]) frame)
     (hR : ∀ R ∈ rs, R.b < 32 ∧ R.Holds (ctxOf s) initPool)
     (hA : ∀ q ∈ aps, Apart (ctxOf s) initPool q.1 q.2)
     (hconds : σ.conds.all (checkCond rs aps) = true) (hkept : keptOK σ = true)
-    (hdst : ROM_END ≤ (s.getReg 10#5).toNat ∧ (s.getReg 10#5).toNat + len ≤ RAM_END)
+    (hdst : ROM_END .regular ≤ (s.getReg 10#5).toNat ∧ (s.getReg 10#5).toNat + len ≤ RAM_END)
     (hwr : writesIn [⟨2, -frame, 0, 1⟩, ⟨10, 0, len, 1⟩] σ = true)
     (hpost : ∀ S', Rel (ctxOf s) σ S' →
       (∀ b k, b < 32 → outOK σ rs aps b k = true →
@@ -194,7 +194,7 @@ theorem returnsW_of_sym (body : List Word) (instrs : List Instr) (σ : SState) (
     ReturnsW s frame (s.getReg 10#5) len post := by
   set c := ctxOf s
   obtain ⟨hcode, hal, hrom, hra, -, hspl, hsph⟩ := hcall
-  replace hspl : ROM_END + frame ≤ (s.getReg 2#5).toNat := hspl
+  replace hspl : ROM_END .regular + frame ≤ (s.getReg 2#5).toNat := hspl
   replace hsph : (s.getReg 2#5).toNat ≤ RAM_END := hsph
   replace hra : (s.getReg 1#5).toNat % 4 = 0 := hra
   have hlen : (body ++ [retWord]).length = body.length + 1 := by simp
@@ -241,7 +241,7 @@ theorem returnsW_of_sym (body : List Word) (instrs : List Instr) (σ : SState) (
       simp only [Region.Holds, hsp]; simp only [ROM_END, RAM_END] at *; omega
     have hRa0 : Region.Holds c σ.pool ⟨10, 0, len, 1⟩ := by
       simp only [Region.Holds, ha0]; simp only [ROM_END, RAM_END] at *; omega
-    have hw : ∀ w ∈ σ.writes, (ROM_END : Int) ≤ ((σ.pool.val c w.base + w.off).toNat : Int) ∧
+    have hw : ∀ w ∈ σ.writes, (ROM_END .regular : Int) ≤ ((σ.pool.val c w.base + w.off).toNat : Int) ∧
         ((σ.pool.val c w.base + w.off).toNat : Int) + w.n ≤ RAM_END ∧
         (a.toNat < (σ.pool.val c w.base + w.off).toNat ∨ (σ.pool.val c w.base + w.off).toNat + w.n ≤ a.toNat) := by
       intro w hwm

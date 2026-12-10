@@ -14,7 +14,7 @@ open _root_.RV.Sym Spec
 set_option maxHeartbeats 400000
 
 /-- The four claim reads (`csrrw a0/a1/a2/a3, 0x7c0, x0`), from `main + 0x114`. -/
-theorem main_reads_v (R : State) (codeM : List Word) (v0 v1 v2 v3 : Word) (rest : List Word)
+theorem main_reads_v (R : State .regular) (codeM : List Word) (v0 v1 v2 v3 : Word) (rest : List Word)
     (hpc : R.pc = 0x14c#32) (hmain : CodeAt R 0x38#32 codeM) (hlen : codeM.length = 98)
     (hb : (codeM.drop 69).take 4 = (Code.main.drop 69).take 4) (hin : R.input = v0 :: v1 :: v2 :: v3 :: rest) :
     ∃ R', run 4 R = some R' ∧ R'.pc = 0x15c#32 ∧ R'.mem = R.mem ∧ R'.input = rest ∧
@@ -64,18 +64,18 @@ end MainF'
 open MainF'
 
 /-- From after the claim reads (`main + 0x124`): `v` stored at `sp + 0x18`, `fs_check(s3, sp + 0x18)`. -/
-theorem main_f (U : State) (codeM codeF codeEP : List Word) (calleesEP : List (Word × List Word)) (FEP : Nat)
+theorem main_f (U : State .regular) (codeM codeF codeEP : List Word) (calleesEP : List (Word × List Word)) (FEP : Nat)
     (Afs Aep Aerr : Word)
     (hEP : ImplementsAtW Aep codeEP calleesEP FEP e4polyPre 16 e4polyPost)
-    (hEPr : Aep.toNat + 4 * codeEP.length ≤ ROM_END) (hEP4 : Aep.toNat % 4 = 0) (hFEP : FEP ≤ 0x100000)
-    (hcalr : ∀ c ∈ calleesEP, c.1.toNat + 4 * c.2.length ≤ ROM_END)
-    (hAfs : Afs.toNat % 4 = 0) (hAfsr : Afs.toNat + 4 * 113 ≤ ROM_END) (hlenF : codeF.length = 113)
+    (hEPr : Aep.toNat + 4 * codeEP.length ≤ ROM_END .regular) (hEP4 : Aep.toNat % 4 = 0) (hFEP : FEP ≤ 0x100000)
+    (hcalr : ∀ c ∈ calleesEP, c.1.toNat + 4 * c.2.length ≤ ROM_END .regular)
+    (hAfs : Afs.toNat % 4 = 0) (hAfsr : Afs.toNat + 4 * 113 ≤ ROM_END .regular) (hlenF : codeF.length = 113)
     (hbA : codeF.take 53 = Code.fs_check.take 53) (hbB : (codeF.drop 54).take 58 = (Code.fs_check.drop 54).take 58)
     (j53 : Word) (hj53 : codeF[53]? = some j53)
     (dj53 : decode j53 = some (.jal 1#5 (Aep - (Afs + BitVec.ofNat 32 (4 * 53)))))
     (j112 : Word) (hj112 : codeF[112]? = some j112)
     (dj112 : decode j112 = some (.jal 1#5 (Aerr - (Afs + BitVec.ofNat 32 (4 * 112)))))
-    (hAerr : Aerr.toNat % 4 = 0) (hAerrr : Aerr.toNat + 24 ≤ ROM_END)
+    (hAerr : Aerr.toNat % 4 = 0) (hAerrr : Aerr.toNat + 24 ≤ ROM_END .regular)
     (v0 v1 v2 v3 : Word)
     (hpc : U.pc = 0x15c#32) (h2 : U.getReg 2#5 = 0x13fff80#32) (h19 : U.getReg 19#5 = 0x1401000#32)
     (h10 : U.getReg 10#5 = v0) (h11 : U.getReg 11#5 = v1) (h12 : U.getReg 12#5 = v2) (h13 : U.getReg 13#5 = v3)

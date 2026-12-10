@@ -9,7 +9,7 @@ public import Slop.RV.Code.init_mop
 namespace RV
 
 /-- `init_run` for the `mop` image. -/
-theorem init_run_mop (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 136 + 4 * 1676 ≤ 4194304) (S : State)
+theorem init_run_mop (A : Word) (hA : A.toNat % 4 = 0) (hAr : A.toNat + 136 + 4 * 1676 ≤ 4194304) (S : State .regular)
     (hcode : CodeAt S A Code.init_mop) (hmc : CodeAt S (A + 136#32) Code.memcpy) (hpc : S.pc = A)
     (hsp : (S.getReg 2#5).toNat % 16 = 0) (hsp1 : 4194304 + 32 ≤ (S.getReg 2#5).toNat)
     (hsp2 : (S.getReg 2#5).toNat ≤ 20971520) (hra : (S.getReg 1#5).toNat % 4 = 0) :
