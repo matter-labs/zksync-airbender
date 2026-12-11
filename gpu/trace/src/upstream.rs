@@ -1,5 +1,4 @@
-//! Single-file audit point for items `gpu_trace` consumes from upstream crates
-//! (`cs`, `prover`, `field`, `setups`).
+//! Single-file audit point for items `gpu_trace` consumes from upstream crates.
 //!
 //! Production code (`witness/**`, `trace/**`) imports upstream items exclusively
 //! through `crate::upstream` — direct `use cs::…` / `use prover::…` lines in
