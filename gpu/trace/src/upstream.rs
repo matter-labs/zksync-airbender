@@ -11,6 +11,12 @@
 //! trees reference; grouped by upstream crate, then module. Aliases noted inline.
 
 // -----------------------------------------------------------------------
+// `common_constants` — machine geometry
+// -----------------------------------------------------------------------
+
+pub(crate) use common_constants::ROM_BYTE_SIZE_LOG2;
+
+// -----------------------------------------------------------------------
 // `cs` — circuit description, GKR layout, and compilation artifacts
 // -----------------------------------------------------------------------
 

@@ -198,7 +198,8 @@ pub fn create_load_halfword_from_rom_table<
             result.push(F::from_u32_unchecked(selected_halfword as u32));
             result.push(F::from_u32_unchecked(if sign_bit { 0xffff } else { 0 }));
 
-            (input as usize, result)
+            let row = address | ((signextend as u32) << 1) | (use_high_half as u32);
+            (row as usize, result)
         },
         Some(|keys| {
             let input = keys[0].as_u32_reduced();
@@ -217,7 +218,9 @@ pub fn create_load_halfword_from_rom_table<
                 address
             );
 
-            input as usize
+            let signextend = (input >> (16 + ROM_ADDRESS_SPACE_SECOND_WORD_BITS)) & 1;
+            let use_high_half = (input >> (17 + ROM_ADDRESS_SPACE_SECOND_WORD_BITS)) & 1;
+            (address | (signextend << 1) | use_high_half) as usize
         }),
         id,
     )
@@ -315,7 +318,11 @@ pub fn create_load_byte_from_rom_table<
             }));
             result.push(F::from_u32_unchecked(if sign_bit { 0xffff } else { 0 }));
 
-            (input as usize, result)
+            let row = (address << 1)
+                | ((signextend as u32) << 2)
+                | ((use_high_half as u32) << 1)
+                | (use_high_byte as u32);
+            (row as usize, result)
         },
         Some(|keys| {
             let input = keys[0].as_u32_reduced();
@@ -334,10 +341,43 @@ pub fn create_load_byte_from_rom_table<
                 address
             );
 
-            input as usize
+            let signextend = (input >> (16 + ROM_ADDRESS_SPACE_SECOND_WORD_BITS)) & 1;
+            let use_high_half = (input >> (17 + ROM_ADDRESS_SPACE_SECOND_WORD_BITS)) & 1;
+            let use_high_byte = (input >> (18 + ROM_ADDRESS_SPACE_SECOND_WORD_BITS)) & 1;
+            ((address << 1) | (signextend << 2) | (use_high_half << 1) | use_high_byte) as usize
         }),
         id,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use field::baby_bear::base::BabyBearField;
+
+    #[test]
+    fn subword_rom_keys_map_to_dense_rows() {
+        let image = [0x807f_ff01, 0x7f80_01ff];
+        let tables = [
+            create_load_halfword_from_rom_table::<BabyBearField, 1>(
+                &image,
+                TableType::LoadHalfwordRomRead.to_table_id(),
+            ),
+            create_load_byte_from_rom_table::<BabyBearField, 1>(
+                &image,
+                TableType::LoadByteRomRead.to_table_id(),
+            ),
+        ];
+
+        for table in tables {
+            for (row_index, row) in table.data.iter().enumerate() {
+                assert_eq!(table.lookup_row(row), row_index);
+                let (index, values) = table.lookup_values_and_get_index::<2>(&row[..1]);
+                assert_eq!(index, row_index);
+                assert_eq!(values, row[1..]);
+            }
+        }
+    }
 }
 
 // /// Creating a table with word-grained ROM (program) data.
