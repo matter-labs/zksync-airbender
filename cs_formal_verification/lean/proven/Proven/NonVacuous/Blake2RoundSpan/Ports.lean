@@ -121,7 +121,7 @@ theorem read (inv : Inv mem t k) (hk : k < 10) (j : Nat) (hj : j < 43) :
   exact read_eq (by decide) (congrArg TimestampPort.previous clock) r42
     (by rw [a42, inv.address _ cell]; rfl) previous previousHigh
     (by rw [show cellAt 42 = .register 12 from rfl, control]; rfl)
-    (by rw [show cellAt 42 = .register 12 from rfl, control]; simp only [controlWord, small]; rfl) rfl
+    (by rw [show cellAt 42 = .register 12 from rfl, control]; simp only [controlWord, small]; simp [RowInput.assignment, RowInput.column, RowInput.control, inputAt]) rfl
     (inv.high _ cell) (inv.words _ cell)
 
 end Airbender.NonVacuous.Blake2RoundSpan

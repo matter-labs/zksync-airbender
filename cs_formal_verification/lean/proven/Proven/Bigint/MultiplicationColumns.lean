@@ -213,6 +213,20 @@ private theorem term_value {w : Nat → ZMod babyBearModulus} {left right : Fin 
   · rw [ite_eq_right below, dite_eq_right (by omega), dite_eq_right (by omega), add_zero,
       Nat.cast_zero]
 
+/-- The evaluated byte-column sum equals the natural convolution column.
+    This direction needs only source limb and byte values, not acceptance. -/
+theorem column_terms_value {w : Nat → ZMod babyBearModulus} {left right : Fin 16 → Nat}
+    (sources : ∀ i, w Variables.leftLimbs[i] = (left i : ZMod babyBearModulus) ∧
+      w Variables.rightLimbs[i] = (right i : ZMod babyBearModulus))
+    (bytes : ∀ i : Fin 16,
+      w (99 + i.val) = ((left i % 256 : Nat) : ZMod babyBearModulus) ∧
+      w (115 + i.val) = ((right i % 256 : Nat) : ZMod babyBearModulus)) (i : Nat) :
+    (∑ j ∈ Finset.range 16, termAt w i j) =
+      (multiplicationColumn left right i : ZMod babyBearModulus) := by
+  rw [← Fin.sum_univ_eq_sum_range (fun j => termAt w i j)]
+  simp only [term_value sources bytes, multiplicationColumn, diagonal, Nat.cast_add,
+    Nat.cast_sum, Finset.sum_add_distrib]
+
 /-- Normalize each imported multiplication assertion into its byte column.
     The serialized inverse is interpreted in this artifact's BabyBear field. -/
 theorem native_columns {w : Nat → ZMod babyBearModulus} {left right : Fin 16 → Nat}

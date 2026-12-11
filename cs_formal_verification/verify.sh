@@ -32,6 +32,7 @@ python3 scripts/generate_worker_selectors.py --check
 python3 scripts/generate_worker_selector_proofs.py --check
 python3 scripts/generate_worker_arithmetic.py --check
 python3 scripts/generate_worker_constraints.py --check
+python3 scripts/generate_modular_construction.py --check
 python3 scripts/test_worker_memory_ports.py
 python3 scripts/generate_worker_memory_ports.py --check
 python3 scripts/compiler_native_bindings.py --check

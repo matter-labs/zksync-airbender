@@ -19,6 +19,10 @@ class CompiledCircuitTests(unittest.TestCase):
         self.assertEqual(set(regeneration.GENERATORS), set(names))
         self.assertEqual(len(regeneration.generator_tests(names)), len(names))
 
+    def test_proth120_cached_layout_is_guarded(self):
+        proth120 = regeneration.REPOSITORY / 'circuit_defs/unrolled_circuits/unified_reduced_machine_proth120_2_21/generated/layout.json'
+        self.assertIn(proth120, imported_paths())
+
     def test_unmapped_circuit_fails(self):
         with self.assertRaisesRegex(ValueError, 'without a generator test'):
             regeneration.generator_tests(['absent/generated/layout.json'])

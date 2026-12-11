@@ -1,3 +1,29 @@
+import Proven.Final.Compiler.MulDivCompleteness
+import Proven.Final.Compiler.SubwordCompleteness
+import Proven.Final.Compiler.ShiftCompleteness
+import Proven.Final.Compiler.JumpCompleteness
+import Proven.Final.Compiler.WordMemoryCompleteness
+import Proven.Final.Compiler.AddSubCompleteness
+import Proven.Final.Compiler.StandaloneCompleteness
+import Proven.Final.Compiler.LegacyCompleteness
+import Proven.Final.Compiler.SplitCompleteness
+import Proven.Final.Compiler.WorkerCompleteness
+import Proven.Final.Trace.UnifiedReduced.Proth120Inline
+import Human.Trace.UnifiedReduced.BabyBearCompleteness
+import Human.Trace.UnifiedReduced.Proth120Completeness
+import Proven.Final.Circuits.UnifiedReduced.Modular
+import Proven.Final.Trace.UnifiedReduced.Proth120Padding
+import Proven.Final.Trace.UnifiedReduced.Proth120NativeTrace
+import Proven.Final.Circuits.UnifiedReduced.Proth120Input
+import Proven.Final.Circuits.UnifiedReduced.Proth120Artifact
+import Proven.Final.Circuits.UnifiedReduced.Proth120Clock
+import Proven.Final.Circuits.UnifiedReduced.Proth120Execution
+import Proven.Final.Circuits.UnifiedReduced.Proth120Modular
+import Proven.Final.Circuits.UnifiedReduced.Proth120Native
+import Proven.Final.Circuits.UnifiedReduced.Proth120NativeStep
+import Proven.Final.Trace.UnifiedReduced.Proth120Trace
+import Proven.Final.Circuits.UnifiedReduced.Proth120Windows
+import Proven.Final.Circuits.UnifiedReduced.Proth120Witness
 import Proven.Final.Import.Theorems
 import Proven.Final.Compiler.WorkerCertificates
 import Proven.Final.Compiler.WorkerArithmetic
@@ -1956,3 +1982,338 @@ example : Airbender.InitsTeardowns.SharedBytesSatisfiableClaim := Airbender.Init
 theorem Airbender.InitsTeardowns.SharedBytesClaim.applied (claim : Airbender.InitsTeardowns.SharedBytesClaim) : Airbender.InitsTeardowns.SharedBytesSatisfiableClaim →
     Airbender.InitsTeardowns.sharedLayoutCircuit.placement_data.entries.size = 32 :=
   fun ⟨_, decoded, entries⟩ => Except.ok.inj (decoded.symm.trans claim) ▸ entries
+
+namespace Airbender.UnifiedReduced.Proth120
+open Arithmetic InitsTeardowns Verification
+
+theorem ClockAdvanceClaim.applied (claim : ClockAdvanceClaim) : ClockAdvanceSatisfiableClaim →
+    ∃ w : Nat → F, (decodeTimestamp w importedConstraintsTraceColumns.finalTime).value =
+      (decodeTimestamp w importedConstraintsTraceColumns.initialTime).value + 4 :=
+  fun ⟨setup, w, holds, bounded, _⟩ => ⟨w, claim setup w holds bounded⟩
+
+theorem ModularResultClaim.applied (claim : ModularResultClaim) : ModularResultSatisfiableClaim →
+    ∃ (w : Nat → F) (op : AddSub.Modular.Opcode), (wordAt w 50).Bounded ∧ (wordAt w 50).value < babyBearModulus ∧ (wordAt w 50).toBitVec =
+      RV.mopVal op.rvOp (wordAt w 36).toBitVec (wordAt w 42).toBitVec (wordAt w 48).toBitVec :=
+  fun ⟨setup, w, op, holds, selected, a, b, c, _⟩ => ⟨w, op, claim setup w op holds selected a b c⟩
+
+theorem WindowTokensClaim.applied (claim : WindowTokensClaim) : WindowTokensSatisfiableClaim →
+    ∃ (w : InitsTeardowns.Witness proth120Modulus importedLayout) (s : Fin importedLayout.sets.size)
+      (r : Fin (2 ^ importedLayout.traceLog)),
+      let addr := windowAddress importedLayout w.topBits[s] r
+      let set := importedLayout.sets[s]
+      addr < 2 ^ 31 ∧ (Cell.ram (BitVec.ofNat 32 addr)).Aligned ∧
+        initToken (p := proth120Modulus) importedLayout w.topBits[s] r = (Cell.ram (BitVec.ofNat 32 addr)).initialToken 0 ∧
+        teardownToken importedLayout set w.topBits[s] r (w.assignment r) =
+          ⟨(Cell.ram (BitVec.ofNat 32 addr)).addressCode, rawPair (w.assignment r) set.timestamp,
+            pairCode (w.assignment r) set.value⟩ :=
+  fun ⟨w, s, r, bound, _⟩ => ⟨w, s, r, claim w s r bound⟩
+
+theorem RowSoundnessClaim.applied (claim : RowSoundnessClaim) : RowSoundnessSatisfiableClaim →
+    ∃ w before after, StepResult w before after :=
+  fun ⟨cells, epoch, w, before, after, premises⟩ => ⟨w, before, after, claim cells epoch w before after premises⟩
+
+theorem NativeArithmeticClaim.applied (claim : NativeArithmeticClaim) : NativeArithmeticSatisfiableClaim →
+    ∃ logical, EquationsHold logical :=
+  fun ⟨physical, logical, arithmetic⟩ => ⟨logical, claim physical logical arithmetic⟩
+
+theorem NativeRowClaim.applied (claim : NativeRowClaim) : NativeRowSatisfiableClaim →
+    ∃ (setup : Table F (fields 10)) (decode : Vector F 9 → Prop) (logical : Nat → F),
+      FlatOperation.ConstraintsHoldFlat (environment logical) (clockConstraints setup) ∧
+        (logical importedConstraintsTraceColumns.execute = 1 →
+          decode (nativeDecoderQuery importedConstraintsTraceColumns importedConstraintsDecoderColumns logical)) :=
+  fun ⟨setup, decode, rows, physical, logical, arithmetic, matched, _⟩ =>
+    ⟨setup, decode, logical, claim setup decode rows physical logical arithmetic matched⟩
+
+theorem NativeStepSoundnessClaim.applied (claim : NativeStepSoundnessClaim) : NativeStepSoundnessSatisfiableClaim →
+    ∃ w before after, StepResult w before after :=
+  fun ⟨cells, epoch, before, after, physical, w, tables, ctx, arithmetic, matched⟩ =>
+    ⟨w, before, after, claim cells epoch before after physical w tables ctx arithmetic matched⟩
+
+theorem TraceSoundnessClaim.applied (claim : TraceSoundnessClaim) : TraceSoundnessSatisfiableClaim →
+    ∃ trace initial cells, TraceResult trace initial cells :=
+  fun ⟨trace, initial, cells, premises, accepted, _⟩ => ⟨trace, initial, cells, claim trace initial cells premises accepted⟩
+
+theorem NativeTraceSoundnessClaim.applied (claim : NativeTraceSoundnessClaim) : NativeTraceSoundnessSatisfiableClaim →
+    ∃ trace initial cells, TraceResult trace initial cells :=
+  fun ⟨trace, initial, cells, premises, _⟩ => ⟨trace, initial, cells, claim trace initial cells premises⟩
+
+theorem CSRRowSoundnessClaim.applied (claim : CSRRowSoundnessClaim) : CSRRowSoundnessSatisfiableClaim →
+    ∃ (w : Nat → F) (before after : RV.State) (read : Bool),
+      StepResult w before { after with input := before.input.drop read.toNat } :=
+  fun ⟨cells, epoch, w, before, after, read, premises, _⟩ =>
+    ⟨w, before, after, read, claim cells epoch w before after read premises⟩
+
+theorem PaddedTraceSoundnessClaim.applied (claim : PaddedTraceSoundnessClaim) : PaddedTraceSoundnessSatisfiableClaim →
+    ∃ trace initial cells, TraceResult (PaddingBoundary.active trace) initial cells :=
+  fun ⟨trace, initial, cells, premises, _⟩ => ⟨trace, initial, cells, claim trace initial cells premises⟩
+
+end Airbender.UnifiedReduced.Proth120
+
+namespace Airbender.UnifiedReduced.Modular
+
+theorem BabyBearResultClaim.applied (claim : BabyBearResultClaim) : BabyBearResultSatisfiableClaim →
+    ∃ (w : Nat → ZMod babyBearModulus) (op : AddSub.Modular.Opcode), (wordAt w 50).Bounded ∧ (wordAt w 50).value < babyBearModulus ∧ (wordAt w 50).toBitVec =
+      RV.mopVal op.rvOp (wordAt w 36).toBitVec (wordAt w 42).toBitVec (wordAt w 48).toBitVec :=
+  fun ⟨setup, w, op, holds, selected, a, b, c, _⟩ => ⟨w, op, claim setup w op holds selected a b c⟩
+
+end Airbender.UnifiedReduced.Modular
+
+namespace Airbender.UnifiedReduced.Proth120
+open Trace
+
+theorem ExecutionCompletenessClaim.applied (claim : ExecutionCompletenessClaim) : ExecutionCompletenessSatisfiableClaim →
+    ∃ cells initial n after, ∃ native padded : WrapTrace, ∃ tops : Vector Nat 2,
+      NativeTraceInputs native initial cells ∧ PaddedInputs padded initial cells ∧
+      tops[0] < tops[1] ∧ tops[1] < 256 ∧
+      cells = registerCells ++ InitsTeardowns.windowCells importedLayout tops.toList ∧ InlineBoundary padded tops ∧
+      PaddingBoundary.active padded = native ∧ padded.rows.length = 2 ^ importedLayout.traceLog ∧ native.rows.length = n ∧
+      native.terminal.word.toBitVec = after.pc ∧ after.input = initial.input.drop (ExternalStream.count isRead native.rows) ∧
+      ∀ sink ∈ native.terminalMemory, ∃ cell ∈ cells,
+        cell.addressCode = sink.address ∧ cell.readRV after = some sink.word.toBitVec :=
+  fun ⟨cells, initial, n, after, admissible, run, _, _⟩ => ⟨cells, initial, n, after, claim cells initial n after admissible run⟩
+
+end Airbender.UnifiedReduced.Proth120
+
+namespace Airbender.UnifiedReduced.BabyBear
+open Trace
+
+theorem ExecutionCompletenessClaim.applied (claim : ExecutionCompletenessClaim) : ExecutionCompletenessSatisfiableClaim →
+    ∃ textWords initial n after, ∃ native : UnifiedTrace babyBearModulus, ∃ main : NativeTraceCommitment native initial trackedCells,
+      ∃ soundness : NativeSoundnessCommitment native initial trackedCells,
+      main.program = CanonicalProgram.program initial textWords ∧
+      (∀ (E : Type) [CommRing E] (challenges : Compiler.NativeMemory.Challenges E),
+        main.Extends challenges ∧ soundness.toNativeTraceCommitment.Extends challenges) ∧
+      native.rows.length = n ∧ native.terminal.word.toBitVec = after.pc ∧
+      after.input = initial.input.drop (ExternalStream.count Machine.unifiedIsRead native.rows) ∧
+      ∀ sink ∈ native.terminalMemory, ∃ cell ∈ trackedCells,
+        cell.addressCode = sink.address ∧ cell.readRV after = some sink.word.toBitVec :=
+  fun ⟨textWords,initial,n,after,admissible,run,_,_⟩ => ⟨textWords,initial,n,after,claim textWords initial n after admissible run⟩
+
+end Airbender.UnifiedReduced.BabyBear
+
+namespace Airbender.UnifiedReduced.Proth120
+open Trace
+
+theorem InlineTraceSoundnessClaim.applied (claim : InlineTraceSoundnessClaim) : InlineTraceSoundnessSatisfiableClaim →
+    ∃ trace initial cells, TraceResult (PaddingBoundary.active trace) initial cells ∧
+      ∀ address, Cell.ram address ∈ cells → RV.read initial.mem address 4 = 0 :=
+  fun ⟨trace,initial,cells,tops,h,increasing,upper,domain,boundary,length,_⟩ =>
+    ⟨trace,initial,cells,claim trace initial cells tops h increasing upper domain boundary length⟩
+
+end Airbender.UnifiedReduced.Proth120
+
+namespace Airbender.Compiler.WorkerCompleteness
+
+theorem BigintCompletenessClaim.applied (claim : BigintCompletenessClaim) : BigintCompletenessSatisfiableClaim →
+    ∃ (before after : RV.State) (native : WorkerCertificate), Realizes (.bigint .copy true) before after 4 (fun _ => 0) native := by
+  rintro ⟨cells,before,after,premises,_⟩
+  obtain ⟨native,result⟩ := claim .copy true cells before after 4 (fun _ => 0) premises
+  exact ⟨before,after,native,result⟩
+
+theorem BlakeGCompletenessClaim.applied (claim : BlakeGCompletenessClaim) : BlakeGCompletenessSatisfiableClaim →
+    ∃ (before after : RV.State) (native : WorkerCertificate), Realizes (.blakeG) before after 4 (fun _ => 0) native := by
+  rintro ⟨cells,before,after,premises,_⟩
+  obtain ⟨native,result⟩ := claim cells before after 4 (fun _ => 0) premises
+  exact ⟨before,after,native,result⟩
+
+theorem BlakeRoundCompletenessClaim.applied (claim : BlakeRoundCompletenessClaim) : BlakeRoundCompletenessSatisfiableClaim →
+    ∃ (before after : RV.State) (native : WorkerCertificate), Realizes (.blakeRound 0 0) before after 4 (fun _ => 0) native := by
+  rintro ⟨cells,before,after,premises,_⟩
+  obtain ⟨native,result⟩ := claim 0 0 cells before after 4 (fun _ => 0) premises
+  exact ⟨before,after,native,result⟩
+
+end Airbender.Compiler.WorkerCompleteness
+
+namespace Airbender.Compiler.WorkerCompleteness.Split
+
+theorem ParityCompletenessClaim.applied (claim : ParityCompletenessClaim) : ParityCompletenessSatisfiableClaim →
+    ∃ (x : Operands .columnParity) (native : WorkerCertificate), Realizes x native := by
+  rintro ⟨x,h,_,_,_,_⟩
+  exact ⟨x,claim x h⟩
+
+theorem ThetaRhoCompletenessClaim.applied (claim : ThetaRhoCompletenessClaim) : ThetaRhoCompletenessSatisfiableClaim →
+    ∃ (x : Operands .thetaRho) (native : WorkerCertificate), Realizes x native := by
+  rintro ⟨x,h,_,_,_,_⟩
+  exact ⟨x,claim x h⟩
+
+theorem Chi5CompletenessClaim.applied (claim : Chi5CompletenessClaim) : Chi5CompletenessSatisfiableClaim →
+    ∃ (x : Operands .chi5) (native : WorkerCertificate), Realizes x native := by
+  rintro ⟨x,h,_,_,_,_⟩
+  exact ⟨x,claim x h⟩
+
+end Airbender.Compiler.WorkerCompleteness.Split
+
+namespace Airbender.Compiler.LegacyCompleteness
+
+theorem CompletenessClaim.applied (claim : CompletenessClaim) : CompletenessSatisfiableClaim →
+    ∃ (x : Operands) (native : Certificate), Realizes x native := by
+  rintro ⟨x,h,_⟩
+  exact ⟨x,claim x h⟩
+
+end Airbender.Compiler.LegacyCompleteness
+
+namespace Airbender.InitsTeardowns.Native.Completeness
+
+theorem CompletenessClaim.applied (claim : CompletenessClaim) : CompletenessSatisfiableClaim →
+    ∃ data : Data, ∃ witness physical, ∀ (E : Type) [CommRing E] (challenges : Compiler.NativeMemory.Challenges E),
+      (∀ set : Fin 8, challenges.memory.windows set.val = data.tops[set.val]) →
+      ∃ values, Realizes data challenges witness physical values := by
+  rintro ⟨data,admissible,_,_,_,_,_,_⟩
+  exact ⟨data,claim data admissible⟩
+
+end Airbender.InitsTeardowns.Native.Completeness
+
+namespace Airbender.Compiler.CPUCompleteness
+open Trace
+
+theorem AddSubArithmeticCompletenessClaim.applied (claim : AddSubArithmeticCompletenessClaim) :
+    AddSubArithmeticCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .addSub (arithmeticInstruction .add 9 6 7 0) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,premises,_,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim .add 9 6 7 0 before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+theorem AddSubModularCompletenessClaim.applied (claim : AddSubModularCompletenessClaim) :
+    AddSubModularCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .addSub (.mop (Airbender.AddSub.Modular.Opcode.rvOp .mul) 3 1 2) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,premises,_,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim .mul 3 1 2 before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+theorem AddSubInputCompletenessClaim.applied (claim : AddSubInputCompletenessClaim) :
+    AddSubInputCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .addSub (.inputRead 9) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,nonzero,premises,_,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim 9 nonzero before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+theorem AddSubDiscardCompletenessClaim.applied (claim : AddSubDiscardCompletenessClaim) :
+    AddSubDiscardCompletenessSatisfiableClaim →
+      ∃ (instruction : RV.Instr) (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .addSub instruction before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨instruction,before,after,projected,premises,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim instruction projected before after 524284 (fun _ => 0) premises
+  exact ⟨instruction,before,after,entry,native,result⟩
+
+theorem AddSubCallerCompletenessClaim.applied (claim : AddSubCallerCompletenessClaim) :
+    AddSubCallerCompletenessSatisfiableClaim →
+      ∃ (before : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        CallerRealizes .bigint before 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,admitted,premises,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim .bigint admitted before after 524284 (fun _ => 0) premises
+  exact ⟨before,entry,native,result⟩
+
+end Airbender.Compiler.CPUCompleteness
+
+namespace Airbender.Compiler.CPUCompleteness
+open Trace
+
+theorem WordLoadCompletenessClaim.applied (claim : WordLoadCompletenessClaim) :
+    WordLoadCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .wordMemory (.load 4 true 3 1 0) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,nonzero,premises,_,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim 3 1 0 nonzero before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+theorem WordStoreCompletenessClaim.applied (claim : WordStoreCompletenessClaim) :
+    WordStoreCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .wordMemory (.store 4 2 1 0) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,premises,_,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim 2 1 0 before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+end Airbender.Compiler.CPUCompleteness
+
+namespace Airbender.Compiler.CPUCompleteness
+open Trace
+
+theorem JumpCompletenessClaim.applied (claim : JumpCompletenessClaim) :
+    JumpCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .jumpBranchSlt (jumpInstruction true 0 1 3) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,premises,_,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim true 0 1 3 before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+theorem BranchCompletenessClaim.applied (claim : BranchCompletenessClaim) :
+    BranchCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .jumpBranchSlt ((.branch .lt 1 2 8)) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,premises,_,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim .lt 1 2 8 before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+theorem ComparisonCompletenessClaim.applied (claim : ComparisonCompletenessClaim) :
+    ComparisonCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .jumpBranchSlt (comparisonInstruction false true 3 1 0 1) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,nonzero,premises,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim false true 3 1 0 1 nonzero before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+end Airbender.Compiler.CPUCompleteness
+
+namespace Airbender.Compiler.CPUCompleteness
+open Trace
+
+theorem ShiftBinopCompletenessClaim.applied (claim : ShiftBinopCompletenessClaim) :
+    ShiftBinopCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .shiftBinop (.opImm .xor 3 1 4294967295) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,selected,premises,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim (.opImm .xor 3 1 4294967295) selected before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+end Airbender.Compiler.CPUCompleteness
+
+namespace Airbender.Compiler.CPUCompleteness
+open Trace
+
+theorem SubwordMemoryCompletenessClaim.applied (claim : SubwordMemoryCompletenessClaim) :
+    SubwordMemoryCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .subwordMemory (.store 1 2 1 0) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,selected,premises,_,_,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim (.store 1 2 1 0) selected before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+end Airbender.Compiler.CPUCompleteness
+
+namespace Airbender.Compiler.CPUCompleteness
+open Trace
+
+theorem MulDivCompletenessClaim.applied (claim : MulDivCompletenessClaim) :
+    MulDivCompletenessSatisfiableClaim →
+      ∃ (before after : RV.State) (entry : RVMachineProgramEntry)
+        (native : ProgramLogicalRowCertificate (NativePublicSetup.rows before [entry])),
+        Realizes .mulDiv (.op .mulhu 3 1 2) before after 524284 (fun _ => 0) entry native := by
+  rintro ⟨before,after,selected,premises,_,_,_,_,_⟩
+  obtain ⟨entry,native,result⟩ := claim (.op .mulhu 3 1 2) selected before after 524284 (fun _ => 0) premises
+  exact ⟨before,after,entry,native,result⟩
+
+end Airbender.Compiler.CPUCompleteness
+
+example : ∃ (entry : Airbender.Trace.RVMachineProgramEntry)
+    (native : Airbender.Compiler.ProgramLogicalRowCertificate
+      (Airbender.Compiler.NativePublicSetup.rows Airbender.Compiler.CPUCompleteness.MulDiv.Witness.zeroBefore [entry])),
+    Airbender.Compiler.CPUCompleteness.Realizes .mulDiv (.op .divu 3 1 2)
+      Airbender.Compiler.CPUCompleteness.MulDiv.Witness.zeroBefore
+      Airbender.Compiler.CPUCompleteness.MulDiv.Witness.zeroAfter 524284 (fun _ => 0) entry native :=
+  Airbender.Compiler.CPUCompleteness.MulDiv.Witness.zero_realizes
