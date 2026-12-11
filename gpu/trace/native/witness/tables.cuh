@@ -6,6 +6,8 @@ using namespace ::airbender::trace::witness;
 
 namespace airbender::trace::witness::tables {
 
+constexpr unsigned ROM_BYTE_SIZE_LOG2 = 22;
+
 enum TableType : u16 {
   ZeroEntry = 0,
   RegIsZero,
@@ -161,10 +163,24 @@ template <unsigned K, unsigned V, typename F> struct TableDriver {
     case U16GetLowByte:
     case LoadHalfwordSignextend:
     case LoadByteSignextend:
-    case LoadHalfwordRomRead:
-    case LoadByteRomRead:
     case Decoder:
       return index_for_keys<0>(keys);
+    // Subword ROM rows are ordered by word address, then by sign-extension and subword flags.
+    case LoadHalfwordRomRead: {
+      const u32 key = witness_table_key<F>::to_u32(keys[0]);
+      const u32 address = key & ((1u << ROM_BYTE_SIZE_LOG2) - 1);
+      const u32 signextend = (key >> ROM_BYTE_SIZE_LOG2) & 1;
+      const u32 use_high_half = (key >> (ROM_BYTE_SIZE_LOG2 + 1)) & 1;
+      return address | (signextend << 1) | use_high_half;
+    }
+    case LoadByteRomRead: {
+      const u32 key = witness_table_key<F>::to_u32(keys[0]);
+      const u32 address = key & ((1u << ROM_BYTE_SIZE_LOG2) - 1);
+      const u32 signextend = (key >> ROM_BYTE_SIZE_LOG2) & 1;
+      const u32 use_high_half = (key >> (ROM_BYTE_SIZE_LOG2 + 1)) & 1;
+      const u32 use_high_byte = (key >> (ROM_BYTE_SIZE_LOG2 + 2)) & 1;
+      return (address << 1) | (signextend << 2) | (use_high_half << 1) | use_high_byte;
+    }
     case AlignedRomRead:
     case RomRead:
       // Word-only ROM tables are keyed by byte address but stored densely per word.

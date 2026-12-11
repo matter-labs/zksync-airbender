@@ -9,8 +9,9 @@ use crate::upstream::GKRAddress;
 // the Rust value, the corresponding assertion fails at compile time and the
 // native definition must be updated in lockstep.
 
-// Scalar mirrors in `gpu/trace/native/witness/{common,trace}.cuh`.
+// Scalar mirrors in `gpu/trace/native/witness/{common,tables,trace}.cuh`.
 const _: () = assert!(crate::upstream::NON_DETERMINISM_CSR == 0x7c0);
+const _: () = assert!(crate::upstream::ROM_BYTE_SIZE_LOG2 == 22);
 // `native/witness/tables.cuh` mirrors the upstream `TableType` enum by ordinal.
 // The literal list below is the native contract: per-variant assertions catch
 // reorders/renumbering, while the exhaustive match catches a newly-added Rust

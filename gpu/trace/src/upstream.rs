@@ -1,5 +1,4 @@
-//! Single-file audit point for items `gpu_trace` consumes from upstream crates
-//! (`cs`, `prover`, `field`, `setups`).
+//! Single-file audit point for items `gpu_trace` consumes from upstream crates.
 //!
 //! Production code (`witness/**`, `trace/**`) imports upstream items exclusively
 //! through `crate::upstream` — direct `use cs::…` / `use prover::…` lines in
@@ -9,6 +8,12 @@
 //!
 //! Sliced from `gpu_circuit_prover`'s manifest to exactly the items the moved
 //! trees reference; grouped by upstream crate, then module. Aliases noted inline.
+
+// -----------------------------------------------------------------------
+// `common_constants` — machine geometry
+// -----------------------------------------------------------------------
+
+pub(crate) use common_constants::ROM_BYTE_SIZE_LOG2;
 
 // -----------------------------------------------------------------------
 // `cs` — circuit description, GKR layout, and compilation artifacts
