@@ -524,7 +524,7 @@ fn render(
         .count();
     let sumcheck_round_counts: Vec<usize> = (0..dim_reduce_layers.value as usize)
         .map(|k| output_log2 + k)
-        .chain(std::iter::repeat(d.rounds).take(circuit_layer_calls))
+        .chain(std::iter::repeat_n(d.rounds, circuit_layer_calls))
         .collect();
     let decoder_circuit_layers = decoder
         .constants
@@ -534,7 +534,7 @@ fn render(
         .1
         .value as usize;
     let decoder_loop_round_counts: Vec<usize> = (output_log2..d.rounds)
-        .chain(std::iter::repeat(d.rounds).take(decoder_circuit_layers))
+        .chain(std::iter::repeat_n(d.rounds, decoder_circuit_layers))
         .collect();
     assert_eq!(
         sumcheck_round_counts, decoder_loop_round_counts,
