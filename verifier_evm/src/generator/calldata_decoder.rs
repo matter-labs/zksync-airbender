@@ -35,6 +35,9 @@ pub(crate) struct GkrDecoder {
     pub calldata_bytes: Lit,
     /// Calldata byte offset of the last byte in the packed timestamp run.
     pub timestamp_pad_byte_offset: Lit,
+    /// Sumcheck rounds of every factored-round run, in stream order: the run holds one `(b, c)`
+    /// pair per round. The generator checks it against the round counts of the sumcheck.
+    pub factored_round_counts: Vec<usize>,
     /// The other `__TEMPLATE_*` constants that the decoder reads: calldata offsets and counts
     /// of the stream that no constant of the GKR or WHIR half already names.
     pub constants: Vec<(&'static str, Lit)>,
@@ -255,7 +258,6 @@ pub(crate) fn gkr_decoder(
         "            // Low bit n&1 selects an odd tail; 133=256-123 aligns its single field.
             if and(n, 1) {
                 mstore(dst, shl(128, and(shr(sub(133, and(bit, 7)), calldataload(add(cd, shr(3, bit)))), FE_MASK)))
-                bit := add(bit, FE_BITS)
             }
 "
     } else {
@@ -337,6 +339,7 @@ pub(crate) fn gkr_decoder(
             w := or(shl(128, and(shr(FE_BITS, x), FE_MASK)), and(x, FE_MASK))
         }}
         function decode_run(cd, n, dst) {{
+            // Copies the lanes only: the caller (decode_next_run) checks the run's pad bits.
             // Four pairs = 984 bits = 123 bytes (8 fields); shr(3,n) counts 8-field blocks.
             // Pair k starts at byte floor(246*k/8): 0/30/61/92; align by 10-(246*k & 7): 10/4/6/8.
             // Destination offsets 0/32/64/96 hold four packed pairs; advance by 128 bytes.
@@ -354,19 +357,13 @@ pub(crate) fn gkr_decoder(
                 mstore(dst, fe_pair_lanes(shr(sub(10, and(bit, 7)), calldataload(add(cd, shr(3, bit))))))
                 dst := add(dst, 32)
             }}
-{odd_tail}            check_run_pad(cd, bit)
-        }}
-        // The pad bits after `bits` run bits at cd must be zero. Mask 7 computes pad modulo 8;
-        // (bits+pad-1)>>3 locates the final byte, and (1<<pad)-1 selects its unused low bits.
-        function check_run_pad(cd, bits) {{
-            let pad := and(sub(0, bits), 7)
-            if and(byte(0, calldataload(add(cd, shr(3, sub(add(bits, pad), 1))))), sub(shl(pad, 1), 1)) {{ revert(0, 0) }}
-        }}
+{odd_tail}        }}
         // decode_run over the run at (cd, image): the next calldata and image offsets.
-        // (bits+7)>>3 rounds to bytes; shl(4,n) allocates n * 16-byte u128 lanes.
+        // run_end gives the run's byte end and checks that its pad bits are zero, as it does
+        // for every other run; shl(4,n) allocates n * 16-byte u128 lanes.
         function decode_next_run(cd, image, n) -> next_cd, next_image {{
             decode_run(cd, n, add({IMAGE_PTR}, image))
-            next_cd := add(cd, shr(3, add(mul(FE_BITS, n), 7)))
+            next_cd := run_end(cd, n)
             next_image := add(image, shl(4, n))
         }}
         // Factored-round run of k (b, c) pairs: the round functions read the pairs from calldata
@@ -443,12 +440,18 @@ pub(crate) fn gkr_decoder(
 {body}        }}
 "
     );
+    let factored_round_counts = runs
+        .iter()
+        .filter(|&&(_, factored)| factored)
+        .map(|&(n, _)| n / 2)
+        .collect();
     GkrDecoder {
         yul,
         preimage,
         image_bytes,
         calldata_bytes,
         timestamp_pad_byte_offset,
+        factored_round_counts,
         constants,
     }
 }

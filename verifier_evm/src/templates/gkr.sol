@@ -639,9 +639,13 @@ contract GkrWhirVerifier {
         // Interpolate-halve n elements at sc: sc[j] = sc[2j] + (sc[2j+1]-sc[2j])·r.
         // Two adjacent 32-byte elements per pair give a 64-byte source stride; n/2 pairs remain.
         function whir_foldhalf(sc, n, r) {
-            // sumcheck_circuit_layer0 checks the input lanes < P before emit_gkr_mark calls here.
-            // whir_fold_pack supplies zero padding; earlier whir_foldhalf outputs use addmod.
-            // Thus sub(Pm, a) is valid. Packing coordinates are reduced by emit_gkr_mark's mod.
+            // `sub(Pm, a)` has no `mod` of a first: the inputs are canonical by induction, so the
+            // plain subtraction is correct. sumcheck_circuit_layer0 checks the input lanes < P
+            // before emit_gkr_mark calls here, whir_fold_pack supplies zero padding, and earlier
+            // whir_foldhalf outputs come from addmod. Packing coordinates are reduced by
+            // emit_gkr_mark's mod. Reducing here again would cost bytecode, and the contract is
+            // close to the size limit, and gas. The WHIR half states the same invariant for its
+            // own routines.
             let Pm := mload(P_PTR)
             for { let j := 0 } lt(j, div(n, 2)) { j := add(j, 1) } {
                 let a := mload(add(sc, mul(64, j)))
