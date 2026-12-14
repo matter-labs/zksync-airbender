@@ -282,7 +282,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > For the Algorithm 10 layouts, let $B=\sum_\ell(k_\ell-1)$ sum the batching degrees. Count one claim per output table in each compression layer, and one per scalar output or zero constraint and two per numerator/denominator pair in each main layer. With $2^n$ rows and $L$ main layers, the total round count is $R=\sum_{j=d}^{n-1}j+Ln$. The coefficient of $\mu$ is $d+B+cR+(n-d)+\sum_{\ell\in\mathcal Z}m_\ell$, where $c=3$ for BabyBear and $c=2$ for Proth120. Its maximum over the 15 BabyBear layouts is $2045$ for BLAKE2s ($4+973+3\cdot344+16+20$). The Proth120 wrapper gives $1055$ ($2+385+2\cdot314+19+21$). Algorithm 7 must bind the base evaluations to the same fixed columns, accounting for any choice among candidate tables.
 >
-> **Shared local composition (Algorithm 3b; adapted, conditional).** Fix the circuit, layout and shared memory challenges. Assume binding commitments, the layer-reduction premises of Algorithm 4 and the opening guarantee of Algorithm 7. Lookup tuples, selectors, tables and multiplicities must be determined by committed columns or public data before $\mathbf{r}_{\mathrm{lookup}}$ is sampled. Outside the GKR and PCS failure events, the supplied output tables are the circuit's actual outputs and its zero constraints hold. Algorithm 6 then establishes lookup membership, except with error $\varepsilon_{\mathrm{lookup}}$, and returns the selected memory products. Hence
+> **Shared local composition (Algorithm 3b; adapted, conditional).** Fix the circuit, layout and shared memory challenges. Assume binding commitments, the layer-reduction premises of Algorithm 4, the premises of Algorithm 6’s LogUp theorem and membership corollary, and the opening guarantee of Algorithm 7. Lookup tuples, selectors, tables and multiplicities must be determined by committed columns or public data before $\mathbf{r}_{\mathrm{lookup}}$ is sampled. Outside the GKR and PCS failure events, the supplied output tables are the circuit's actual outputs and its zero constraints hold. Algorithm 6 then establishes lookup membership, except with error $\varepsilon_{\mathrm{lookup}}$, and returns the selected memory products. Hence
 >
 > $$
 > \varepsilon_{\mathrm{chunk}}\le\varepsilon_{\mathrm{GKR}}+\varepsilon_{\mathrm{PCS}}+\varepsilon_{\mathrm{lookup}}.
@@ -524,19 +524,92 @@ See **Recursion chain** for how one proof feeds into the next.
 >    3. Verifier requires $N=0$ and $D\ne 0$.
 > 3. Verifier returns $(\mathrm{RS}_{\mathrm{chunk}},\mathrm{WS}_{\mathrm{chunk}})$ and, if $C$ is the unified instruction circuit, $(\mathrm{RS}_{\mathrm{IT}},\mathrm{WS}_{\mathrm{IT}})$.
 >
-> **Soundness — lookup membership and product export (adapted, conditional).**
+> **Soundness.**
 >
-> For the lookup relation, $Q$ is the query multiset and $T$ the lookup table; $m_{\mathbf{t}}$ is table tuple $\mathbf{t}$'s committed multiplicity. Tuples have width $w$, including any table identifier. With lookup challenges $\alpha,\beta$, define $\ell(\mathbf{t})=\beta+\sum_{j=0}^{w-1}\alpha^j t_j$.
+> - **Theorem (LogUp identity).** For each lookup category $a$, let $N_a,D_a$ be the values tested in step 2.3 on the circuit’s correct output tables. Assume the lookup output pairs together represent the sum of the active query fractions minus the multiplicity-weighted table fractions, with every denominator included in the product $D_a$. The active queries, table entries and claimed multiplicities are fixed before $\alpha,\beta$ are drawn. Assume each category uses distinct fixed-width field encodings for distinct tuples (including the table identifier when used). For each tuple $\mathbf t$, let $\Delta m_{a,\mathbf t}$ be its actual query count minus its total claimed table multiplicity in category $a$, computed in $E$. This is the coefficient that remains when the proof collects the positive query terms and negative table terms for $\mathbf t$. Let $\mu$ be the transcript’s bound on the probability of any one challenge value. Assume $D_{\mathrm{lookup}}$ from Algorithm 10, step 5 bounds the total degree of each category’s numerator after clearing denominators.
 >
-> The leaf relation is $\sum_{\mathbf{q}\in Q}1/\ell(\mathbf{q})=\sum_{\mathbf{t}\in T}m_{\mathbf{t}}/\ell(\mathbf{t})$. Its rational compression tree is proved by GKR with base openings in WHIR.
+>   $$
+>   (\exists a,\mathbf t:\Delta m_{a,\mathbf t}\ne0)\quad\Longrightarrow\quad
+>   \Pr\!\left[\forall a:(N_a=0\land D_a\ne0)\right]\le\varepsilon_{\mathrm{lookup}}.
+>   $$
 >
-> Assume Algorithms 4 and 7 authenticate the output tables as evaluations of the product/rational compression trees. Also assume tuple encoding is injective, all lookup tuples and multiplicities are fixed before $\alpha,\beta$, and every invalid tuple occurring in the queries has a nonzero count modulo $\operatorname{char}(E)$. An invalid tuple then contributes an uncancelled pole to the symbolic rational difference. Clearing denominators gives a nonzero polynomial in $\alpha,\beta$; the authenticated $D\ne0$ check permits this reduction on accepted proofs. If category $a$ has $T_a$ fraction occurrences and tuple width $w_a$, its numerator has total degree at most $D_a\le T_a\max(1,w_a)$. Therefore
+>   $$
+>   \varepsilon_{\mathrm{lookup}}=\min(1,D_{\mathrm{lookup}}\mu).
+>   $$
 >
-> $$
-> \varepsilon_{\mathrm{lookup}}\le\min\!\left(1,\mu\sum_a D_a\right).
-> $$
+>   *__Proof.__ Choose one category $a$ and one tuple $\mathbf u$ with $\Delta m_{a,\mathbf u}\ne0$ before the draws. Passing every category requires passing this one. Within this category write $\Delta m_{\mathbf t}$ for $\Delta m_{a,\mathbf t}$. Steps 2.1–2.2 add the partial sums exactly, and $D_a\ne0$ ensures every denominator is nonzero. Let $K$ count the distinct tuples among the queries and table entries, and let $W$ be their width. When $D_a\ne0$, collecting the terms for each tuple gives*
 >
-> For each circuit, $D_{\mathrm{lookup}}$ from Algorithm 10, step 5 must bound $\sum_a D_a$ over all categories sharing $\alpha,\beta$. Fewer than $\operatorname{char}(E)$ query occurrences per category suffices for the nonzero-count premise; the actual per-circuit query bounds and numerator degrees remain to be established. The returned memory products are exact products of the authenticated output entries; Algorithm 8 tests their global equality. Compression-tree verification is charged to Algorithm 4.
+>   $$
+>   \frac{N_a}{D_a}=\sum_{\mathbf t}\frac{\Delta m_{\mathbf t}}{\beta+s_{\mathbf t}(\alpha)},
+>   \qquad s_{\mathbf t}(X)=\sum_{j=0}^{W-1}t_jX^j.
+>   $$
+>
+>   - *__Tuple compression ($\alpha$).__ For the nonzero multiplicity error $\Delta m_{\mathbf u}$ to cancel during compression, another tuple $\mathbf t\ne\mathbf u$ must contribute to the same denominator. This requires $s_{\mathbf t}(\alpha)=s_{\mathbf u}(\alpha)$, so $\alpha$ must be a root of $s_{\mathbf u}-s_{\mathbf t}$. Since the tuples differ in at least one coordinate, this polynomial has a nonzero coefficient. Its degree is at most $W-1$, so for fixed $\mathbf t$ there are at most $W-1$ roots, each drawn with probability at most $\mu$. A union bound over the other $K-1$ distinct tuples gives*
+>
+>     $$
+>     \begin{aligned}
+>     \Pr[\exists\,\mathbf t\ne\mathbf u:s_{\mathbf t}(\alpha)=s_{\mathbf u}(\alpha)]
+>     &\le \sum_{\mathbf t\ne\mathbf u}\Pr[s_{\mathbf t}(\alpha)=s_{\mathbf u}(\alpha)]\\
+>     &\le \sum_{\mathbf t\ne\mathbf u}(W-1)\mu
+>      = (K-1)(W-1)\mu.
+>     \end{aligned}
+>     $$
+>
+>     *Thus the collision probability is at most*
+>
+>     $$
+>     \varepsilon_{\mathrm{tuple}}=\min(1,(K-1)(W-1)\mu).
+>     $$
+>
+>     *The 16-bit and timestamp range-check categories both have $W=1$, giving $\varepsilon_{\mathrm{tuple}}=0$. Only the generic lookup category can incur this error.*
+>
+>   - *__Lookup identity ($\beta$, step 2.3).__ Fix any $\alpha$ that keeps $\mathbf u$ distinct. Adding the $K$ fractions multiplies each constant numerator by the other $K-1$ denominators, all linear in $\beta$, so the resulting numerator has degree at most $K-1$. It is nonzero because $\Delta m_{\mathbf u}\ne0$ has its own denominator.* [LogUp, Lemma 4](https://eprint.iacr.org/2022/1530.pdf#page=6)
+>
+>     $$
+>     \Pr[N_a=0\land D_a\ne0]\le\Pr[N_a=0].
+>     $$
+>
+>     *Repeated factors can make $N_a$ vanish where $D_a=0$. We bound the left-hand side directly. When $D_a\ne0$, $N_a=0$ implies that the collected numerator vanishes. Its degree therefore bounds the probability of passing by*
+>
+>     $$
+>     \varepsilon_{\mathrm{identity}}=\min(1,(K-1)\mu).
+>     $$
+>
+>   - *__Joint bound.__ Either $\alpha$ hides the mismatch in a collision, or it survives and $\beta$ must be a root. Adding the two bounds gives*
+>
+>     $$
+>     \Pr[N_a=0\land D_a\ne0]
+>     \le\varepsilon_{\mathrm{tuple}}+\varepsilon_{\mathrm{identity}}
+>     \le (K-1)(W-1)\mu+(K-1)\mu=W(K-1)\mu.
+>     $$
+>
+>     *Now keep both challenges as variables $x_1,x_2$ in the same fraction addition. For $W=1$ the denominator is $x_2+t_0$. For $W\ge2$ it is*
+>
+>     $$
+>     x_2+s_{\mathbf t}(x_1)=x_2+t_0+x_1t_1+\cdots+x_1^{W-1}t_{W-1}.
+>     $$
+>
+>     *The total degree is the largest sum of exponents in any one monomial. Since $x_1$ and $x_2$ occur in separate terms, each denominator has total degree at most $\max(1,W-1)$. Adding the $K$ fractions again multiplies each constant numerator by the other $K-1$ denominators, giving a total degree of at most $(K-1)\max(1,W-1)$. Distinct tuples have distinct encoding polynomials in $x_1$, so $\mathbf u$ still has its own denominator. By the same lemma, the numerator is a nonzero polynomial in $x_1,x_2$.*
+>
+>     *Step 2.3 can pass only if this numerator vanishes at $(x_1,x_2)=(\alpha,\beta)$. Applying multivariate Schwartz–Zippel to the two independent draws with the transcript’s sampling bound gives*
+>
+>     $$
+>     \Pr[N_a=0\land D_a\ne0]\le (K-1)\max(1,W-1)\mu.
+>     $$
+>
+>     *Using the circuit’s degree bound $D_{\mathrm{lookup}}$ gives $\varepsilon_{\mathrm{lookup}}=\min(1,D_{\mathrm{lookup}}\mu)$ for both draws together. If the categories use different degree bounds, their maximum suffices because passing every category requires passing the chosen category with a multiplicity error.*
+>
+> - **Corollary (lookup membership).** Assume each category has fewer than $p=\operatorname{char}(E)$ active queries, counting repeats. For category $a$, let $Q_a$ and $T_a$ be the sets of active query tuples and table tuples, respectively. For each choice of table multiplicities $m$, compute $\Delta m_{a,\mathbf t}$ using the multiplicity assigned to $\mathbf t$ by $m$, or zero if $\mathbf t$ is outside the table.
+>
+>   $$
+>   Q_a\subseteq T_a
+>   \quad\Longleftrightarrow\quad
+>   \exists m:T_a\to E,\quad \forall\mathbf t\in Q_a\cup T_a:\Delta m_{a,\mathbf t}=0.
+>   $$
+>
+>   *__Proof.__ As in [LogUp, Lemma 5](https://eprint.iacr.org/2022/1530.pdf#page=6), if every query is in the table, assign each table tuple its query count. Conversely, an out-of-table query $\mathbf t$ has table multiplicity zero for every choice of $m$ and query count between $1$ and $p-1$. Thus $\Delta m_{a,\mathbf t}\ne0$ and the LogUp identity theorem applies.*
+>
+> - **Memory products.** Given correct output tables, steps 1 and 3 return their exact read/write products. Algorithm 8 checks the global product equality.
 
 ---
 
