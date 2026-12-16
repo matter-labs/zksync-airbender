@@ -73,7 +73,7 @@ srcDir = "generated/verifier-binaries"
 roots = ["Image", "ImageMop"]
 
 # the expected outputs of the spec's known answers (`spec/Machine/Checks.lean`), from Airbender's Rust: printed by
-# tools/kat (`cargo run --offline -- expected`), by hand, never by verify.sh
+# tools/kat (`cargo run -- expected`); verify.sh fails if the file differs from that output
 [[lean_lib]]
 name = "ExpectedOutputs"
 srcDir = "generated/expected-outputs"

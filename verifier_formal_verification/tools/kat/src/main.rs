@@ -1,6 +1,6 @@
 //! Known answers for `lean/spec/Protocol/Checks/`: each function runs the pinned crates (this repository at
 //! `av_gkr_compiler@8c24e61e9`) on the inputs the Lean check uses and prints what the check expects.
-//! Run: `cargo run --offline` in this directory; `cargo run --offline -- expected` prints instead the Lean file of
+//! Run: `cargo run` in this directory; `cargo run -- expected` prints instead the Lean file of
 //! `lean/spec/Machine/Checks.lean`'s expected outputs (`expected.rs`).
 mod expected;
 use field::baby_bear::base::BabyBearField as B;

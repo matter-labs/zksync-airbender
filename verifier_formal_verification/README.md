@@ -8,6 +8,16 @@ the spec, all proofs and `lean/safety/` in one `lake build`: every claim of the 
 the spec/proof split enforced; checks the module budget). `./independent-verify.sh`: the occasional second opinion
 (`lake comparator` with external kernels), by hand.
 
+**Needs:** elan (Lean), rustup (cargo), python3 and git. On a fresh clone `verify.sh` also generates the Sail model
+(`tools/sail/regen.sh`: not committed, 50 MB), which needs z3 and opam; it stops with a message if one is missing. The
+first run is long (it builds the Sail compiler and the model, compiles the Mathlib modules we import, checks every
+proof); later runs redo only what changed. `verify.sh` prints the time of each step at the end.
+
+**Known limitation:** the rebuilt demo binaries equal the committed ones only in some checkout folders. cargo's crate
+ids include the absolute path of the repository's crates the demo uses (`riscv_common`, `blake2s_u32`), and the order
+of a few functions in the binary follows those ids; in another folder `verify.sh` can stop at step 1 with different
+bytes of the same size. The proofs are about the committed bytes and are not affected.
+
 The guest is built twice (`demo/build.sh`): `demo/build/app_mop.bin` (cargo features `mop`: BabyBear ops via Airbender's
 field opcodes `mop.rr.N`, and `delegation`: Blake2s by seven calls of the round-function delegation, CSR `0x7c7` —
 as the real verifier) and `demo/build/app.bin` (the same ops and Blake2s in plain Rust, trusting no opcode or
@@ -31,7 +41,7 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   answers of `spec/Machine/Checks.lean`, printed by `tools/kat` from Airbender's Rust) and `sail-rv32/` (the Sail
   model).
 - `demo/` — the guest; `tools/` — Sail regeneration (`tools/sail/`) and the known-answer harness (`tools/kat/`: the
-  protocol's, and `cargo run --offline -- expected` for `expected-outputs/`).
+  protocol's, and `cargo run -- expected` for `expected-outputs/`).
 
 ## What a human reads (`lean/spec/`, ~200 lines)
 - `lean/safety/SpecProofSplit.lean` — what a reader of the spec must trust (the libraries, the Sail model, the
@@ -130,7 +140,7 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   pinned lean-sail library (no upstream licence, so never committed; `verify.sh` runs it). The generated model
   (`lean/generated/sail-rv32/SailRV32/`, ~52 MB) is gitignored: never commit it or any other large/generated data
   (this is a public repo; see `LOG.txt`).
-- `tools/kat/` — known answers for `lean/spec/Protocol/Checks/` from the pinned crates (`cargo run --offline`, by hand).
+- `tools/kat/` — known answers for `lean/spec/Protocol/Checks/` from the pinned crates (`cargo run`, by hand).
 - `independent-verify.sh` — `lake comparator` on every claim with Lean's kernel and four external kernels (~13 min); by
   hand, rarely.
 - `lean/check.sh` — build Lean modules under the project limits (60 s, 4 GB).

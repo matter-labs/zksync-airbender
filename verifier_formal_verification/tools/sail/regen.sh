@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Regenerate the RV32 Sail RISC-V Lean model + fetched lean-sail (never committed) into lean/generated/sail-rv32/.
 #
-#   tools/sail/regen.sh            # use `sail` + `z3` from PATH (or ~/.opam/sail/bin, ~/.local/bin)
-#   tools/sail/regen.sh --bootstrap-sail   # first build the pinned Sail compiler with opam (needs opam >= 2, gmp, git)
+#   tools/sail/regen.sh            # needs `z3`, and the pinned Sail compiler: from PATH or our opam switch; if it is in
+#                                  # neither, builds it first with opam (needs opam >= 2, gmp, git; about 12 min, once)
+#   tools/sail/regen.sh --bootstrap-sail   # build the pinned Sail compiler again even if it is there
 #
 # Everything is pinned below (and mirrored in tools/sail/PINS.md). Nothing is taken from "latest".
 # Environment overrides: WORK (scratch dir, default <repo>/demo/build/sail-work), OUT (default <repo>/lean/generated/sail-rv32),
@@ -16,8 +17,10 @@ SAIL_VERSION=0.20.3
 SAILRISCV_REPO=https://github.com/riscv/sail-riscv.git
 SAILRISCV_REV=6136f84326f41dbaf72daf43a3787195ea3bd1c6  # tag 2026-10-12-6136f84 (master, 2026-10-09)
 LEAN_TOOLCHAIN=leanprover/lean4:v4.37.0
-OPAM_SWITCH=sail
 OCAML_VERSION=5.4.1
+# The opam switch the compiler is built in: ours alone, named after the pins, so that this script never installs into a
+# switch it did not create and a new pin gets a new switch.
+OPAM_SWITCH="airbender-sail-$SAIL_VERSION-${SAIL_REV:0:7}-ocaml$OCAML_VERSION"
 
 # Sail module scope: the project root modules whose transitive `requires` are generated.
 # See tools/sail/README.md for why each is listed.
@@ -65,12 +68,19 @@ fetch_rev() { # repo rev dir : shallow checkout of exactly <rev>
 mkdir -p "$WORK"
 
 # ---------------------------------------------------------------- 0. Sail compiler
-export PATH="$HOME/.opam/$OPAM_SWITCH/bin:$HOME/.local/bin:$PATH"
-if (( BOOTSTRAP )); then
-  command -v opam >/dev/null || { echo "opam not found (see tools/sail/README.md)" >&2; exit 2; }
-  log "bootstrap Sail $SAIL_REV into opam switch '$OPAM_SWITCH' (ocaml $OCAML_VERSION)"
-  [[ -d "$HOME/.opam" ]] || opam init --bare --disable-sandboxing -y
-  opam switch list --short | grep -qx "$OPAM_SWITCH" || opam switch create "$OPAM_SWITCH" "$OCAML_VERSION" -y
+export PATH="$HOME/.local/bin:$PATH"
+SAIL_WANT="Sail $SAIL_VERSION (sail2 @ $SAIL_REV)"
+have_sail() { command -v sail >/dev/null && [[ "$(sail --version 2>/dev/null)" == "$SAIL_WANT" ]]; }
+have_switch() { command -v opam >/dev/null && opam switch list --short 2>/dev/null | grep -qxF "$OPAM_SWITCH"; }
+use_switch() { PATH="$(opam var bin --switch="$OPAM_SWITCH"):$PATH"; export PATH; }
+command -v z3 >/dev/null || { echo "z3 not found on PATH (Sail needs z3 >= 4.8 for --memo-z3)" >&2; exit 2; }
+have_sail || { have_switch && use_switch; } || true
+if (( BOOTSTRAP )) || ! have_sail; then
+  command -v opam >/dev/null \
+    || { echo "no '$SAIL_WANT' on PATH and no opam to build it with (see tools/sail/README.md)" >&2; exit 2; }
+  log "build Sail $SAIL_REV in opam switch '$OPAM_SWITCH' (ocaml $OCAML_VERSION): about 12 min"
+  [[ -d "${OPAMROOT:-$HOME/.opam}" ]] || opam init --bare --disable-sandboxing --no-setup -y
+  have_switch || opam switch create "$OPAM_SWITCH" "$OCAML_VERSION" -y
   fetch_rev "$SAIL_REPO" "$SAIL_REV" "$WORK/sail"
   # Sail's version string names the checked-out branch ("sail2 @ <rev>"); a detached checkout prints "HEAD @ <rev>"
   # and fails the version check below. Name the branch as upstream does (the commit is what is pinned).
@@ -80,14 +90,9 @@ if (( BOOTSTRAP )); then
     packages=( $(sed '/^[[:space:]]*#/d; /^[[:space:]]*$/d' "$HERE/opam-packages.txt") )
     opam install --switch="$OPAM_SWITCH" -y "${packages[@]}"
     make install )
+  use_switch
 fi
-command -v sail >/dev/null || { echo "sail not found; run with --bootstrap-sail" >&2; exit 2; }
-command -v z3   >/dev/null || { echo "z3 not found on PATH (Sail needs z3 >= 4.8 for --memo-z3)" >&2; exit 2; }
-sail_v="$(sail --version)"
-case "$sail_v" in
-  "Sail $SAIL_VERSION (sail2 @ $SAIL_REV)") ;;
-  *) echo "wrong Sail: '$sail_v' (want 'Sail $SAIL_VERSION (sail2 @ $SAIL_REV)')" >&2; exit 2 ;;
-esac
+have_sail || { echo "wrong Sail: '$(sail --version 2>&1 || true)' (want '$SAIL_WANT')" >&2; exit 2; }
 
 # ---------------------------------------------------------------- 1. sail-riscv (+ patch)
 log "fetch sail-riscv $SAILRISCV_REV"
@@ -217,5 +222,6 @@ sail modules    ${MODULES[*]}
 config          $CONFIG_NAME
 EOF
 log "done: $(find "$OUT" -name '*.lean' -not -path '*/lean-sail/*' | wc -l) generated .lean files, $(du -sh "$OUT" | cut -f1) total"
-(( ${KEEP_WORK:-0} )) || { rm -rf "$WORK/sail-riscv" "$WORK/lean-sail" "$GEN" "$WORK/z3-cache.memo" "$WORK/sail.log"; rmdir "$WORK" 2>/dev/null || true; }
+(( ${KEEP_WORK:-0} )) || { rm -rf "$WORK/sail" "$WORK/sail-riscv" "$WORK/lean-sail" "$GEN" "$WORK/z3-cache.memo"
+  rm -f "$WORK/sail.log"; rmdir "$WORK" 2>/dev/null || true; }
 echo "next: (cd $OUT && lake build)" >&2

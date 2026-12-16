@@ -4,18 +4,45 @@
 # enforced), check the module budget. Everything generated must be identical to what is committed.
 #   ./verify.sh            # everything that proves the final theorems and the known answers
 # The occasional second opinion (other kernels, `lake comparator`) is independent-verify.sh, by hand.
+# Needs: elan (Lean), rustup (cargo), python3, git; and, only to generate the Sail model when it is missing (a fresh
+# clone): z3 and opam. A fresh clone takes long once (Sail compiler, Sail model, the Mathlib modules we import, every
+# proof); after that only what changed is redone. The time of each step is printed at the end.
 set -euo pipefail
 cd "$(dirname "$0")"
+TIMES=""; LAP=$SECONDS
+lap() { TIMES+="$(printf '%6d s  %s' $((SECONDS - LAP)) "$1")"$'\n'; LAP=$SECONDS; }  # the time since the last lap
+trap 'echo "== time per step (total $SECONDS s)"; printf "%s" "$TIMES"' EXIT  # also when a step fails
 
-echo "== 0. lean-sail (pinned, fetched on demand; not committed)"
+echo "== 0. Sail model and lean-sail (pinned; generated and fetched when missing; not committed)"
+if [[ ! -d lean/generated/sail-rv32/SailRV32 ]]; then
+  echo "   no Sail model: tools/sail/regen.sh (about 5 min; first builds the pinned Sail compiler if missing: 12 min)"
+  tools/sail/regen.sh
+  git diff --exit-code -- lean/generated/sail-rv32 \
+    || { echo "FAIL: tools/sail/regen.sh changed a committed file of lean/generated/sail-rv32/"; exit 1; }
+fi
 tools/sail/fetch-lean-sail.sh
+lap "0. Sail model and lean-sail: generate, fetch (nothing when present)"
+
+echo "== 0b. The dependencies' Lean, each timed apart from ours: the Mathlib modules we import, the Sail model"
+mkdir -p lean/.lake
+# compiled from source the first time (or run `lake exe cache get` in lean/ before, for Mathlib's prebuilt files)
+MATHLIB=$(grep -rhoE '^(public |private )?(meta )?import (all )?Mathlib[A-Za-z0-9_.]*' lean/spec lean/proof \
+  lean/safety | awk '{ print "+" $NF }' | sort -u)
+(cd lean && lake build $MATHLIB > .lake/verify-build-mathlib.log 2>&1) \
+  || { tail -30 lean/.lake/verify-build-mathlib.log; echo "FAIL: lake build of the Mathlib modules we import"; exit 1; }
+lap "0b. lake build: the Mathlib modules we import (first run: fetches the packages too)"
+(cd lean && lake build @sail_rv32/SailRV32 > .lake/verify-build-sail.log 2>&1) \
+  || { tail -30 lean/.lake/verify-build-sail.log; echo "FAIL: lake build of the Sail model"; exit 1; }
+lap "0b. lake build: the Sail model"
 
 echo "== 1. Rust build (deterministic, both variants) + Lean images"
 (cd demo && ./build.sh >/dev/null 2>&1)
 git diff --exit-code -- demo/build/app.sha256 demo/build/app_mop.sha256 lean/generated/verifier-binaries/Image.lean \
   lean/generated/verifier-binaries/ImageMop.lean \
-  || { echo "FAIL: a binary or Image*.lean differs from the committed one"; exit 1; }
+  || { echo "FAIL: a binary or Image*.lean differs from the committed one (known: the order of some functions depends"
+       echo "      on the absolute path of this checkout, see README.md)"; exit 1; }
 cat demo/build/app.sha256 demo/build/app_mop.sha256
+lap "1. Rust build of the two binaries, Lean images"
 
 echo "== 2. Generated files: decode lemmas / code lists, machine checks, lake comparator's challenge, expected outputs"
 lean/proof/gen/words.sh
@@ -28,15 +55,15 @@ lean/safety/comparator/gen.sh
 git add -N lean/safety/comparator
 git diff --exit-code -- lean/safety/comparator \
   || { echo "FAIL: lean/safety/comparator/ is stale (lean/safety/comparator/gen.sh)"; exit 1; }
+lap "2. generated files"
 # the expected outputs of spec/Machine/Checks.lean, from Airbender's VM and crates (under 1 s once tools/kat is built)
-(cd tools/kat && cargo run --offline -q -- expected) | cmp -s - lean/generated/expected-outputs/ExpectedOutputs.lean \
+(cd tools/kat && cargo run -q -- expected) | cmp -s - lean/generated/expected-outputs/ExpectedOutputs.lean \
   || { echo "FAIL: lean/generated/expected-outputs/ExpectedOutputs.lean is stale (tools/kat, -- expected)"; exit 1; }
+lap "2. expected outputs (first run: builds tools/kat)"
 
 echo "== 3. lake build: spec, proofs, expected outputs, and lean/safety/ (SpecProofGlue: every claim proven, standard"
 echo "   axioms only; SpecProofSplit: the spec/proof split's rules); no sorry, no warning (lakefile.toml); per-module CPU"
 echo "   recorded"
-[[ -d lean/generated/sail-rv32/SailRV32 ]] \
-  || { echo "FAIL: no generated Sail model (run tools/sail/regen.sh)"; exit 1; }
 (cd lean && python3 module_budget.py build) || { echo "FAIL: lake build"; exit 1; }
 # Lake's own warnings about our files (a non-module importing Mathlib, ...) are not Lean's: no option makes them errors
 # without also failing on the dependencies' warnings
@@ -44,9 +71,11 @@ if grep -E "^warning: (spec|proof|safety|generated/(verifier-binaries|expected-o
   echo "FAIL: Lake warns about our files"; exit 1; fi
 # the rules' report (absent when Lake restored the module from its artifact cache)
 grep -oE "spec/proof split: OK.*" lean/.lake/verify-build-default.log | tail -1 || true
+lap "3. lake build: our Lean (spec, proofs, safety)"
 
 echo "== 3b. Module budget: every module compiles in at most 30 s of CPU, alone (lean/module_budget.py)"
 (cd lean && python3 module_budget.py check) || { echo "FAIL: module budget"; exit 1; }
+lap "3b. module budget"
 
 echo "== 4. Text checks for what leaves nothing in the environment"
 # no match in the Lean sources under the given paths (grep: 0 found, 1 none, 2 error)
@@ -70,6 +99,7 @@ SPEC_TEXT+='|addAndCompile|compileDecl|elabCommand|modifyEnv|setEnv|run_cmd|run_
 SPEC_TEXT+='|\+native|native := true|#eval|^\s*initialize\b'
 no_match "$SPEC_TEXT" lean/spec \
   || { echo "FAIL: spec/ uses sorry, native evaluation or elaboration-time code"; exit 1; }
+lap "4. text checks"
 
 echo "OK: the images at demo/build/app.bin, demo/build/app_mop.bin satisfy RV.ProgramCorrect, RV.ProgramCorrectMop (lean/spec/Machine/Theorems.lean)"
 echo "OK: and Airbender.ProgramCorrect, Airbender.ProgramCorrectMop on the Sail-based Airbender machine (lean/spec/Machine/SailAgreement/Theorems.lean)"

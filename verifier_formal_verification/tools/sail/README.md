@@ -2,10 +2,11 @@
 
 `tools/sail/regen.sh` rebuilds `lean/generated/sail-rv32/` from scratch from pinned sources (see `PINS.md`):
 
-1. (optional `--bootstrap-sail`) builds the pinned Sail compiler in an opam switch (the exact packages of
-   `opam-packages.txt`, then `make install`; the checkout is named `sail2` so the version string matches). Without the flag it only checks that `sail` on PATH (or `~/.opam/sail/bin`) is exactly
-   `Sail 0.20.3 (sail2 @ 2ba3212...)` and that `z3` is on PATH. The bootstrap branch was not re-run end to end here
-   (the installed compiler was built from the same commit with the same steps).
+1. checks that `z3` is on PATH and finds the pinned Sail compiler, exactly `Sail 0.20.3 (sail2 @ 2ba3212...)`: on
+   PATH, or in the opam switch this script owns (named after the pins, `airbender-sail-<version>-<commit>-ocaml<version>`;
+   it never installs into another switch). If it is in neither (or with `--bootstrap-sail`), builds it in that switch
+   with opam: the exact packages of `opam-packages.txt`, then `make install` (the checkout is named `sail2` so the
+   version string matches). Needs opam >= 2, gmp and git; about 12 min, once per machine and pin.
 2. shallow-fetches `riscv/sail-riscv` at the pinned commit and applies `patches/sail-riscv-*.patch`;
 3. fetches lean-sail with `fetch-lean-sail.sh` (pinned commit, unpatched);
 4. runs `sail --lean` with upstream's flags (taken from sail-riscv's `model/CMakeLists.txt`) and `config/airbender-base.json`;
@@ -14,8 +15,9 @@
    `lean/SkipCodegen.lean`), `lean-sail/` (fetched, never committed), `airbender-base.json` (the config the model was generated with),
    `lake-manifest.json`, `PROVENANCE.txt`, `SailRV32Smoke.lean`).
 
-Cold run: ~3.5 min, 1.3 GB RSS (with the Airbender config: 3:27). The output is byte-identical between runs (checked). `lake build` of the result:
-4.3-4.5 min wall, 4.8 GB peak RSS, 16 cores, 146-148 jobs, no errors.
+Measured end to end from nothing (2026-12-16, Apple M3 Max, in an empty opam root): 16.5 min with the compiler
+build, 4.9 min without it; both outputs byte-identical to the model in use. `verify.sh` runs this script when the
+model is missing. `lake build` of the result: 4.3-4.5 min wall, 4.8 GB peak RSS, no errors.
 
 lean-sail is NOT committed: upstream has no licence, so this public repo must not carry a copy. `fetch-lean-sail.sh`
 (called by `verify.sh`, `lean/check.sh` and `regen.sh`) fetches the pinned commit into the gitignored

@@ -1,8 +1,8 @@
 # Known-answer harness for `lean/spec/Protocol/Checks/`: runs the pinned crates of this repository on fixed inputs
-# and prints the values the Lean checks expect. Run by hand (`cargo run --offline`), never by verify.sh; its own
-# workspace, not a member of the repository's. `cargo run --offline -- expected` prints
-# `lean/generated/expected-outputs/ExpectedOutputs.lean` (`src/expected.rs`: the guest binaries and the delegations
-# on the `riscv_transpiler` VM).
+# and prints the values the Lean checks expect. Run by hand (`cargo run`); its own workspace, not a member
+# of the repository's. `cargo run -- expected` prints `lean/generated/expected-outputs/ExpectedOutputs.lean`
+# (`src/expected.rs`: the guest binaries and the delegations on the `riscv_transpiler` VM); verify.sh runs that mode
+# and fails if the file differs.
 [package]
 name = "protocol_kat"
 version = "0.1.0"

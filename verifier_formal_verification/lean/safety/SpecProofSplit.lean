@@ -49,7 +49,7 @@ reader trusts:
    `qPrime : QPrime`), and the known answers that evaluate through one hold for any (`∀ laws : E4.FieldLaws, …`).
 8. **The expected outputs** (`ExpectedOutputs`, `generated/expected-outputs/`): the inputs and answers of the known
    answers of `spec/Machine/Checks.lean` (runs of both images and of the delegations) as Lean data, which the spec
-   imports. `tools/kat` prints them (`cargo run --offline -- expected`; `verify.sh` fails on a difference) from runs of
+   imports. `tools/kat` prints them (`cargo run -- expected`; `verify.sh` fails on a difference) from runs of
    the binaries and of the delegation instructions on Airbender's VM (`riscv_transpiler`) and from Airbender's crates,
    not from the Lean spec; the file's header says how each was produced (three bigint answers are by hand). A wrong
    value makes its claim false, so it cannot be proven.
