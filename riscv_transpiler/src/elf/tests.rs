@@ -495,6 +495,11 @@ fn legacy_binaries_match_dumps_and_elf() {
                 dumps.padded_text_words()
             )
         );
+        let in_memory =
+            ProgramSource::legacy_binaries_in_memory(expected_bin.clone(), expected_text.clone());
+        let on_disk = ProgramSource::legacy_binaries(&bin_path, &text_path);
+        assert_eq!(in_memory.load(), on_disk.load());
+        assert_eq!(in_memory.load_unpadded(), on_disk.load_unpadded());
 
         let bytes = std::fs::read(&elf_path).unwrap();
         let elf = match read_elf(&bytes, ElfReadMode::Legacy) {
@@ -513,12 +518,59 @@ fn legacy_binaries_match_dumps_and_elf() {
             ProgramSource::legacy_binaries(&bin_path, &text_path).load()
         );
         assert_eq!(
+            ProgramSource::elf_in_memory(bytes.clone()).load(),
+            ProgramSource::elf(&elf_path).load()
+        );
+        assert_eq!(
             ProgramSource::elf(&elf_path).load_unpadded(),
             ProgramSource::legacy_binaries(&bin_path, &text_path).load_unpadded()
         );
         checked += 1;
     }
     println!("legacy binaries cross-checked against {checked} full ELF files");
+}
+
+#[test]
+fn in_memory_dumps_are_checked_like_files() {
+    let words = |words: &[u32]| {
+        words
+            .iter()
+            .flat_map(|w| w.to_le_bytes())
+            .collect::<Vec<u8>>()
+    };
+    let source =
+        |text: &[u32]| ProgramSource::legacy_binaries_in_memory(words(&[1, 2, 3, 4]), words(text));
+    assert!(matches!(
+        source(&[1, 9]).read(),
+        Err(ElfReadError::Layout(msg)) if msg.contains("not a prefix")
+    ));
+    let image = source(&[1, 2]).read().unwrap();
+    assert_eq!(image.text, vec![1, 2]);
+    assert_eq!(image.objcopy_binary_words().unwrap(), &[1, 2, 3, 4]);
+    assert_eq!(
+        format!("{:?}", source(&[1, 2])),
+        "LegacyBinariesInMemory { bin_len: 16, text_len: 8 }"
+    );
+
+    static BIN: [u8; 8] = [1, 0, 0, 0, 2, 0, 0, 0];
+    let ProgramSource::LegacyBinariesInMemory { bin, .. } =
+        ProgramSource::legacy_binaries_in_memory(&BIN[..], &BIN[..4])
+    else {
+        unreachable!()
+    };
+    assert!(matches!(bin, std::borrow::Cow::Borrowed(_)));
+}
+
+#[test]
+fn in_memory_elf_is_parsed_like_a_file() {
+    assert!(matches!(
+        ProgramSource::elf_in_memory(&b"not an ELF"[..]).read(),
+        Err(ElfReadError::Parse(_))
+    ));
+    assert_eq!(
+        format!("{:?}", ProgramSource::elf_in_memory(vec![0; 16])),
+        "ElfInMemory { len: 16 }"
+    );
 }
 
 #[test]
