@@ -26,6 +26,7 @@
 //! and yields the same legacy-mode [`ElfImage`] (minus section and symbol details).
 //! [`ProgramSource`] names either form so callers load programs one way.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -585,50 +586,65 @@ pub fn load_legacy_program(path: &Path) -> (Vec<u32>, Vec<u32>) {
 }
 
 /// Read a program committed as pre-built `objcopy` dumps: `bin_path` is the flat ROM image
-/// (`objcopy -O binary`), `text_path` the text section (`--only-section=.text`). The text must
-/// be a non-empty, word-aligned prefix of the image and the image must fit the ROM. The result
-/// is the legacy-mode [`ElfImage`] with the flattened image and `.text` filled in; section,
-/// init-data and symbol details are empty because the dumps do not carry them.
+/// (`objcopy -O binary`), `text_path` the text section (`--only-section=.text`). See
+/// [`read_legacy_binaries_from_bytes`] for what they must hold and what the result has.
 pub fn read_legacy_binaries(bin_path: &Path, text_path: &Path) -> Result<ElfImage, ElfReadError> {
     let bin = std::fs::read(bin_path).map_err(ElfReadError::Io)?;
     let text = std::fs::read(text_path).map_err(ElfReadError::Io)?;
+    parse_legacy_binaries(&bin, &text, &bin_path.display(), &text_path.display())
+}
+
+/// [`read_legacy_binaries`] on dumps held in memory. The text must be a non-empty, word-aligned
+/// prefix of the image and the image must fit the ROM. The result is the legacy-mode
+/// [`ElfImage`] with the flattened image and `.text` filled in; section, init-data and symbol
+/// details are empty because the dumps do not carry them.
+pub fn read_legacy_binaries_from_bytes(bin: &[u8], text: &[u8]) -> Result<ElfImage, ElfReadError> {
+    parse_legacy_binaries(bin, text, &"<memory>", &"<memory>")
+}
+
+/// The dumps' checks and conversion; errors name them `bin_name` and `text_name`.
+fn parse_legacy_binaries(
+    bin: &[u8],
+    text: &[u8],
+    bin_name: &dyn fmt::Display,
+    text_name: &dyn fmt::Display,
+) -> Result<ElfImage, ElfReadError> {
     if !bin.len().is_multiple_of(4) || !text.len().is_multiple_of(4) {
         return Err(ElfReadError::Layout(format!(
             "dumps must be word-aligned ({} is {} bytes, {} is {} bytes)",
-            bin_path.display(),
+            bin_name,
             bin.len(),
-            text_path.display(),
+            text_name,
             text.len()
         )));
     }
     if text.is_empty() {
         return Err(ElfReadError::Layout(format!(
             "text section dump {} is empty",
-            text_path.display()
+            text_name
         )));
     }
     if bin.len() > ROM_BYTE_SIZE {
         return Err(ElfReadError::Layout(format!(
             "flat image {} is {} bytes, beyond the {ROM_BYTE_SIZE:#x}-byte ROM",
-            bin_path.display(),
+            bin_name,
             bin.len()
         )));
     }
     if text.len() > bin.len() || bin[..text.len()] != text[..] {
         return Err(ElfReadError::Layout(format!(
             "text section {} is not a prefix of the flat image {}",
-            text_path.display(),
-            bin_path.display()
+            text_name, bin_name
         )));
     }
-    let mut flattened = bytes_to_words(&bin);
+    let mut flattened = bytes_to_words(bin);
     flattened.resize(ROM_WORD_SIZE, 0u32);
     Ok(ElfImage {
         mode: ElfReadMode::Legacy,
         rom: REGULAR_ROM,
         entry_point: INITIAL_PC,
         text_address: INITIAL_PC,
-        text: bytes_to_words(&text),
+        text: bytes_to_words(text),
         flattened_binary: Some(flattened),
         flattened_binary_used_bytes: bin.len(),
         init_sections: Vec::new(),
@@ -644,13 +660,19 @@ pub fn load_legacy_binaries(bin_path: &Path, text_path: &Path) -> (Vec<u32>, Vec
 
 /// Where a guest program comes from. Every host-side consumer loads programs through this type
 /// so reading and padding happen in exactly one place.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum ProgramSource {
     /// The linked ELF, read with [`read_elf`] in [`ElfReadMode::Legacy`].
     Elf(PathBuf),
     /// Pre-built `objcopy` dumps committed as-is (programs not built from this repository),
     /// read with [`read_legacy_binaries`].
     LegacyBinaries { bin: PathBuf, text: PathBuf },
+    /// The same dumps held in memory, e.g. embedded in the executable that proves the program,
+    /// read with [`read_legacy_binaries_from_bytes`].
+    LegacyBinariesInMemory {
+        bin: Cow<'static, [u8]>,
+        text: Cow<'static, [u8]>,
+    },
 }
 
 impl ProgramSource {
@@ -660,6 +682,17 @@ impl ProgramSource {
 
     pub fn legacy_binaries(bin: impl Into<PathBuf>, text: impl Into<PathBuf>) -> Self {
         Self::LegacyBinaries {
+            bin: bin.into(),
+            text: text.into(),
+        }
+    }
+
+    /// Dumps held in memory. Static bytes, such as those of `include_bytes!`, are not copied.
+    pub fn legacy_binaries_in_memory(
+        bin: impl Into<Cow<'static, [u8]>>,
+        text: impl Into<Cow<'static, [u8]>>,
+    ) -> Self {
+        Self::LegacyBinariesInMemory {
             bin: bin.into(),
             text: text.into(),
         }
@@ -679,6 +712,9 @@ impl ProgramSource {
         match self {
             Self::Elf(path) => read_elf_from_path(path, ElfReadMode::Legacy),
             Self::LegacyBinaries { bin, text } => read_legacy_binaries(bin, text),
+            Self::LegacyBinariesInMemory { bin, text } => {
+                read_legacy_binaries_from_bytes(bin, text)
+            }
         }
     }
 
@@ -717,6 +753,28 @@ impl fmt::Display for ProgramSource {
             Self::LegacyBinaries { bin, text } => {
                 write!(f, "{} + {}", bin.display(), text.display())
             }
+            Self::LegacyBinariesInMemory { bin, text } => {
+                write!(f, "in-memory dumps ({} + {} bytes)", bin.len(), text.len())
+            }
+        }
+    }
+}
+
+/// Lengths in place of in-memory dumps, which are megabytes.
+impl fmt::Debug for ProgramSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Elf(path) => f.debug_tuple("Elf").field(path).finish(),
+            Self::LegacyBinaries { bin, text } => f
+                .debug_struct("LegacyBinaries")
+                .field("bin", bin)
+                .field("text", text)
+                .finish(),
+            Self::LegacyBinariesInMemory { bin, text } => f
+                .debug_struct("LegacyBinariesInMemory")
+                .field("bin_len", &bin.len())
+                .field("text_len", &text.len())
+                .finish(),
         }
     }
 }
