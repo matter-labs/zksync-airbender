@@ -1,15 +1,15 @@
 # Lean strategies: operating, proving, specifying
 
-How to work on the Lean side (`lean/`): run the checks, keep proofs in `slop/` fast and modular, keep the spec in
-`human/` short and complete. General rules only; the file map is in [`../README.md`](../README.md), the trust layout
+How to work on the Lean side (`lean/`): run the checks, keep proofs in `proof/` fast and modular, keep the spec in
+`spec/` short and complete. General rules only; the file map is in [`../README.md`](../README.md), the trust layout
 in [`architecture.md`](architecture.md).
 
-The project proves Airbender's guest binaries correct: `human/` states what they must compute on the Airbender
-machine (RV32IM as Sail defines it, plus Airbender's changes and its precompiles, called delegations); `slop/`
+The project proves Airbender's guest binaries correct: `spec/` states what they must compute on the Airbender
+machine (RV32IM as Sail defines it, plus Airbender's changes and its precompiles, called delegations); `proof/`
 proves it. The trusted base is the Lean kernel, Lean's standard axioms (`propext`, `Classical.choice`,
-`Quot.sound`), the official Sail RISC-V model, and what `human/` states.
+`Quot.sound`), the official Sail RISC-V model, and what `spec/` states.
 
-**No `sorry`, anywhere.** Not in `human/`, not in `slop/`, not in tests or helpers, not temporarily in a commit. Work
+**No `sorry`, anywhere.** Not in `spec/`, not in `proof/`, not in tests or helpers, not temporarily in a commit. Work
 in progress stays uncommitted until it is proven. This is enforced, not just a convention: every library is built
 with `-E hasSorry`, which turns Lean's "declaration uses `sorry`" warning into an error (Lean's analogue of
 `#![forbid(unsafe_code)]`).
@@ -20,22 +20,27 @@ with `-E hasSorry`, which turns Lean's "declaration uses `sorry`" warning into a
 
 ### 1.1 `verify.sh` is the definition of "done"
 
-`./verify.sh` rebuilds the guest binaries and every generated artifact (Lean images, code lists) and checks they
-match what is committed; builds the spec, the proofs and the Sail equivalence in one `lake build`; checks the module
-budget (2); checks every final theorem by name, statement and axioms (`lean/check/Audit.lean`), the equivalence of our
-spec with Sail among them; checks the trust file (3.5). Anything it does not check does not count. `./verify.sh
---sanity` also runs the images and the delegations on sample inputs: a test, not needed for the proof.
+`./verify.sh` rebuilds the guest binaries and every generated artifact (Lean images, code lists, the comparator's
+challenge) and checks they match what is committed; builds everything in one `lake build`: the spec, the proofs, the
+Sail equivalence, the expected outputs, and the safety library, whose glue proves every claim of the spec by name,
+statement and axioms (`lean/safety/SpecProofGlue.lean`) and whose rules enforce the spec/proof split (3.5, 3.6); then
+checks the module budget (2). Checks are part of the build wherever they can be, so a broken rule is a build error, not a
+script's verdict. Anything it does not check does not count. Runs of the images and the delegations on sample inputs
+are claims too (`spec/Machine/Checks.lean`), against expected outputs from Airbender's Rust.
 
-- **Every final theorem is in its check list.** A theorem that exists but is not listed is not verified. When you
-  add a statement to `human/`, add it to the list in the same change.
-- **Axioms are checked exactly.** Only the three standard axioms. No `sorry`, no `bv_decide` or `native_decide`
-  (they add axioms). `omega`, `bv_omega`, `decide`, `decide +kernel` are fine.
+- **Every claim of the spec is in the glue.** A claim is a closed `Prop` of the spec; the build fails if one has no
+  theorem in the glue, or if a proof of one is not there. When you add a claim to `spec/`, add its line to the glue in
+  the same change.
+- **Axioms are checked exactly.** Only the three standard axioms (`#guard_msgs in #print axioms`, per claim). No
+  `sorry`, no `bv_decide` or `native_decide` (they add axioms). `omega`, `bv_omega`, `decide`, `decide +kernel` are
+  fine.
 - **Generated files are compared to the git index.** Stage (`git add`) regenerated files before running, or the
   check fails on a stale index.
 - **The Sail model is pinned and fetched, not committed.** Changes to how Sail is configured (which extensions it
   offers) go through its config; every behavioural difference from Sail lives in Lean (3.1).
-- **The trust checks run on every build of the final theorems** (3.6): statements only from `human/` and the trusted
-  libraries, `human/` imports nothing else, no escape hatches outside the listed tactic code, only standard axioms.
+- **The trust checks run on every build** (3.6): claims stated only in `spec/`, `spec/` imports nothing else, no axiom
+  or `sorry` anywhere, no escape hatches outside the listed tactic code, only standard axioms. What leaves nothing in
+  the environment (`example`s, commands, executables) is checked by a short text search in `verify.sh`.
 
 ### 1.2 Iterating quickly
 
@@ -62,15 +67,16 @@ import whole, so any edit below them rebuilds them. `lake` hashes content, so `t
 - The machine includes its delegation (precompile) semantics, so an edit to a delegation definition rebuilds
   everything that depends on the machine. Batch such edits.
 
-Keeping the conversion working (`lean/scripts/modulize.py` converts every file it can, and is re-run after adding
-files; generators emit module headers themselves or run it):
+Keeping the conversion working (the build fails on a file that could be a module and is not; a new file starts
+with `module`, `public import` for its imports, `@[expose] public section`; generators emit module headers
+themselves):
 - A theorem proved by the term `rfl` is a `dsimp` lemma for importers; `by rfl` is not. Keep `:= rfl`.
 - A command that adds a definition (`addDecl`) must do so under `withExporting`, or importers (and their kernel
   checks) get it without its body, as an axiom.
 - An instance derived inside a `meta` section is meta-only: `decide` cannot unfold it. Derive it in an ordinary
   module.
 - A command or tactic that evaluates a term while elaborating (`sym_run`, `sym_unfold`, …) needs the term's
-  definitions through `public meta import`; `modulize.py` adds those imports for the files that use one.
+  definitions through `public meta import`; add those imports to the files that use one.
 
 ### 1.4 Toolchain: latest stable, upgraded deliberately
 
@@ -80,32 +86,32 @@ deliberate change: bump the toolchain and Mathlib together, update what depends 
 libraries, version-matched tools), fix what breaks, run `verify.sh`, commit. Never mix an upgrade with other work, so
 breakage and timing changes are attributable.
 
-**The Sail model on Lean 4.35.** Since 4.35, declaring an inductive type computes each constructor's runtime layout
+**The Sail model on Lean 4.35+.** Since 4.35, declaring an inductive type computes each constructor's runtime layout
 and rejects a data-carrying constructor whose tag exceeds 243 (lean4#8930, open); the generated `instruction` type has
 361. We rejected generating a smaller Sail model: that changes the trusted model and would need its own proof that it
-agrees with the full one. Instead `regen.sh` puts lean-sail's `skip_inductive_codegen` (our patch) before that one
-type: it leaves the rejected constructors without a runtime layout, as 4.34 did. It changes only the compiler (nothing
-in the model is compiled), not the declarations the kernel checks, so it is not trusted. Remove it once lean4#8930 is
-fixed. One effect on proofs: a function that matches on `instruction` has no usable equation lemmas for `simp [f]`
-("was not compiled"); unfold it with `f.eq_def` instead.
+agrees with the full one. Instead `regen.sh` puts our `skip_inductive_codegen` (`tools/sail/lean/SkipCodegen.lean`,
+copied into the model as `SailRV32.SkipCodegen`) before that one type: it leaves the rejected constructors without a
+runtime layout, as 4.34 did. It changes only the compiler (nothing in the model is compiled), not the declarations the
+kernel checks, so it is not trusted. It mirrors the compiler's `compileInductives`: check it on every toolchain bump.
+Remove it once lean4#8930 is fixed. One effect on proofs: a function that matches on `instruction` has no usable
+equation lemmas for `simp [f]` ("was not compiled"); unfold it with `f.eq_def` instead.
 
-### 1.5 Backup checker: rarely
+### 1.5 Independent check: rarely
 
-`backup-check.sh` replays every declaration of `human/` and `slop/` through a second, fresh kernel with `leanchecker`,
-which ships with the pinned toolchain (`--fresh` also replays Mathlib and Sail). It guards against tactics or other
-metaprograms that might add declarations without the kernel. It takes hours (`verify.sh`: about 15 min), so it is
-not part of `verify.sh` and never run per commit: run it by hand every few months at most.
+`independent-verify.sh` re-checks with checkers that ship with the pinned toolchain: `lake comparator`: every claim
+of the glue proves the statement a challenge file states from the spec alone, with the permitted axioms, checked by
+Lean's kernel and by external kernels over an export of what the claims use. It guards against tactics or other
+metaprograms that might add declarations without the kernel. Declarations no claim uses (unused lemmas, spec
+definitions no claim mentions) are not in the export: only the normal build's kernel checks them, no second one.
+It takes about 13 min (`verify.sh` from scratch: about 6 min), so it is not part of `verify.sh` and never run per commit: run it
+by hand every few months at most. The comparator builds and exports in a `bwrap` sandbox on Linux; on macOS it runs
+unsandboxed, and says so.
 
-`leanchecker` selects modules by name prefix (`Human` means every `Human.*` module) and replays each selected module
-with its own copy of the imported environment, in parallel and without a limit. Given a root module or a batch, it
-can exhaust the machine's memory. So pass it one module at a time, never a module with modules below it unless it is
-small. Bound how many run at once by the memory available, not the core count. A check is mostly the system mapping
-the imported `.olean` files, so a few processes at once are faster than many. `backup-check.sh` does this. Lean 4.35's
-`lake check` is an alternative on Linux only (it exports in a `bwrap` sandbox): one export and one replay for the
-whole package, about 1 h for a Mathlib project, with nothing cached between runs; `lake check --paranoid` also runs
-independent kernels (lean4lean, nanoda and others). Its targets (the lakefile's default targets) must then cover every
-final proof module, not only `human/`: replaying `human/` checks that the statements are well-formed, not that they
-are proven.
+To re-check every declaration with a second kernel, `lake check` (since Lean 4.35) is an option on Linux only (it
+exports in a `bwrap` sandbox): one export and one replay for the whole package, about 1 h for a Mathlib project, with
+nothing cached between runs; `lake check --paranoid` also runs independent kernels (lean4lean, nanoda and others). Its
+targets (the lakefile's default targets) must then cover every final proof module, not only `spec/`: replaying
+`spec/` checks that the statements are well-formed, not that they are proven.
 
 ### 1.6 Working with several agents or sessions
 
@@ -118,9 +124,9 @@ are proven.
 
 ---
 
-## 2. Keeping `slop/` fast and modular
+## 2. Keeping `proof/` fast and modular
 
-Budget: about 10 s per module, 30 s of CPU at most, checked by `verify.sh` (`lean/scripts/module_budget.py`: the CPU
+Budget: about 10 s per module, 30 s of CPU at most, checked by `verify.sh` (`lean/module_budget.py`: the CPU
 time of each module's `lean` process, recorded during the build, a module over budget compiled again alone; scaled
 by a pinned calibration file's time on the machine against the reference machine). A slow proof is a design problem,
 not a limit to raise.
@@ -175,18 +181,19 @@ specialised helper is fine where the generic one is measurably slower, and the r
 
 Every module and every declaration must be used by a final theorem. Delete demos, debug commands, exploratory
 proofs and dead lemmas; do not keep a file "for later". A check worth keeping (a sanity fact about the machine) is
-stated in `human/` and made part of a final theorem, so it is both used and verified. Find dead code by computing the
-transitive closure of the constants the final theorems use and listing declarations outside it.
+stated in `spec/` and made part of a final theorem, so it is both used and verified. Find dead code by computing the
+transitive closure of the constants the final theorems use and listing declarations outside it (the build writes that
+list, `lean/.lake/spec-proof-unused.txt`).
 
 No warnings either: an unused simp argument, a tactic that does nothing or never runs, an unused variable is dead code
-too. `verify.sh` fails on any warning Lean or Lake reports for our modules (`lean/scripts/no_warnings.py`). Delete the
-dead code; never silence a linter.
+too. Every Lean warning in our modules is an error (`warningAsError`), and `verify.sh` fails on any warning Lake
+reports about our files. Delete the dead code; never silence a linter.
 
 ---
 
-## 3. Keeping `human/` short, readable and complete
+## 3. Keeping `spec/` short, readable and complete
 
-`human/` is what a reviewer reads; everything in `slop/` follows from its statements. It should be short enough to
+`spec/` is what a reviewer reads; everything in `proof/` follows from its statements. It should be short enough to
 read in full and need no Lean expertise beyond definitions.
 
 ### 3.1 Standard definitions plus deviations
@@ -220,43 +227,45 @@ vectors, tables) the same way, by evaluation in the kernel, instead of running t
 The model must accept at least everything the real system accepts. Then "no run reaches a bad state" in the model
 covers every run of the real system; a model that rejects something the system accepts would make such claims
 vacuous for those runs. Where the model is wider than the reference (Sail) or than another implementation, list the
-difference explicitly. The equivalence with Sail is a check on `human/`, not a replacement for reading it: it is
+difference explicitly. The equivalence with Sail is a check on `spec/`, not a replacement for reading it: it is
 how wrong spec lines get found.
 
-### 3.5 Everything trusted is visible in `human/`
+### 3.5 Everything trusted is visible in `spec/`
 
-A reader must be able to see, in `human/`, every assumption the final theorems rest on. One file in `human/` lists
-them: the Lean kernel and its standard axioms, each external library the spec is stated in (with where it is
-pinned), the generated artifacts and how they are checked, the standards transcribed (and the test vectors that check
-the transcription), and the sources of system-specific facts. The same file holds, as Lean data, the list of trusted
-libraries and the list of tactic modules allowed to use `unsafe`/`partial` code, so the checks read exactly what the
-reader reads.
+A reader must be able to see, next to `spec/`, every assumption the final theorems rest on. One file,
+`safety/SpecProofSplit.lean`, lists them: the Lean kernel and its standard axioms, each external library the spec is
+stated in (with where it is pinned), the generated artifacts and how they are checked, the standards transcribed (and
+the test vectors that check the transcription), and the sources of system-specific facts. The same file holds, as Lean
+data, the list of trusted libraries, of the spec's modules and of the tactic modules (`unsafe`/`partial` code), and
+the rules that check them, so the checks read exactly what the reader reads.
 
 Proof-search code is not trusted: the kernel re-checks everything it produces. It may use `unsafe` evaluation or
 `partial` functions, but only in the modules that file lists.
 
 ### 3.6 What the trust checks enforce
 
-- Every theorem whose statement is a `human/` definition uses only the standard axioms, and its statement mentions
-  nothing defined outside `human/` and the trusted libraries.
-- `human/` imports only itself and the trusted libraries; it never imports proofs.
-- No module of ours declares an `axiom`, uses `sorry`, or uses native evaluation (`native_decide`, `bv_decide`);
-  `unsafe`, `partial`, `implemented_by` and `extern` appear only in the listed tactic modules.
+- Every claim of the spec (a closed `Prop` of `spec/`) has one theorem in the glue, stating exactly the claim and
+  using only the standard axioms; every proof of a claim in `proof/` is there.
+- `spec/` imports only itself and the trusted libraries; it imports no proof.
+- No module of ours declares an `axiom` or uses `sorry` or native evaluation (`native_decide`, `bv_decide`);
+  `unsafe`, `partial`, `implemented_by` and `extern` appear only in the listed tactic modules; `spec/` has no command
+  or macro, and no `sorry` or native evaluation in its examples.
+- Every file that can be a module is one. Unused proof declarations are listed (a report, not a failure).
 
-Adding a library, an assumption or a tactic module is a change to that `human/` file, visible in review.
+Adding a library, an assumption or a tactic module is a change to that file, visible in review.
 
 ### 3.7 What goes where
 
-| `human/` | `slop/` |
+| `spec/` | `proof/` |
 |---|---|
 | Machine state, decoder rows, one line of behaviour per instruction kind | Lemmas about the machine, the executor, tactics |
 | Contracts and what programs should compute | Per-function proofs of those contracts |
 | Final statements, including the sanity facts that pin down the machine | The proofs those statements name |
 | Standard definitions and the deviations from them | Generated code and generated lemmas |
 
-- A definition that is only a proof convenience belongs in `slop/`.
-- If a `human/` line needs a comment to be understood, restate it as a standard definition plus a deviation.
-- Edit `human/` rarely and deliberately; every edit rebuilds what depends on it (1.3).
+- A definition that is only a proof convenience belongs in `proof/`.
+- If a `spec/` line needs a comment to be understood, restate it as a standard definition plus a deviation.
+- Edit `spec/` rarely and deliberately; every edit rebuilds what depends on it (1.3).
 
 ---
 
@@ -266,8 +275,7 @@ Adding a library, an assumption or a tactic module is a change to that `human/` 
 2. Reuse helpers; if one is missing, add it to the shared toolkit in general form (2.5).
 3. Prove general facts once and cite them (2.1); keep contracts separate from proofs (2.2).
 4. Measure the module (1.2); if it is slow, do less work before splitting (2.1, 2.3).
-5. Check that nothing you added is unused (2.6), that every new final theorem is in `lean/check/Audit.lean` (1.1) and states that
-   its assumptions can be met (3.3), and that a new
-   library, assumption or tactic module is listed in the trust file (3.5).
-6. New files: run `lean/scripts/modulize.py`. Stage generated files, run `./verify.sh`, commit with Conventional
-   Commits.
+5. Check that nothing you added is unused (2.6), that every new claim is in `lean/safety/SpecProofGlue.lean`
+   (1.1) and states that its assumptions can be met (3.3), and that a new library, assumption or tactic module is listed
+   in the trust file (3.5).
+6. New files are modules (1.3). Stage generated files, run `./verify.sh`, commit with Conventional Commits.

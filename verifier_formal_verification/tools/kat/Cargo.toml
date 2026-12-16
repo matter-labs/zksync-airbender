@@ -1,0 +1,31 @@
+# Known-answer harness for `lean/spec/Protocol/Checks/`: runs the pinned crates of this repository on fixed inputs
+# and prints the values the Lean checks expect. Run by hand (`cargo run --offline`), never by verify.sh; its own
+# workspace, not a member of the repository's. `cargo run --offline -- expected` prints
+# `lean/generated/expected-outputs/ExpectedOutputs.lean` (`src/expected.rs`: the guest binaries and the delegations
+# on the `riscv_transpiler` VM).
+[package]
+name = "protocol_kat"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+blake2s_u32 = { path = "../../../blake2s_u32" }
+common_constants = { path = "../../../common_constants" }
+riscv_transpiler = { path = "../../../riscv_transpiler", default-features = false }
+field = { path = "../../../field" }
+transcript = { path = "../../../transcript" }
+verifier_common = { path = "../../../verifier_common", default-features = false }
+full_statement_verifier = { path = "../../../full_statement_verifier", default-features = false }
+verifier_evm = { path = "../../../verifier_evm" }
+proof_fixtures = { path = "../../../fixtures" }
+prover = { path = "../../../prover" }
+cs = { path = "../../../cs" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace]
+
+# rustc crashes (SIGBUS) emitting debug info for the generated circuit crates
+[profile.dev]
+debug = false

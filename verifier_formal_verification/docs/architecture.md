@@ -2,12 +2,12 @@
 
 > Historical. The current layout is in `README.md`. The first Sail route described below (`step`/`Retired`/`Runs`,
 > `Contract.lean`, `Config.lean`, `StepAddi.lean`) was removed on 2026-10-20; the machine's single-instruction checks
-> are now `human/HumanSail/Checks.lean` (`MachineChecks`), a conjunct of `Airbender.ProgramCorrect`.
+> are now `spec/Machine/SailAgreement/Checks.lean` (`MachineChecks`), a conjunct of `Airbender.ProgramCorrect`.
 
 ## Trusted surface (what a human audits)
-- `sail/` pins + `sail/config/airbender-rv32im.json` (diff vs stock) + `sail/patches/` (3 trivial externs, lean-sail 4.35 compat).
-- `rust/` build flags + `rust/build.sh`; `verify.sh` checks `lean/image/Image.lean` == `build/app.bin`.
-- `lean/human/` (~150 lines total):
+- `tools/sail/` pins + `tools/sail/config/airbender-rv32im.json` (diff vs stock) + `tools/sail/patches/` (3 trivial externs; lean-sail is unpatched) + `tools/sail/lean/SkipCodegen.lean` (Lean 4.35+ compiler workaround).
+- `demo/` build flags + `demo/build.sh`; `verify.sh` checks `lean/generated/verifier-binaries/Image.lean` == `demo/build/app.bin`.
+- `lean/spec/` (~150 lines total):
   - `Machine.lean`: `SailState` (total-function regs/mem) + `runSail` (25-line interpreter of Sail's effect monad,
     mirrors lean-sail's `interpretSailEffects`) + `resetState` (= `sail_model_init; init_model`) +
     `step s := runSail (try_step 0 false) s` (hart stays active) + `Configured s` (all non-volatile registers equal
@@ -19,9 +19,9 @@
   - `Allowed.lean`: `isIM : instruction → Bool` whitelist + theorem: every aligned code word of the image
     decodes (in `resetState`) to an `isIM` instruction. With RAM non-executable this covers every executed instruction.
   - `Spec*.lean`: the math (e.g. `combine x = 3x+1`, `polyEval a x = ∑ aᵢ xⁱ` in `ZMod (2^31-1)`).
-  - `Theorems.lean`: final statements; imports `Slop` only to name the proof terms. Nothing else in human/ imports slop.
+  - `Theorems.lean`: final statements; imports `Proof` only to name the proof terms. Nothing else in spec/ imports it.
 
-## slop/ (kernel-checked, not read)
+## proof/ (kernel-checked, not read)
 1. Oracle interpreter `runOracle known knownMem : SailM α → Option α` (closed; unknown reads / writes → none) +
    soundness lemma vs `runSail`. Fetch/decode/interrupt-check of each *concrete* word are closed facts proved by
    `decide +kernel`. Decode's dependence on misa etc. is discharged by `Configured`. Never unfold the 4 MB decoder symbolically.
@@ -41,8 +41,8 @@
   round (0x7c7), G (0x7c8), u256 bigint (0x7ca), Keccak special5 (0x7cb), Keccak-f1600 in three circuits
   (0x7cc-0x7ce). Control-word layouts are from source (the table does not give them). Run lengths (7/10, 56/80, 649, the 361-call Keccak-f1600
   pattern) are a static check on the image (`Accepted`, part of `ProgramCorrect`); jumping into the middle of a run is not modelled as rejected. Complete runs vs the standard
-  operation (Blake2s rounds, Keccak-f[1600]) are proven (`Human/DelegationRuns.lean`); `run_image`
-  (`verify.sh --sanity`) also runs them on sample inputs.
+  operation (Blake2s rounds, Keccak-f[1600]) are proven (`Machine/DelegationRuns.lean`), and so are runs on sample
+  inputs against Airbender's VM (`Machine/Checks.lean`).
 - Airbender halts when PC is unchanged (`j .`); we state `step s = some s`-style fixpoint at the halt address.
 - Modularity with `+relax`: theorems are re-instantiated per layout; reused across relinks are the kind lemmas,
   word lemmas and proof scripts. Option B later: `-relax` + modelled relocations.
@@ -81,13 +81,13 @@
      (c) link: image bytes at addresses = words (decide).
 
 ## Update 2026-10-12 (v0.0.9-v0.0.10): own RV32IM spec, symbolic execution by simp
-- Sail symbolic execution was too slow (minutes per `ret`). Program proofs now run against `human/Human/RV32.lean`
+- Sail symbolic execution was too slow (minutes per `ret`). Program proofs now run against `spec/Machine/RV32.lean`
   (~150 readable lines: decoder from the encoding tables, one line of behaviour per instruction kind, Airbender
   memory map, `none` = unprovable). Sail stays for a later per-instruction equivalence proof (`execute_ITYPE`, ...).
-- Contract (`human/Human/Call.lean`): `Implements code frame post` (any placement) and `ImplementsAt entry code
+- Contract (`spec/Machine/Call.lean`): `Implements code frame post` (any placement) and `ImplementsAt entry code
   callees frame post` (fixed address, callees' code assumed at theirs); `Returns` = back at ra, callee-saved
   registers restored, memory changed only in `[sp - frame, sp)`.
-- Proofs (`slop/Slop/RV/`): goal-directed symbolic execution `∃ m s', run m S = some s' ∧ P s'`, one `simp` per
+- Proofs (`proof/Proof/RV/`): goal-directed symbolic execution `∃ m s', run m S = some s' ∧ P s'`, one `simp` per
   instruction (fetch facts from `CodeAt`, generated `decode` lemma per word, per-kind `exec` lemmas, byte-memory
   lemmas, side conditions by `bv_omega`); calls use the callee's `Implements` theorem (`run_call`), so each function
   is proven once. inc 4.6 s, double 4.7 s, combine 11 s (two calls).
