@@ -664,6 +664,9 @@ pub fn load_legacy_binaries(bin_path: &Path, text_path: &Path) -> (Vec<u32>, Vec
 pub enum ProgramSource {
     /// The linked ELF, read with [`read_elf`] in [`ElfReadMode::Legacy`].
     Elf(PathBuf),
+    /// The linked ELF held in memory, e.g. embedded in the executable that proves the program,
+    /// read the same way.
+    ElfInMemory(Cow<'static, [u8]>),
     /// Pre-built `objcopy` dumps committed as-is (programs not built from this repository),
     /// read with [`read_legacy_binaries`].
     LegacyBinaries { bin: PathBuf, text: PathBuf },
@@ -678,6 +681,11 @@ pub enum ProgramSource {
 impl ProgramSource {
     pub fn elf(path: impl Into<PathBuf>) -> Self {
         Self::Elf(path.into())
+    }
+
+    /// An ELF held in memory. Static bytes, such as those of `include_bytes!`, are not copied.
+    pub fn elf_in_memory(bytes: impl Into<Cow<'static, [u8]>>) -> Self {
+        Self::ElfInMemory(bytes.into())
     }
 
     pub fn legacy_binaries(bin: impl Into<PathBuf>, text: impl Into<PathBuf>) -> Self {
@@ -711,6 +719,7 @@ impl ProgramSource {
     pub fn read(&self) -> Result<ElfImage, ElfReadError> {
         match self {
             Self::Elf(path) => read_elf_from_path(path, ElfReadMode::Legacy),
+            Self::ElfInMemory(bytes) => read_elf(bytes, ElfReadMode::Legacy),
             Self::LegacyBinaries { bin, text } => read_legacy_binaries(bin, text),
             Self::LegacyBinariesInMemory { bin, text } => {
                 read_legacy_binaries_from_bytes(bin, text)
@@ -750,6 +759,7 @@ impl fmt::Display for ProgramSource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Elf(path) => write!(f, "{}", path.display()),
+            Self::ElfInMemory(bytes) => write!(f, "in-memory ELF ({} bytes)", bytes.len()),
             Self::LegacyBinaries { bin, text } => {
                 write!(f, "{} + {}", bin.display(), text.display())
             }
@@ -760,11 +770,15 @@ impl fmt::Display for ProgramSource {
     }
 }
 
-/// Lengths in place of in-memory dumps, which are megabytes.
+/// Lengths in place of in-memory programs, which are megabytes.
 impl fmt::Debug for ProgramSource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Elf(path) => f.debug_tuple("Elf").field(path).finish(),
+            Self::ElfInMemory(bytes) => f
+                .debug_struct("ElfInMemory")
+                .field("len", &bytes.len())
+                .finish(),
             Self::LegacyBinaries { bin, text } => f
                 .debug_struct("LegacyBinaries")
                 .field("bin", bin)

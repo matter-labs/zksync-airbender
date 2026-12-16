@@ -518,6 +518,10 @@ fn legacy_binaries_match_dumps_and_elf() {
             ProgramSource::legacy_binaries(&bin_path, &text_path).load()
         );
         assert_eq!(
+            ProgramSource::elf_in_memory(bytes.clone()).load(),
+            ProgramSource::elf(&elf_path).load()
+        );
+        assert_eq!(
             ProgramSource::elf(&elf_path).load_unpadded(),
             ProgramSource::legacy_binaries(&bin_path, &text_path).load_unpadded()
         );
@@ -555,6 +559,18 @@ fn in_memory_dumps_are_checked_like_files() {
         unreachable!()
     };
     assert!(matches!(bin, std::borrow::Cow::Borrowed(_)));
+}
+
+#[test]
+fn in_memory_elf_is_parsed_like_a_file() {
+    assert!(matches!(
+        ProgramSource::elf_in_memory(&b"not an ELF"[..]).read(),
+        Err(ElfReadError::Parse(_))
+    ));
+    assert_eq!(
+        format!("{:?}", ProgramSource::elf_in_memory(vec![0; 16])),
+        "ElfInMemory { len: 16 }"
+    );
 }
 
 #[test]
