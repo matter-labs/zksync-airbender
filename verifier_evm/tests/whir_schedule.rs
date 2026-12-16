@@ -1,4 +1,6 @@
+use prover::definitions::SoundnessMode;
 use prover::gkr::prover_config::{example_configs::l1_wrap, ProverConfig};
+use prover::merkle_trees::keccak256_hash_leafs::KECCAK256_MERKLE_DIGEST_BYTES;
 use verifier_evm::generator::WhirGenConfig;
 
 fn candidate() -> ProverConfig {
@@ -39,6 +41,23 @@ fn canonical_pessimistic_l1_schedule() {
         "L1_WHIR_CONFIG={}",
         serde_json::to_string(schedule).unwrap()
     );
+}
+
+/// The Merkle hashes are Keccak256 truncated to 25 bytes. Their collision resistance (half the
+/// digest length, by the birthday bound) is a term of the security argument next to the
+/// challenge and PoW terms: it must reach the security level of every L1 wrap config.
+#[test]
+fn merkle_digest_reaches_the_security_level() {
+    for mode in [
+        SoundnessMode::PessimisticConjecture,
+        SoundnessMode::EthproofsSoundnessCalc,
+    ] {
+        let config = l1_wrap::packed_prover_config_in_mode(mode);
+        assert!(
+            8 * KECCAK256_MERKLE_DIGEST_BYTES >= 2 * config.security_level.security_bits(),
+            "{mode:?}: the Merkle digest is too short for the security level"
+        );
+    }
 }
 
 #[test]

@@ -102,6 +102,14 @@ fn boundary_si_yul(circuit: &GKRCircuitArtifact<Proth120>, num_outputs: usize) -
         "gkr_dr_final expects {num_outputs} GKR output LSB lines, got {}",
         offsets.len()
     );
+    // gkr_dr_final reads LSB line `SI[logical]` for every logical output: the table must be a
+    // permutation of the slots, or a line would be read twice and another never.
+    let mut sorted = offsets.clone();
+    sorted.sort_unstable();
+    assert!(
+        sorted.iter().copied().eq(0..num_outputs),
+        "the GKR output offsets {offsets:?} are not a permutation of 0..{num_outputs}"
+    );
     // gkr_dr_final fills its sorted-index array (`SI` in gkr.sol) with the identity first: emit
     // only the entries that differ
     offsets
@@ -110,6 +118,20 @@ fn boundary_si_yul(circuit: &GKRCircuitArtifact<Proth120>, num_outputs: usize) -
         .filter(|&(i, off)| i != *off)
         .map(|(i, off)| format!("                mstore(add(SI, {}), {off}) // logical output {i} maps to address-sorted LSB slot {off}\n", i * 32))
         .collect()
+}
+
+/// Replace the single `marker` line of `src` with `replacement`. Panics unless the template
+/// has the marker exactly once, so a renamed or re-indented marker can never drop the generated
+/// code silently (`replacement` may be empty, and then nothing else would show it).
+fn replace_marker_line(src: &str, marker: &str, replacement: &str) -> String {
+    let line = format!("{marker}\n");
+    assert_eq!(
+        src.matches(&line).count(),
+        1,
+        "gkr.sol template must have the marker line `{}` exactly once",
+        marker.trim()
+    );
+    src.replace(&line, replacement)
 }
 
 /// Return the name of a `uint256` or `uint8` constant declaration.
@@ -349,6 +371,15 @@ fn render(
     stats: &CircuitYulStats,
     setup_layout: &SetupDataLayout,
 ) -> (String, String) {
+    // Merkle digests are Keccak256 truncated to DIGEST_BYTES, so a collision takes about
+    // 2^(4 * DIGEST_BYTES) hashes (birthday bound). This term is part of the security argument
+    // next to the challenge and PoW terms, and must reach the target level as well.
+    let security_bits = prover_config.security_level.security_bits();
+    assert!(
+        8 * DIGEST_BYTES >= 2 * security_bits,
+        "a {DIGEST_BYTES}-byte Merkle digest has {} bits of collision resistance, below the {security_bits}-bit security level",
+        4 * DIGEST_BYTES
+    );
     // Every proving-geometry parameter comes from the prover config: the packing
     // factor, the message size and the WHIR batching PoW difficulty (which the
     // prover derives from the config + the circuit exactly like this).
@@ -481,6 +512,57 @@ fn render(
     assert_eq!(params.trace_log2, d.rounds);
     assert_eq!(params.explicit_output_log2, output_log2);
     assert_eq!(calldata_decoder::GKR_OUTPUTS, d.num_outputs);
+    // The sumcheck and the decoder count the rounds of a layer on their own. gkr_compress runs
+    // `fs = OUTPUT_LOG2 + k` rounds for k < DIM_REDUCE_LAYERS, then every generated
+    // sumcheck_circuit_layer call runs CIRCUIT_LAYER_ROUNDS. decode_calldata sizes the
+    // factored-round runs with k from OUTPUT_LOG2 up to CIRCUIT_LAYER_ROUNDS, then
+    // CIRCUIT_LAYER_ROUNDS for each of its CIRCUIT_LAYERS, and the decoder's static walk fixes
+    // the section lengths. The three must agree run by run: a sumcheck that reads more rounds
+    // than its run holds would take its (b, c) pairs from the bytes of the next run.
+    let circuit_layer_calls = gkr_circuit_layer_calls(circuit)
+        .matches("sumcheck_circuit_layer")
+        .count();
+    let sumcheck_round_counts: Vec<usize> = (0..dim_reduce_layers.value as usize)
+        .map(|k| output_log2 + k)
+        .chain(std::iter::repeat_n(d.rounds, circuit_layer_calls))
+        .collect();
+    let decoder_circuit_layers = decoder
+        .constants
+        .iter()
+        .find(|(name, _)| *name == "__TEMPLATE_GKR_CIRCUIT_LAYERS")
+        .expect("the decoder names its circuit layer count")
+        .1
+        .value as usize;
+    let decoder_loop_round_counts: Vec<usize> = (output_log2..d.rounds)
+        .chain(std::iter::repeat_n(d.rounds, decoder_circuit_layers))
+        .collect();
+    assert_eq!(
+        sumcheck_round_counts, decoder_loop_round_counts,
+        "sumcheck round counts differ from the round counts of decode_calldata's loops"
+    );
+    assert_eq!(
+        sumcheck_round_counts, decoder.factored_round_counts,
+        "sumcheck round counts differ from the factored-round runs of the calldata layout"
+    );
+    for decoder_loop in [
+        "for { let k := __TEMPLATE_GKR_OUTPUT_LOG2 } lt(k, __TEMPLATE_GKR_CIRCUIT_LAYER_ROUNDS) { k := add(k, 1) }",
+        "cd, image := record_factored_run(cd, image, k)",
+        "for { let l := 0 } lt(l, __TEMPLATE_GKR_CIRCUIT_LAYERS) { l := add(l, 1) }",
+        "cd, image := record_factored_run(cd, image, __TEMPLATE_GKR_CIRCUIT_LAYER_ROUNDS)",
+    ] {
+        assert!(
+            decoder.yul.contains(decoder_loop),
+            "decode_calldata's factored-run walk changed: {decoder_loop}"
+        );
+    }
+    assert_eq!(
+        decoder
+            .yul
+            .matches("cd, image := record_factored_run(")
+            .count(),
+        2,
+        "decode_calldata has a factored-round run outside the two checked loops"
+    );
     assert_eq!(
         d.mem_width + d.wit_width + d.num_setup,
         circuit.memory_layout.total_width
@@ -802,20 +884,14 @@ fn render(
     // GKRAddress-offset order, but the g-accumulator wants OutputType-group (iteration) order so
     // grand-products land at logical slots 0,1,8,9. `SI[logical] = offset` = the artifact's
     // global_output_map value offsets flattened in iteration (BTreeMap<OutputType>) order.
-    let gkr = gkr.replace(
-        &format!("{SI_MARKER}\n"),
-        &boundary_si_yul(circuit, d.num_outputs),
-    );
+    let gkr = replace_marker_line(&gkr, SI_MARKER, &boundary_si_yul(circuit, d.num_outputs));
 
     // Circuit-layer sumcheck driver: generate the per-layer call sequence so `gkr_circuit`
     // always runs exactly the layers the artifact defines (output layer first, down to 0).
-    let gkr = gkr.replace(
-        &format!("{CIRCUIT_LAYER_CALLS_MARKER}\n"),
+    let gkr = replace_marker_line(
+        &gkr,
+        CIRCUIT_LAYER_CALLS_MARKER,
         &gkr_circuit_layer_calls(circuit),
-    );
-    assert!(
-        !gkr.contains("__GKR_CIRCUIT_LAYER_CALLS__"),
-        "gkr.sol template missing the circuit-layer-calls marker"
     );
 
     // The GKR half reads the decoded GKR image (every calldata access rewritten; the absolute
