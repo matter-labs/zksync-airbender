@@ -22,7 +22,7 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
 ## Layout
 - `lean/spec/` — what a human reads (below): `Machine` (our RV32 machine and the program's spec),
   `Machine.SailAgreement` (our machine = the official Sail model; the only part that needs the generated Sail model),
-  `Fields`.
+  `Protocol`, `Fields`.
 - `lean/proof/` — everything else, kernel-checked, not meant to be read (`Proof.*`), and its generators (`proof/gen/`).
 - `lean/safety/` — what a reader must trust and the rules that enforce the spec/proof split (`SpecProofSplit.lean`),
   one theorem per claim of the spec (`SpecProofGlue.lean`), `lake comparator`'s files (`comparator/`); built by
@@ -77,6 +77,14 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   run is one under lean-sail's interpreter (`RunSailSimulationClaim`, `MachineRunIsSequentialClaim`).
 - `Machine/SailAgreement/Theorems.lean` — our spec = Sail: `DecodeIsSail`, `StepIsAirbender`, and `ProgramCorrect`
   on the Airbender machine itself.
+- `Protocol.lean`, `Protocol/` — the verifier algorithms of the protocol appendix as the code runs them (behaviour
+  only, no soundness), for both protocols, to check the RISC-V verifier binaries (Algorithm 1a) and the L1 verifier
+  (Algorithm 1b) against: a `ProvingPath` is one proving path (field, proof encoding, Fiat–Shamir transcript: BabyBear with
+  Blake2s, Proth120 with Keccak256, the compression or permutation a parameter); an algorithm is a `Verifier path` that
+  reads the proof, keeps the transcript and rejects at an appendix step, one line per step. Where the code differs
+  from the appendix the Lean follows the code (`-- code:`). So far Algorithms 1b (TerminalStatement,
+  with Algorithm 3b an argument), 8 (CloseMemory) and 9 (UpdateProgramHistory). `Protocol/Checks/`: known answers from the pinned code (printed by
+  `tools/kat/`, a standalone cargo project run by hand, not by `verify.sh`) and standard hashes, by evaluation.
 - `Fields.lean`, `Fields/` (library `Fields`, imports only Mathlib) — the protocol's two fields as Mathlib `Field`s,
   so the protocol spec is stated over a standard field: `Fields/BabyBear/Defs.lean` (BabyBear's quartic extension
   `E4`, its operations, the inverse by the tower `F[α][β]`), `Fields/Proth120/Defs.lean` (`q = 7·2^120 + 1`), and the
@@ -109,8 +117,8 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
 - `Proof/Sail/` — the official Sail RISC-V model route (Airbender config, oracle evaluator, `kernel_rfl`).
 - `Proof/Equiv/` — our spec ⇔ Sail: decoder walk, symbolic Sail runner (`sail_run`), per-layer memory lemmas,
   per-instruction execute lemmas, `StepIsAirbender`, final transfer (`Final.lean`).
-- `Proof/Fields/` — the field laws of `lean/spec/Fields/`, and the known answers of `lean/spec/Fields/Checks.lean`
-  (by evaluation in the kernel).
+- `Proof/Fields/`, `Proof/Protocol/Checks/` — the field laws of `lean/spec/Fields/`, and the known answers of
+  `lean/spec/Fields/Checks.lean` and `lean/spec/Protocol/Checks/` (by evaluation in the kernel).
 
 ## Other
 - `demo/` — Airbender-style no_std guest, build flags, `build.sh` (deterministic).
@@ -122,7 +130,7 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   pinned lean-sail library (no upstream licence, so never committed; `verify.sh` runs it). The generated model
   (`lean/generated/sail-rv32/SailRV32/`, ~52 MB) is gitignored: never commit it or any other large/generated data
   (this is a public repo; see `LOG.txt`).
-- `tools/kat/` — known answers from the pinned crates (`cargo run --offline`, by hand).
+- `tools/kat/` — known answers for `lean/spec/Protocol/Checks/` from the pinned crates (`cargo run --offline`, by hand).
 - `independent-verify.sh` — `lake comparator` on every claim with Lean's kernel and four external kernels (~13 min); by
   hand, rarely.
 - `lean/check.sh` — build Lean modules under the project limits (60 s, 4 GB).

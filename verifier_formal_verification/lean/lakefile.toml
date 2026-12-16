@@ -1,7 +1,7 @@
 name = "airbender_fv"
 # `lake build`: everything verify.sh checks: the spec, the proofs, the images, the expected outputs and the Safety lib
 # (its rules fail the build); needs the generated Sail model (tools/sail/regen.sh)
-defaultTargets = ["Machine", "Machine.SailAgreement", "Fields", "Proof", "Image", "ExpectedOutputs",
+defaultTargets = ["Machine", "Machine.SailAgreement", "Fields", "Protocol", "Proof", "Image", "ExpectedOutputs",
   "dump_image", "Safety"]
 # no `sorry` anywhere: Lean's "declaration uses `sorry`" warning (message kind `hasSorry`) is an error
 moreLeanArgs = ["-E", "hasSorry"]
@@ -55,6 +55,12 @@ roots = ["Machine"]
 name = "Fields"
 srcDir = "spec"
 roots = ["Fields"]
+
+# the verifier algorithms of the protocol appendix, both protocols (behaviour only)
+[[lean_lib]]
+name = "Protocol"
+srcDir = "spec"
+roots = ["Protocol"]
 
 [[lean_lib]]
 name = "Proof"

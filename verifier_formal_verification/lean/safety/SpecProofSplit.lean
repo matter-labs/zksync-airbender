@@ -2,6 +2,7 @@ import SpecProofGlue
 import Machine
 import Machine.SailAgreement
 import Fields
+import Protocol
 import Proof
 import Image
 import ImageMop
@@ -35,9 +36,12 @@ reader trusts:
 4. **The images** (`Image`, `ImageMop`): the guest binaries' bytes as Lean data. `verify.sh` rebuilds the binaries and
    checks the images equal them.
 5. **Transcriptions of standards** in `spec/`: Blake2s (RFC 7693), Keccak-f[1600] (FIPS 202);
-   `spec/Machine/Vectors.lean` states that they give the standards' test vectors (proven).
+   `spec/Machine/Vectors.lean` states that they give the standards' test vectors (proven). Keccak256
+   (`spec/Protocol/Proth120.lean`) gives the standard digest of no bytes (`spec/Protocol/Checks/`).
 6. **Airbender facts** in `spec/` (its decoder table, its changes to Sail, its precompiles), taken from Airbender's
-   sources as cited at each definition (`docs/airbender-notes.md`).
+   sources as cited at each definition (`docs/airbender-notes.md`); the verifier algorithms of the protocol appendix
+   (`spec/Protocol/`, behaviour only), from the appendix and the code as cited at each definition, with known answers
+   from the pinned code (`spec/Protocol/Checks/`).
 7. **The protocol's fields** (`spec/Fields/`, library `Fields`), Mathlib `Field`s: BabyBear's quartic extension and
    the Proth120 prime field. A reader reads their definitions and the `Field`s (`spec/Fields/*/Defs.lean`,
    `spec/Fields/BabyBear.lean`, `spec/Fields/Proth120.lean`). Their laws are claims like any other (`E4.FieldLaws`,
@@ -78,7 +82,7 @@ def trustedLibraries : List Name :=
   [`Init, `Mathlib, `SailRV32, `Sail, `Image, `ImageMop, `ExpectedOutputs]
 
 /-- The spec's own modules (module name prefixes). -/
-def specModules : List Name := [`Machine, `Fields]
+def specModules : List Name := [`Machine, `Protocol, `Fields]
 
 /-- Proof-search modules (tactics): `unsafe` or `partial` code, run at elaboration time only; R-unused skips them,
 and each must hold such code (R-axioms). -/
@@ -95,7 +99,7 @@ def appliedClaims : List Name := [`Airbender.MachineChecks.regular]
 /-- Every module of ours (module name prefixes): the spec, the proofs, the images, the expected outputs and this
 library. -/
 def ourModules : List Name :=
-  [`Machine, `Fields, `Proof, `Image, `ImageMop, `ExpectedOutputs, `SpecProofGlue, `SpecProofSplit]
+  [`Machine, `Protocol, `Fields, `Proof, `Image, `ImageMop, `ExpectedOutputs, `SpecProofGlue, `SpecProofSplit]
 
 def stdAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 def inList (m : Name) (l : List Name) : Bool := l.any (·.isPrefixOf m)

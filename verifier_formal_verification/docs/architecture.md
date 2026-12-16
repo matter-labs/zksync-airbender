@@ -102,3 +102,26 @@ tiny variable state, one table entry, one instruction) and use them as ordinary 
 same no matter how big the surrounding data is. Example: "a jump does not change register reads" proved once on a
 variable state and cited by name, instead of being re-checked by unfolding the whole symbolic state at every use
 (that unfolding made simp hang and the kernel run out of stack).
+
+## Update 2026-12-11: the protocol algorithms (`spec/Protocol/`)
+A second spec library, `Protocol`, states the verifier algorithms of the protocol appendix (behaviour only), so that
+both verifiers can later be proven or tested against one readable statement. Algorithms are generic over a `ProvingPath`
+(field, proof encoding, transcript) and written in a small monad (`Verifier path`: read the proof, keep the transcript,
+reject with the appendix step); a difference between the paths is a `ProvingPath` field, or a `match` where the appendix has
+per-protocol bullets. Hashes are parameters of the paths (random-oracle modelling later). Code over appendix where they
+differ, marked `-- code:`. Known answers come only from the pinned code or standards, never from the Lean itself.
+Algorithm 1b (`Alg01b_TerminalStatement.lean`) decodes the L1 calldata with Proth120 verbs (bytes, words, bit-packed runs, 25-byte
+digests); Algorithm 3b, not yet written, is an explicit argument. Its known answers run step 1 on the recorded L1 wrap
+calldata; the seed is not kernel-checked (seven Keccak-f permutations).
+
+The protocol spec needs real fields (Mathlib's `Field`, not a law-free class of operations), yet its files hold no
+proofs. So the fields are a small library of their own, `Fields` (`spec/Fields/`, built before `Protocol`, importing
+only Mathlib): per field, the definitions a reviewer reads (`Defs.lean`) and the `Field`, given the field laws as an
+ordinary argument (`E4.field laws` for `laws : E4.FieldLaws`; `Proth120.field qPrime` for `qPrime : QPrime`, Mathlib's
+`ZMod q`). Not an instance argument (`[E4.FieldLaws]`, `[Fact q.Prime]`): Mathlib's `linter.concreteInstances` (from
+v4.36) rejects instance assumptions on concrete types. The laws are claims, proven in `proof/Proof/Fields/` like every
+other; the proving paths take them (`babyBear laws`, `proth120 qPrime`), the spec definitions on a path take them
+implicitly (one `variable` line per file), and the known answers are claims `∀ laws : E4.FieldLaws, …`, evaluated in
+the kernel at the proven laws (`proof/Proof/Protocol/Checks/`). Every data field of a `Field` is set explicitly to a
+kernel-fast operation (constant casts, powers by squaring), because the known answers evaluate the protocol in the
+kernel.

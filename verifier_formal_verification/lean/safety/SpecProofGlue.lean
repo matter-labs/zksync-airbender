@@ -9,6 +9,12 @@ import Proof.Equiv.Decode
 import Proof.Equiv.Final
 import Proof.Sail.InterpreterMachine
 import Proof.Fields.Checks
+import Proof.Protocol.Checks.BabyBear
+import Proof.Protocol.Checks.Proth120
+import Proof.Protocol.Checks.Proth120Absorb
+import Proof.Protocol.Checks.Proth120Draw
+import Proof.Protocol.Checks.Proth120Pow
+import Proof.Protocol.Checks.Alg01b_TerminalStatement
 
 /-! # Spec/proof glue: every claim of the spec, proven
 
@@ -147,3 +153,81 @@ theorem Claim.Fields.Checks.BabyBear : Fields.Checks.BabyBear := Fields.Checks.b
 theorem Claim.Fields.Checks.Proth120 : Fields.Checks.Proth120 := Fields.Checks.proth120
 /-- info: 'Claim.Fields.Checks.Proth120' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Claim.Fields.Checks.Proth120
+
+-- `spec/Protocol/Checks/BabyBear.lean`
+theorem Claim.Protocol.BabyBear.Checks.Montgomery : Protocol.BabyBear.Checks.Montgomery :=
+  Protocol.BabyBear.Checks.montgomery
+/-- info: 'Claim.Protocol.BabyBear.Checks.Montgomery' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.BabyBear.Checks.Montgomery
+theorem Claim.Protocol.BabyBear.Checks.E4Arithmetic : Protocol.BabyBear.Checks.E4Arithmetic :=
+  Protocol.BabyBear.Checks.e4_arithmetic
+/-- info: 'Claim.Protocol.BabyBear.Checks.E4Arithmetic' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.BabyBear.Checks.E4Arithmetic
+theorem Claim.Protocol.BabyBear.Checks.Blake2s10 : Protocol.BabyBear.Checks.Blake2s10 :=
+  Protocol.BabyBear.Checks.blake2s_10
+/-- info: 'Claim.Protocol.BabyBear.Checks.Blake2s10' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.BabyBear.Checks.Blake2s10
+theorem Claim.Protocol.BabyBear.Checks.InitAbsorb : Protocol.BabyBear.Checks.InitAbsorb :=
+  Protocol.BabyBear.Checks.init_absorb
+/-- info: 'Claim.Protocol.BabyBear.Checks.InitAbsorb' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.BabyBear.Checks.InitAbsorb
+theorem Claim.Protocol.BabyBear.Checks.Draw : Protocol.BabyBear.Checks.Draw := Protocol.BabyBear.Checks.draw
+/-- info: 'Claim.Protocol.BabyBear.Checks.Draw' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.BabyBear.Checks.Draw
+theorem Claim.Protocol.BabyBear.Checks.DrawSkip : Protocol.BabyBear.Checks.DrawSkip :=
+  Protocol.BabyBear.Checks.draw_skip
+/-- info: 'Claim.Protocol.BabyBear.Checks.DrawSkip' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.BabyBear.Checks.DrawSkip
+theorem Claim.Protocol.BabyBear.Checks.ProofOfWork : Protocol.BabyBear.Checks.ProofOfWork :=
+  Protocol.BabyBear.Checks.proof_of_work
+/-- info: 'Claim.Protocol.BabyBear.Checks.ProofOfWork' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.BabyBear.Checks.ProofOfWork
+theorem Claim.Protocol.BabyBear.Checks.CloseMemory : Protocol.BabyBear.Checks.CloseMemory :=
+  Protocol.BabyBear.Checks.close_memory
+/-- info: 'Claim.Protocol.BabyBear.Checks.CloseMemory' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.BabyBear.Checks.CloseMemory
+theorem Claim.Protocol.BabyBear.Checks.EndParamsHash : Protocol.BabyBear.Checks.EndParamsHash :=
+  Protocol.BabyBear.Checks.end_params_hash
+/-- info: 'Claim.Protocol.BabyBear.Checks.EndParamsHash' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.BabyBear.Checks.EndParamsHash
+theorem Claim.Protocol.BabyBear.Checks.UpdateProgramHistory : Protocol.BabyBear.Checks.UpdateProgramHistory :=
+  Protocol.BabyBear.Checks.update_program_history
+/-- info: 'Claim.Protocol.BabyBear.Checks.UpdateProgramHistory' depends on axioms:
+[propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.BabyBear.Checks.UpdateProgramHistory
+
+-- `spec/Protocol/Checks/Proth120.lean`
+theorem Claim.Protocol.Proth120.Checks.InitTranscript : Protocol.Proth120.Checks.InitTranscript :=
+  Protocol.Proth120.Checks.init_transcript
+/-- info: 'Claim.Protocol.Proth120.Checks.InitTranscript' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.Proth120.Checks.InitTranscript
+
+-- `spec/Protocol/Checks/Proth120Absorb.lean`
+theorem Claim.Protocol.Proth120.Checks.Absorb : Protocol.Proth120.Checks.Absorb := Protocol.Proth120.Checks.absorb
+/-- info: 'Claim.Protocol.Proth120.Checks.Absorb' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.Proth120.Checks.Absorb
+
+-- `spec/Protocol/Checks/Proth120Draw.lean`
+theorem Claim.Protocol.Proth120.Checks.Draw : Protocol.Proth120.Checks.Draw := Protocol.Proth120.Checks.draw
+/-- info: 'Claim.Protocol.Proth120.Checks.Draw' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.Proth120.Checks.Draw
+
+-- `spec/Protocol/Checks/Proth120Pow.lean`
+theorem Claim.Protocol.Proth120.Checks.ProofOfWork : Protocol.Proth120.Checks.ProofOfWork :=
+  Protocol.Proth120.Checks.proof_of_work
+/-- info: 'Claim.Protocol.Proth120.Checks.ProofOfWork' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.Proth120.Checks.ProofOfWork
+
+-- `spec/Protocol/Checks/Alg01b_TerminalStatement.lean`
+theorem Claim.Protocol.Proth120.Checks.Step1 : Protocol.Proth120.Checks.Step1 := Protocol.Proth120.Checks.step_1
+/-- info: 'Claim.Protocol.Proth120.Checks.Step1' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.Proth120.Checks.Step1
+theorem Claim.Protocol.Proth120.Checks.PowNonce : Protocol.Proth120.Checks.PowNonce :=
+  Protocol.Proth120.Checks.pow_nonce
+/-- info: 'Claim.Protocol.Proth120.Checks.PowNonce' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.Proth120.Checks.PowNonce
+theorem Claim.Protocol.Proth120.Checks.TerminalStatement : Protocol.Proth120.Checks.TerminalStatement :=
+  Protocol.Proth120.Checks.terminal_statement
+/-- info: 'Claim.Protocol.Proth120.Checks.TerminalStatement' depends on axioms:
+[propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Claim.Protocol.Proth120.Checks.TerminalStatement
