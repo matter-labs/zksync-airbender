@@ -83,3 +83,11 @@ conclusions of these entries.
 Keep surplus zero-clock prefix effects, native unified ROM-shadow transport,
 broader preparation/protocol binding, full mixed caller retirement and inactive padding as separate
 outstanding obligations. [Status](../../../../../docs/VERIFICATION_STATUS.md) records the scope.
+
+[BabyBear completeness](BabyBearCompleteness.lean) fixes the entire public text decoder
+image and commits to the native trace, CPU and worker certificates, physical base-field
+assignments, setup and initialization witnesses before shared challenges.
+[NativeTraceCommitment](BabyBearNativeTrace.lean) exposes those main objects;
+`Extends` supplies only the challenge-dependent extension value maps.
+A separate soundness commitment preserves the existing special5 exclusion for its
+visited program, without excluding unexecuted special5 words from the public text.

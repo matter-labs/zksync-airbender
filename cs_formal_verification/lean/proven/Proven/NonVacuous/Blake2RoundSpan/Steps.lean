@@ -134,7 +134,8 @@ theorem write (inv : Inv mem t k) (hk : k < 10) (step : t % 4 = 1) (room : t + 2
   have word := token_word (by decide)
     (tok := (rowAt' mem t ⟨k, hk⟩).writeToken (ports[42]'(by decide))) (a := 0) (b := 16 * (2 ^ k % 512)) (by
       rw [write_value hk 42 (by decide), MemoryPort.writeCode, w42, Option.getD_some]
-      rfl) (by omega) (by
+      change Nat.pair (0 : ZMod P).val (((0 + 16 * (2 ^ k % 512) : Nat) : ZMod P)).val = _
+      rw [Nat.zero_add, Nat.cast_zero]) (by omega) (by
         have : 2 ^ k % 512 < 512 := Nat.mod_lt _ (by decide)
         omega)
   rw [word, next]

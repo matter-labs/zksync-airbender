@@ -1,0 +1,46 @@
+module
+public import Proven.UnifiedReduced.Standard.Construction.Shift.Row
+public import Proven.Trace.Construction.RegisterTokens
+
+@[expose] public section
+namespace Airbender.UnifiedReduced.Standard.Construction.Shift
+open Trace.Construction
+set_option warningAsError true
+set_option backward.isDefEq.respectTransparency false
+set_option maxRecDepth 32768
+
+def registers (mode : Mode) (rd rs1 rs2 : RV.Reg) : Fin 3 → RV.Reg := ![rs1,mode.secondRegister rs2,rd]
+
+theorem readSecond_arguments (before : RV.State) (mode : Mode) (rd rs1 rs2 : RV.Reg) (immediate : Fin 32) :
+    readSecond mode (arguments before rd rs1 rs2 immediate) = before.getReg (mode.secondRegister rs2) := by
+  cases mode <;> rfl
+
+theorem first_arguments (before : RV.State) (rd rs1 rs2 : RV.Reg) (immediate : Fin 32) :
+    (arguments before rd rs1 rs2 immediate).first = before.getReg rs1 := rfl
+
+theorem old_arguments (before : RV.State) (rd rs1 rs2 : RV.Reg) (immediate : Fin 32) :
+    (arguments before rd rs1 rs2 immediate).old = before.getReg rd := rfl
+
+theorem register_columns (before : RV.State) (image : TimedMemory.Image) (time : Nat)
+    (mode : Mode) (rd rs1 rs2 : RV.Reg) (immediate : Fin 32)
+    (consistent : ∀ r, (image (.register r)).2 = before.getReg r) :
+    let regs := registers mode rd rs1 rs2
+    let previous := RegisterSchedule.previous image time regs
+    let w := logical before time previous mode rd rs1 rs2 immediate
+    ∀ i ∈ RegisterView.columns,
+      w i = (RegisterTokens.view image time regs (output mode (arguments before rd rs1 rs2 immediate))).bank i := by
+  intro regs previous w i member
+  have checked : RegisterView.columns.all (fun i => decide (i < 52)) = true := by decide
+  have bound : i < 52 := of_decide_eq_true (List.all_eq_true.mp checked i member)
+  interval_cases i
+  all_goals norm_num [RegisterView.columns, RegisterView.rawColumns] at member
+  all_goals first
+    | rfl
+    | simp [w, regs, logical, assignment, Bytes.materialize, Bytes.symbols, parameters,
+        Modular.FrameConstruction.parameters, Modular.FrameConstruction.Parameters.frame,
+        Modular.FrameConstruction.Frame.apply, Modular.FrameConstruction.columns,
+        Arithmetic.v, Expression.eval, Verification.environment, raw, Binary.raw, helperArguments,
+        registers, RegisterTokens.view, RegisterView.View.bank, first_arguments, old_arguments,
+        readSecond_arguments, consistent, Clock.encode]
+
+end Airbender.UnifiedReduced.Standard.Construction.Shift

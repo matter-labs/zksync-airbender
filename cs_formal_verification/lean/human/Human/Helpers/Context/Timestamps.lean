@@ -9,6 +9,10 @@ namespace Airbender.Trace
     0, 1, 2 and the next machine state advances by four. -/
 abbrev timestampBase : Nat := 524288
 
+/-- Encode the shared RAM/state clock in its two native 19-bit limbs. -/
+def clock {p : Nat} (time : Nat) : ZMod p × ZMod p :=
+  ((time % timestampBase : Nat), (time / timestampBase : Nat))
+
 /-- A native timestamp represented by two natural limbs. `value` combines
     them; `Bounded` separately requires both to fit in the 19-bit base. -/
 structure Timestamp where

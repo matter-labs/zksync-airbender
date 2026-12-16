@@ -48,3 +48,9 @@ lookup argument.
 
 Public initialization is in [Context](../Context/README.md); byte interpretation
 and preserved history are in [Memory](../Memory/README.md).
+
+[CanonicalProgram](CanonicalProgram.lean) fixes the completeness decoder image to every
+word of the public .text prefix, at PC `4*i`, with unsupported and remaining slots
+represented by sentinels. The text length is a public parameter; executed PCs must lie
+in that prefix. It is independent of the prover's execution path. Soundness retains
+the more permissive image interface.

@@ -32,6 +32,6 @@ noncomputable def cpuSetups : List SetupData :=
 def CPURangesImportClaim : Prop :=
   ∀ data ∈ cpuSetups, ∀ index < data.traceLen,
     decode data.range16 index = (if index < 65536 then (index : Int) else 0) ∧
-    decode data.timestampRange index = (if index < 524288 then (index : Int) else 0)
+    decode data.timestampRange index = (if index < Trace.timestampBase then (index : Int) else 0)
 
 end Airbender.Compiler.NativeSetups

@@ -81,3 +81,7 @@ remain explicit; no mask, control read or intermediate state is supplied.
 The native domain, public program, protocol counts and existing prefix scope
 remain explicit. These helpers do not claim whole mixed caller retirement.
 Follow [unified trace review](../../Trace/UnifiedReduced/README.md) for actual conclusions.
+
+[InstructionDomain](InstructionDomain.lean) defines the CPU instruction domain shared
+by the BabyBear and Proth120 completeness claims. BabyBear adds its worker ABI domain
+in its own claim module.

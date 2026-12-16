@@ -66,7 +66,7 @@ noncomputable def rows (initial : RV.State) (program : List RVMachineProgramEntr
   fun family group index =>
     if group.val = 0 then genericRow family initial program index.val
     else if group.val = 1 then [if index.val < 65536 then (index.val : F) else 0]
-    else [if index.val < 524288 then (index.val : F) else 0]
+    else [if index.val < Trace.timestampBase then (index.val : F) else 0]
 
 /-- Public setup data. ROM bytes and native program projection are checked by the
     boot interface. This interface also pins capacity and omitted payload fields.

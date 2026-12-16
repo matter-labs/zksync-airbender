@@ -53,6 +53,19 @@ def claimStatement (claim : Name) : MetaM (Option Lean.Expr) := do
         | many => return some (many.foldr (fun type rest => mkAnd type rest) (mkConst ``True))
   | _ => return none
 
+/-- Expose a transparent definition head originating in the trusted Human library. -/
+partial def humanHead (expression : Lean.Expr) : MetaM Lean.Expr := do
+  let expression := expression.consumeMData.headBeta
+  let .const name _ := expression.getAppFn | return expression
+  let env ← getEnv
+  let some index := env.getModuleIdxFor? name | return expression
+  let some module := env.header.modules[index.toNat]? | return expression
+  unless (`Human).isPrefixOf module.module do return expression
+  let some (.defnInfo _) := env.find? name | return expression
+  if let some unfolded ← unfoldDefinition? expression then
+    return ← humanHead unfolded
+  return expression
+
 /-- Open a witness statement as its telescope: the existential binders and the conjuncts of its right spine, in
     order. Each binder records the number of conjuncts before it. -/
 partial def openWitness {α : Type} (expression : Lean.Expr) (binders : Array (Lean.Expr × Nat))
@@ -66,18 +79,37 @@ partial def openWitness {α : Type} (expression : Lean.Expr) (binders : Array (L
   | (``And, #[left, right]) => openWitness right binders (conjuncts.push left) continuation
   | _ => continuation binders (conjuncts.push expression)
 
-/-- Soundness templates whose definitions state premises. The audit unfolds them in a claim conclusion. -/
-def premiseTemplates : List Name := [`Airbender.Properties.Soundness, `Airbender.Verification.CircuitModel.SoundnessUnder]
+/-- Expose witness binders through any Human definition aliases. -/
+def witnessStatement (value : Lean.Expr) : MetaM Lean.Expr := humanHead value
 
-/-- Unfold the premise templates at the conclusion of a statement. -/
-partial def unfoldTemplates (statement : Lean.Expr) : MetaM Lean.Expr :=
+/-- A generic logical template has a proposition or predicate parameter. This
+    distinguishes relation/specification templates from a concrete output property. -/
+def hasPredicateParameter (type : Lean.Expr) : MetaM Bool :=
+  forallTelescope type fun parameters _ => parameters.anyM fun parameter => do
+    forallTelescopeReducing (← inferType parameter) fun _ result =>
+      pure (result.consumeMData == .sort .zero)
+
+/-- Follow Human aliases, recognizing logical templates by type, without a name list. -/
+partial def templateHead (expression : Lean.Expr) (template : Bool := false) : MetaM (Option Lean.Expr) := do
+  let expression := expression.consumeMData.headBeta
+  let .const name _ := expression.getAppFn | return if template then some expression else none
+  let env ← getEnv
+  let some index := env.getModuleIdxFor? name | return if template then some expression else none
+  let some module := env.header.modules[index.toNat]? | return none
+  unless (`Human).isPrefixOf module.module do return if template then some expression else none
+  let some (.defnInfo info) := env.find? name | return if template then some expression else none
+  if let some unfolded ← unfoldDefinition? expression then
+    return ← templateHead unfolded (template || (← hasPredicateParameter info.type))
+  return if template then some expression else none
+
+/-- Expose Human definition heads. Under an existing telescope, open generic
+    relation/specification templates while retaining concrete output properties. -/
+partial def unfoldTemplates (statement : Lean.Expr) : MetaM Lean.Expr := do
+  let statement ← humanHead statement
   forallTelescope statement fun binders conclusion => do
-    let template := match conclusion.getAppFn with
-      | .const name _ => premiseTemplates.contains name
-      | _ => false
-    if template then
-      if let some unfolded ← unfoldDefinition? conclusion then
-        return ← mkForallFVars binders (← unfoldTemplates unfolded.headBeta)
+    if let some unfolded ← templateHead conclusion then
+      if unfolded != conclusion then
+        return ← mkForallFVars binders (← unfoldTemplates unfolded)
     mkForallFVars binders conclusion
 
 /-- Match one premise against the witness conjuncts from `position`. A conjunction premise matches one conjunct, or
@@ -105,7 +137,7 @@ def witnessInstance (claim witness : Name) : MetaM (Except String (Array (Option
       if !declaration.binderInfo.isInstImplicit && (← isProp declaration.type) then last := index + 1
     return last
   if premiseEnd == 0 then return .error "no premises"
-  openWitness witnessInfo.value #[] #[] fun witnessBinders conjuncts => do
+  openWitness (← witnessStatement witnessInfo.value) #[] #[] fun witnessBinders conjuncts => do
     -- The claim metavariables live in the context of the witness binders, so that they can take them as values.
     let (claimBinders, binderInfos, _) ← forallMetaBoundedTelescope statement premiseEnd
     let mut position := 0
@@ -285,6 +317,8 @@ EXCEPTIONS = {
         'Airbender.ShiftBinop.ArtifactImportClaim',
         'Airbender.SubwordMemory.ArtifactImportClaim',
         'Airbender.UnifiedReduced.ArtifactImportClaim',
+        'Airbender.UnifiedReduced.Proth120.ArtifactImportClaim',
+        'Airbender.UnifiedReduced.Proth120.NativeImportClaim',
         'Airbender.WordMemory.ArtifactImportClaim',
         'Airbender.Bigint.SetupImportClaim',
         'Airbender.Blake2G.Control.SetupImportClaim',
@@ -358,7 +392,7 @@ run_cmd do
           match env.find? name with
           | some (.defnInfo info) =>
             if mod.toString.startsWith "Human." && info.type.consumeMData == .sort .zero then
-              let value := info.value.consumeMData
+              let value ← liftTermElabM <| ClaimCoverageAudit.witnessStatement info.value.consumeMData
               let head := if value.isForall then "forall" else
                 if value.isAppOfArity ``Exists 2 then "exists" else "constant"
               let combined := if value.isAppOfArity ``And 2 then
