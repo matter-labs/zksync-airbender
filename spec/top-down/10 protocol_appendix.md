@@ -282,7 +282,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > For the Algorithm 10 layouts, let $B=\sum_\ell(k_\ell-1)$ sum the batching degrees. Count one claim per output table in each compression layer, and one per scalar output or zero constraint and two per numerator/denominator pair in each main layer. With $2^n$ rows and $L$ main layers, the total round count is $R=\sum_{j=d}^{n-1}j+Ln$. The coefficient of $\mu$ is $d+B+cR+(n-d)+\sum_{\ell\in\mathcal Z}m_\ell$, where $c=3$ for BabyBear and $c=2$ for Proth120. Its maximum over the 15 BabyBear layouts is $2045$ for BLAKE2s ($4+973+3\cdot344+16+20$). The Proth120 wrapper gives $1055$ ($2+385+2\cdot314+19+21$). Algorithm 7 must bind the base evaluations to the same fixed columns, accounting for any choice among candidate tables.
 >
-> **Shared local composition (Algorithm 3b; adapted, conditional).** Fix the circuit, layout and shared memory challenges. Assume binding commitments, the layer-reduction premises of Algorithm 4, the premises of Algorithm 6’s LogUp theorem and membership corollary, and the opening guarantee of Algorithm 7. Lookup tuples, selectors, tables and multiplicities must be determined by committed columns or public data before $\mathbf{r}_{\mathrm{lookup}}$ is sampled. Outside the GKR and PCS failure events, the supplied output tables are the circuit's actual outputs and its zero constraints hold. Algorithm 6 then establishes lookup membership, except with error $\varepsilon_{\mathrm{lookup}}$, and returns the selected memory products. Hence
+> **Shared local composition (Algorithm 3b; adapted, conditional).** Fix the circuit, layout and transcript prefix before the caller’s PoW check for $\alpha,\beta$. Assume binding commitments, the layer-reduction premises of Algorithm 4, the premises of Algorithm 6’s LogUp theorem and membership corollary, and the opening guarantee of Algorithm 7. Lookup tuples, selectors, tables and multiplicities must be determined by committed columns or public data before $\mathbf{r}_{\mathrm{lookup}}$ is sampled. Outside the GKR and PCS failure events, the supplied output tables are the circuit's actual outputs and its zero constraints hold. Algorithm 6 then returns the selected memory products. If an active query lies outside its table, the membership corollary implies a multiplicity error. Algorithm 6 then bounds the probability that both the caller’s PoW check and the lookup checks pass by $\varepsilon_{\mathrm{lookup}}$. Hence
 >
 > $$
 > \varepsilon_{\mathrm{chunk}}\le\varepsilon_{\mathrm{GKR}}+\varepsilon_{\mathrm{PCS}}+\varepsilon_{\mathrm{lookup}}.
@@ -526,18 +526,18 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > **Soundness.**
 >
-> - **Theorem (LogUp identity).** For each lookup category $a$, let $N_a,D_a$ be the values tested in step 2.3 on the circuit’s correct output tables. Assume the lookup output pairs together represent the sum of the active query fractions minus the multiplicity-weighted table fractions, with every denominator included in the product $D_a$. The active queries, table entries and claimed multiplicities are fixed before $\alpha,\beta$ are drawn. Assume each category uses distinct fixed-width field encodings for distinct tuples (including the table identifier when used). For each tuple $\mathbf t$, let $\Delta m_{a,\mathbf t}$ be its actual query count minus its total claimed table multiplicity in category $a$, computed in $E$. This is the coefficient that remains when the proof collects the positive query terms and negative table terms for $\mathbf t$. Let $\mu$ be the transcript’s bound on the probability of any one challenge value. Assume $D_{\mathrm{lookup}}$ from Algorithm 10, step 5 bounds the total degree of each category’s numerator after clearing denominators.
+> - **Theorem (LogUp identity).** For each lookup category $a$, let $N_a,D_a$ be the values tested in step 2.3 on the circuit’s correct output tables. Assume the lookup output pairs together represent the sum of the active query fractions minus the multiplicity-weighted table fractions, with every denominator included in the product $D_a$. The active queries, table entries and claimed multiplicities are fixed before $\alpha,\beta$ are drawn. Assume each category uses distinct fixed-width field encodings for distinct tuples (including the table identifier when used). For each tuple $\mathbf t$, let $\Delta m_{a,\mathbf t}$ be its actual query count minus its total claimed table multiplicity in category $a$, computed in $E$. This is the coefficient that remains when the proof collects the positive query terms and negative table terms for $\mathbf t$. Let $\mu$ be the transcript’s bound on the probability of any one challenge value and $b$ the number of PoW bits specified in Algorithm 10, step 5 for the lookup challenges ($20$ for Proth120). Assume $D_{\mathrm{lookup}}$ from Algorithm 10, step 5 bounds the total degree of each category’s numerator after clearing denominators.
 >
 >   $$
 >   (\exists a,\mathbf t:\Delta m_{a,\mathbf t}\ne0)\quad\Longrightarrow\quad
->   \Pr\!\left[\forall a:(N_a=0\land D_a\ne0)\right]\le\varepsilon_{\mathrm{lookup}}.
+>   \Pr\!\left[\text{PoW passes}\land\bigl(\forall a:(N_a=0\land D_a\ne0)\bigr)\right]\le\varepsilon_{\mathrm{lookup}}.
 >   $$
 >
 >   $$
->   \varepsilon_{\mathrm{lookup}}=\min(1,D_{\mathrm{lookup}}\mu).
+>   \varepsilon_{\mathrm{lookup}}=2^{-b}\min(1,D_{\mathrm{lookup}}\mu).
 >   $$
 >
->   *__Proof.__ Choose one category $a$ and one tuple $\mathbf u$ with $\Delta m_{a,\mathbf u}\ne0$ before the draws. Passing every category requires passing this one. Within this category write $\Delta m_{\mathbf t}$ for $\Delta m_{a,\mathbf t}$. Steps 2.1–2.2 add the partial sums exactly, and $D_a\ne0$ ensures every denominator is nonzero. Let $K$ count the distinct tuples among the queries and table entries, and let $W$ be their width. When $D_a\ne0$, collecting the terms for each tuple gives*
+>   *__Proof.__ Choose one category $a$ and one tuple $\mathbf u$ with $\Delta m_{a,\mathbf u}\ne0$ before the draws. Passing every category requires passing this one. First condition on the PoW check passing. Within this category write $\Delta m_{\mathbf t}$ for $\Delta m_{a,\mathbf t}$. Steps 2.1–2.2 add the partial sums exactly, and $D_a\ne0$ ensures every denominator is nonzero. Let $K$ count the distinct tuples among the queries and table entries, and let $W$ be their width. When $D_a\ne0$, collecting the terms for each tuple gives*
 >
 >   $$
 >   \frac{N_a}{D_a}=\sum_{\mathbf t}\frac{\Delta m_{\mathbf t}}{\beta+s_{\mathbf t}(\alpha)},
@@ -555,10 +555,10 @@ See **Recursion chain** for how one proof feeds into the next.
 >     \end{aligned}
 >     $$
 >
->     *Thus the collision probability is at most*
+>     *The probability that the PoW check passes and $\mathbf u$ collides with another tuple is therefore at most*
 >
 >     $$
->     \varepsilon_{\mathrm{tuple}}=\min(1,(K-1)(W-1)\mu).
+>     \varepsilon_{\mathrm{tuple}}=2^{-b}\min(1,(K-1)(W-1)\mu).
 >     $$
 >
 >     *The 16-bit and timestamp range-check categories both have $W=1$, giving $\varepsilon_{\mathrm{tuple}}=0$. Only the generic lookup category can incur this error.*
@@ -569,18 +569,21 @@ See **Recursion chain** for how one proof feeds into the next.
 >     \Pr[N_a=0\land D_a\ne0]\le\Pr[N_a=0].
 >     $$
 >
->     *Repeated factors can make $N_a$ vanish where $D_a=0$. We bound the left-hand side directly. When $D_a\ne0$, $N_a=0$ implies that the collected numerator vanishes. Its degree therefore bounds the probability of passing by*
+>     *Repeated factors can make $N_a$ vanish where $D_a=0$. We bound the left-hand side directly. When $D_a\ne0$, $N_a=0$ implies that the collected numerator vanishes. In this case, the numerator’s degree and the PoW requirement bound the probability of passing both checks by*
 >
 >     $$
->     \varepsilon_{\mathrm{identity}}=\min(1,(K-1)\mu).
+>     \varepsilon_{\mathrm{identity}}=2^{-b}\min(1,(K-1)\mu).
 >     $$
 >
 >   - *__Joint bound.__ Either $\alpha$ hides the mismatch in a collision, or it survives and $\beta$ must be a root. Adding the two bounds gives*
 >
 >     $$
->     \Pr[N_a=0\land D_a\ne0]
->     \le\varepsilon_{\mathrm{tuple}}+\varepsilon_{\mathrm{identity}}
->     \le (K-1)(W-1)\mu+(K-1)\mu=W(K-1)\mu.
+>     \begin{aligned}
+>     \Pr[\text{PoW passes}\land N_a=0\land D_a\ne0]
+>     &\le \varepsilon_{\mathrm{tuple}}+\varepsilon_{\mathrm{identity}}\\
+>     &\le 2^{-b}\bigl((K-1)(W-1)\mu+(K-1)\mu\bigr)\\
+>     &=2^{-b}W(K-1)\mu.
+>     \end{aligned}
 >     $$
 >
 >     *Now keep both challenges as variables $x_1,x_2$ in the same fraction addition. For $W=1$ the denominator is $x_2+t_0$. For $W\ge2$ it is*
@@ -594,10 +597,10 @@ See **Recursion chain** for how one proof feeds into the next.
 >     *Step 2.3 can pass only if this numerator vanishes at $(x_1,x_2)=(\alpha,\beta)$. Applying multivariate Schwartz–Zippel to the two independent draws with the transcript’s sampling bound gives*
 >
 >     $$
->     \Pr[N_a=0\land D_a\ne0]\le (K-1)\max(1,W-1)\mu.
+>     \Pr[\text{PoW passes}\land N_a=0\land D_a\ne0]\le 2^{-b}(K-1)\max(1,W-1)\mu.
 >     $$
 >
->     *Using the circuit’s degree bound $D_{\mathrm{lookup}}$ gives $\varepsilon_{\mathrm{lookup}}=\min(1,D_{\mathrm{lookup}}\mu)$ for both draws together. If the categories use different degree bounds, their maximum suffices because passing every category requires passing the chosen category with a multiplicity error.*
+>     *Using the circuit’s degree bound $D_{\mathrm{lookup}}$ gives the stated bound for both draws together. If the categories use different degree bounds, their maximum suffices because passing every category requires passing the chosen category with a multiplicity error.*
 >
 > - **Corollary (lookup membership).** Assume each category has fewer than $p=\operatorname{char}(E)$ active queries, counting repeats. For category $a$, let $Q_a$ and $T_a$ be the sets of active query tuples and table tuples, respectively. For each choice of table multiplicities $m$, compute $\Delta m_{a,\mathbf t}$ using the multiplicity assigned to $\mathbf t$ by $m$, or zero if $\mathbf t$ is outside the table.
 >
@@ -1042,7 +1045,7 @@ See **Recursion chain** for how one proof feeds into the next.
 
 $$
 \begin{aligned}
-\varepsilon_{\mathrm{stmt}} &\le \varepsilon_{\mathrm{mem}} + \sum_{\mathrm{chunks}}(\varepsilon_{\mathrm{lookup}} + \varepsilon_{\mathrm{GKR}} + \varepsilon_{\mathrm{PCS}}) \\
+\varepsilon_{\mathrm{stmt}} &\le \varepsilon_{\mathrm{mem}} + \sum_i\varepsilon_{\mathrm{chunk},i} \\
 \varepsilon_{\mathrm{alg,total}} &\le \min\!\left(1,\sum_{\ell=1}^d \varepsilon_{\mathrm{stmt},\ell}\right).
 \end{aligned}
 $$
