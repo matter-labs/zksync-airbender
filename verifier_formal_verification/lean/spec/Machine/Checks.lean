@@ -13,7 +13,7 @@ binaries and the delegation calls were run on Airbender's VM (`riscv_transpiler`
 (`Theorems.lean`) and the runs of `DelegationRuns.lean`, by evaluation in the kernel (`proof/Proof/Checks/`).
 
 Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
+fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
 
 namespace RV.Checks
 open Spec Delegation

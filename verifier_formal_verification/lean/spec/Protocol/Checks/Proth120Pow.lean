@@ -11,7 +11,7 @@ Nonce 16 gives a digest `00 03 …`: 14 leading zero bits, not 15, a bit count t
 (`keccak256.rs:85-105`).
 
 Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
+fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
 
 namespace Protocol.Proth120.Checks
 open Fields.Proth120 (QPrime)    -- `proth120 qPrime`: the path, given any proof `qPrime` that `q` is prime

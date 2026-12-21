@@ -14,7 +14,7 @@ Every expected value comes from outside this Lean, by evaluation in the kernel:
 - the appendix, for the step a rejection names.
 
 Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
+fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
 
 namespace Protocol.BabyBear.Checks
 open Spec (compressRounds)

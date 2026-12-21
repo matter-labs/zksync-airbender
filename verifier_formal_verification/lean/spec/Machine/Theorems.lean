@@ -18,7 +18,7 @@ The proofs are `RV.program_correct` and `RV.program_correct_mop` in `proof/Proof
 `RV.ProgramCorrectMop` and use only Lean's standard axioms.
 
 Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
+fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
 
 namespace RV
 open ABI

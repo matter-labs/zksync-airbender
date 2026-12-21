@@ -34,9 +34,9 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   `Machine.SailAgreement` (our machine = the official Sail model; the only part that needs the generated Sail model),
   `Protocol`, `Fields`.
 - `lean/proof/` — everything else, kernel-checked, not meant to be read (`Proof.*`), and its generators (`proof/gen/`).
-- `lean/safety/` — what a reader must trust and the rules that enforce the spec/proof split (`SpecProofSplit.lean`),
-  what a claim of the spec is (`SpecClaims.lean`); built by `lake build`. And the generator of `lake comparator`'s
-  files (`gen/`).
+- `lean/safety/` — what a reader must trust and what a claim of the spec is (`SpecClaims.lean`), the rules that
+  enforce the spec/proof split, one small file each (`LakeRules/`, listed in `LakeRules.lean`); built by `lake build`.
+  And the generator of `lake comparator`'s files (`gen/`).
 - `lean/generated/` — generated data: `verifier-binaries/` (the images as Lean), `expected-outputs/` (the known
   answers of `spec/Machine/Checks.lean`, printed by `tools/kat` from Airbender's Rust), `sail-rv32/` (the Sail
   model) and `comparator/` (`lake comparator`'s files, not committed).
@@ -44,11 +44,11 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   protocol's, and `cargo run -- expected` for `expected-outputs/`).
 
 ## What a human reads (`lean/spec/`, ~200 lines)
-- `lean/safety/SpecProofSplit.lean` — what a reader of the spec must trust (the libraries, the Sail model, the
-  images, the transcriptions), with the lists its rules read (`Trust.trustedLibraries`, `specModules`,
-  `tacticModules`), and the rules (a broken one fails `lake build`), among them R-complete: `proof/` proves every
-  claim of the spec with the standard axioms only; `lean/safety/SpecClaims.lean` — what a claim is (`notClaims`,
-  `appliedClaims`).
+- `lean/safety/SpecClaims.lean` — what a reader of the spec must trust (the libraries, the Sail model, the images,
+  the transcriptions), with the lists the rules read (`Trust.trustedLibraries`, `specModules`), and what a claim is
+  (`notClaims`, `appliedClaims`); `lean/safety/LakeRules.lean` — the rules (a broken one fails `lake build`), one file
+  each in `lean/safety/LakeRules/`, among them `ClaimsToProofs.lean`: `proof/` proves every claim of the spec with the
+  standard axioms only.
 - `Machine/State.lean` — the ROM geometry (2^22-byte ROM, or 2^19 for the L1 wrap) and the machine state of each
   (registers, PC, the ROM image (fetches, and LOADs below `ROM_END`), RAM (with shadow RAM below `ROM_END`, reached
   only by delegations), the non-determinism input). The program theorems are for the regular geometry; the
@@ -133,7 +133,8 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
 
 ## Other
 - `demo/` — Airbender-style no_std guest, build flags, `build.sh` (deterministic).
-- `lean/safety/` — `SpecProofSplit.lean` and `SpecClaims.lean` (above; library `Safety`, a default target);
+- `lean/safety/` — `SpecClaims.lean`, `LakeRules.lean` and `LakeRules/` (above; library `Safety`, a default target);
+  `lean/test_lake_rules.sh` (by hand, after an edit under `lean/safety/`) checks that the rules reject cheating;
   `gen/comparator.sh` writes `lake comparator`'s files to `lean/generated/comparator/` (`independent-verify.sh` runs
   it; not committed): `Challenge.lean` (each claim's statement, `sorry` for the proof, from a run that loads the spec
   only), `Solution.lean` (each claim proven by its theorem of `proof/`) and `comparator.json`.
@@ -146,5 +147,6 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   hand, rarely.
 - `lean/check.sh` — build Lean modules under the project limits (60 s, 4 GB).
 - `lean/module_budget.py` — `verify.sh`: every module compiles in at most 30 s of CPU, scaled by the CPU time of
-  `lean/budget_calibration.lean`.
+  `lean/budget_calibration.lean`; and the report of unused declarations of `proof/` (`lean/budget_unused.lean`), in
+  `lean/.lake/unused-proofs.txt`.
 - `LOG.txt` — PLAN / TODO / DONE (pick up work from here). `docs/` — design notes.

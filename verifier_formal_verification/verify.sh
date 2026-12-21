@@ -59,16 +59,17 @@ lap "2. generated files"
   || { echo "FAIL: lean/generated/expected-outputs/ExpectedOutputs.lean is stale (tools/kat, -- expected)"; exit 1; }
 lap "2. expected outputs (first run: builds tools/kat)"
 
-echo "== 3. lake build: spec, proofs, expected outputs, and lean/safety/ (SpecProofSplit: the spec/proof split's rules,"
+echo "== 3. lake build: spec, proofs, expected outputs, and lean/safety/ (LakeRules/: the spec/proof split's rules,"
 echo "   among them every claim proven in proof/ with the standard axioms only); no sorry, no warning (lakefile.toml);"
 echo "   per-module CPU recorded"
 (cd lean && python3 module_budget.py build) || { echo "FAIL: lake build"; exit 1; }
 # Lake's own warnings about our files (a non-module importing Mathlib, ...) are not Lean's: no option makes them errors
 # without also failing on the dependencies' warnings
-if grep -E "^warning: (spec|proof|safety|generated/(verifier-binaries|expected-outputs))/" lean/.lake/verify-build-default.log; then
+if grep -E "^warning: (spec/|proof/|safety/|budget_unused\.lean|generated/(verifier-binaries|expected-outputs)/)" \
+    lean/.lake/verify-build-default.log; then
   echo "FAIL: Lake warns about our files"; exit 1; fi
-# the rules' report (absent when Lake restored the module from its artifact cache)
-grep -oE "spec/proof split: OK.*" lean/.lake/verify-build-default.log | tail -1 || true
+# the rules' reports, one line each (absent when Lake restored a rule's module from its artifact cache)
+grep -oE "LakeRules: [A-Za-z]+: OK.*" lean/.lake/verify-build-default.log || true
 lap "3. lake build: our Lean (spec, proofs, safety)"
 
 echo "== 3b. Module budget: every module compiles in at most 30 s of CPU, alone (lean/module_budget.py)"
@@ -78,22 +79,25 @@ lap "3b. module budget"
 echo "== 4. Text checks for what leaves nothing in the environment"
 # no match in the Lean sources under the given paths (grep: 0 found, 1 none, 2 error)
 no_match() { local rc=0; grep -rnE --include='*.lean' "$@" || rc=$?; [[ $rc -eq 1 ]]; }
-OURS="lean/spec lean/proof lean/safety lean/generated/verifier-binaries lean/generated/expected-outputs"
+OURS="lean/spec lean/proof lean/safety lean/budget_unused.lean lean/generated/verifier-binaries"
+OURS+=" lean/generated/expected-outputs"
 # Declarations added without the kernel: the complete check for this class is independent-verify.sh's `lake comparator`
 no_match 'skipKernelTC|addDeclWithoutChecking' $OURS \
   || { echo "FAIL: a Lean source of ours adds declarations without the kernel"; exit 1; }
-# `sorry` with its warning off and native evaluation, which an `example` leaves out of the environment (R-axioms sees
-# the rest; the build fails on a `sorry` with its warning on)
+# `sorry` with its warning off and native evaluation, which an `example` leaves out of the environment
+# (lean/safety/LakeRules/NoAxiomsOrUnsafeCode.lean sees the rest; the build fails on a `sorry` with its warning on)
 no_match '\bwarn\.sorry\b|\b(native_decide|bv_decide)\b|\+native|native := true' $OURS \
   || { echo "FAIL: a Lean source of ours turns off the sorry warning or evaluates natively"; exit 1; }
 # lakefile.toml turns the sorry warning off for lake comparator's challenge only (generated, not one of ours)
 [[ "$(awk '/^name = / { lib = $3 } /warn\.sorry/ { print lib }' lean/lakefile.toml)" == '"Challenge"' ]] \
   || { echo "FAIL: lean/lakefile.toml turns off the sorry warning for a library other than Challenge"; exit 1; }
-# Lean programs that no library imports (executables, generators): the environment checks do not see them
+# Lean programs that no rule imports (executables, generators, the unused-code report): the environment checks do not
+# see them
 no_match '\b(axiom|sorry|unsafe|partial|implemented_by|extern)\b' lean/generated/verifier-binaries/DumpImage.lean \
-    lean/proof/gen lean/safety/gen \
-  || { echo "FAIL: an executable or generator of ours declares an axiom or holds sorry or unsafe code"; exit 1; }
-# spec/ (lean/safety/SpecProofSplit.lean, R-axioms, checks its declarations): no `sorry` or native evaluation in an
+    lean/proof/gen lean/safety/gen lean/budget_unused.lean \
+  || { echo "FAIL: an executable, generator or report of ours declares an axiom or holds sorry or unsafe code"
+       exit 1; }
+# spec/ (lean/safety/LakeRules/NoAxiomsOrUnsafeCode.lean checks its declarations): no `sorry` or native evaluation in an
 # `example`, and no command, macro or elaborator (what they add is not in the source text)
 SPEC_TEXT='\b(sorry|native_decide|syntax|macro|macro_rules|elab|elab_rules|command_elab|declare_syntax_cat|addDecl'
 SPEC_TEXT+='|addAndCompile|compileDecl|elabCommand|modifyEnv|setEnv|run_cmd|run_elab|run_meta|builtin_initialize)\b'

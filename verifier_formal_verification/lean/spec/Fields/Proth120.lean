@@ -10,7 +10,7 @@ public import Mathlib.Algebra.Field.ZMod
 `ZMod.instField`: `field qPrime`, given `qPrime : QPrime`; whatever needs the field takes `qPrime` as an argument.
 
 Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
+fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
 
 namespace Fields.Proth120
 

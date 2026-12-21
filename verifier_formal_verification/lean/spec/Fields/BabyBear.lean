@@ -12,7 +12,7 @@ argument. The other operations a `Field` carries are set here, computable and ch
 them fast: casts are constants, `x ^ n` is by squaring.
 
 Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
+fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
 
 namespace Fields.BabyBear
 

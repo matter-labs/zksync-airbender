@@ -12,7 +12,7 @@ block of padding only) from the pinned Rust (`av_gkr_compiler@8c24e61e9`), print
 in `Checks/Proth120Absorb.lean`, `Checks/Proth120Draw.lean` and `Checks/Proth120Pow.lean`.
 
 Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
+fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
 
 namespace Protocol.Proth120.Checks
 open Fields.Proth120 (QPrime)    -- `proth120 qPrime`: the path, given any proof `qPrime` that `q` is prime

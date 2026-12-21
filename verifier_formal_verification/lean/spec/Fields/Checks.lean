@@ -10,7 +10,7 @@ Through the `Field`s (each operation written for any field `K`, then applied to 
 algorithms use them: inverses, large powers (by squaring), casts of large numbers.
 
 Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
+fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
 
 namespace Fields.Checks
 open Fields.BabyBear (E4)

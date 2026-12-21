@@ -23,17 +23,17 @@ with `-E hasSorry`, which turns Lean's "declaration uses `sorry`" warning into a
 `./verify.sh` rebuilds the guest binaries and every generated artifact (Lean images, code lists) and checks they
 match what is committed; builds everything in one `lake build`: the spec, the proofs, the Sail equivalence, the
 expected outputs, and the safety library, whose rules enforce the spec/proof split (3.5, 3.6), among them that
-`proof/` proves every claim of the spec with the standard axioms only (`lean/safety/SpecProofSplit.lean`); then
-checks the module budget (2). Checks are part of the build wherever they can be, so a broken rule is a build error, not a
-script's verdict. Anything it does not check does not count. Runs of the images and the delegations on sample inputs
-are claims too (`spec/Machine/Checks.lean`), against expected outputs from Airbender's Rust.
+`proof/` proves every claim of the spec with the standard axioms only (`lean/safety/LakeRules/ClaimsToProofs.lean`);
+then checks the module budget (2). Checks are part of the build wherever they can be, so a broken rule is a build
+error, not a script's verdict. Anything it does not check does not count. Runs of the images and the delegations on
+sample inputs are claims too (`spec/Machine/Checks.lean`), against expected outputs from Airbender's Rust.
 
 - **Every claim of the spec is proven in `proof/`.** A claim is a closed `Prop` of the spec; the build fails if no
   theorem of `proof/` states exactly that claim, or if a theorem of `proof/` states a spec `Prop` that is not a claim.
   When you add a claim to `spec/`, prove it in `proof/` with a theorem whose statement is the claim itself.
-- **Axioms are checked exactly.** Only the three standard axioms, for each claim's theorem (R-complete). No
-  `sorry`, no `bv_decide` or `native_decide` (they add axioms). `omega`, `bv_omega`, `decide`, `decide +kernel` are
-  fine.
+- **Axioms are checked exactly.** Only the three standard axioms, for each claim's theorem
+  (`lean/safety/LakeRules/ClaimsToProofs.lean`). No `sorry`, no `bv_decide` or `native_decide` (they add axioms).
+  `omega`, `bv_omega`, `decide`, `decide +kernel` are fine.
 - **Generated files are compared to the git index.** Stage (`git add`) regenerated files before running, or the
   check fails on a stale index.
 - **The Sail model is pinned and fetched, not committed.** Changes to how Sail is configured (which extensions it
@@ -184,7 +184,7 @@ Every module and every declaration must be used by a final theorem. Delete demos
 proofs and dead lemmas; do not keep a file "for later". A check worth keeping (a sanity fact about the machine) is
 stated in `spec/` and made part of a final theorem, so it is both used and verified. Find dead code by computing the
 transitive closure of the constants the final theorems use and listing declarations outside it (the build writes that
-list, `lean/.lake/spec-proof-unused.txt`).
+list, `lean/.lake/unused-proofs.txt`, from `lean/budget_unused.lean` and `lean/module_budget.py`).
 
 No warnings either: an unused simp argument, a tactic that does nothing or never runs, an unused variable is dead code
 too. Every Lean warning in our modules is an error (`warningAsError`), and `verify.sh` fails on any warning Lake
@@ -234,14 +234,14 @@ how wrong spec lines get found.
 ### 3.5 Everything trusted is visible in `spec/`
 
 A reader must be able to see, next to `spec/`, every assumption the final theorems rest on. One file,
-`safety/SpecProofSplit.lean`, lists them: the Lean kernel and its standard axioms, each external library the spec is
+`safety/SpecClaims.lean`, lists them: the Lean kernel and its standard axioms, each external library the spec is
 stated in (with where it is pinned), the generated artifacts and how they are checked, the standards transcribed (and
 the test vectors that check the transcription), and the sources of system-specific facts. The same file holds, as Lean
-data, the list of trusted libraries, of the spec's modules and of the tactic modules (`unsafe`/`partial` code), and
-the rules that check them, so the checks read exactly what the reader reads.
+data, the list of trusted libraries and of the spec's modules; the rules that check them are one small file each,
+`safety/LakeRules/*.lean` (listed in `safety/LakeRules.lean`), so the checks read exactly what the reader reads.
 
 Proof-search code is not trusted: the kernel re-checks everything it produces. It may use `unsafe` evaluation or
-`partial` functions, but only in the modules that file lists.
+`partial` functions, but only in the modules listed in `tacticModules` (`safety/LakeRules/NoAxiomsOrUnsafeCode.lean`).
 
 ### 3.6 What the trust checks enforce
 

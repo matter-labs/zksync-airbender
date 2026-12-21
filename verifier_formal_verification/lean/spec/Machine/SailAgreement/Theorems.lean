@@ -14,7 +14,7 @@ Proofs (checked by `verify.sh` when the Sail model is generated): `Proof.Equiv.d
 `Proof.Equiv.program_correct_airbender` (`proof/Proof/Equiv/Final.lean`).
 
 Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
+fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
 
 open Sail SailRV32 SailRV32.Functions Machine RV.ABI
 

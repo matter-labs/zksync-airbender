@@ -1,6 +1,6 @@
-import SpecProofSplit
+import LakeRules.ClaimsToProofs
 /-! Prints each claim with its proof, one `Claim.<name> : <statement> := <theorem of proof/>` line each: the theorem
-R-complete checks (`SpecProofSplit.lean`), for `lake comparator`'s solution (`comparator.sh`). -/
+`LakeRules/ClaimsToProofs.lean` checks, for `lake comparator`'s solution (`comparator.sh`). -/
 open Lean in
 #eval show CoreM Unit from do
   for (c, e, p?) in Trust.provers (← getEnv) do

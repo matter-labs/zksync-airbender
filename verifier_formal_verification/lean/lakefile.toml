@@ -1,8 +1,9 @@
 name = "airbender_fv"
 # `lake build`: everything verify.sh checks: the spec, the proofs, the images, the expected outputs and the Safety lib
-# (its rules fail the build); needs the generated Sail model (tools/sail/regen.sh)
+# (its rules fail the build), and the unused-code report (BudgetUnused); needs the generated Sail model
+# (tools/sail/regen.sh)
 defaultTargets = ["Machine", "Machine.SailAgreement", "Fields", "Protocol", "Proof", "Image", "ExpectedOutputs",
-  "dump_image", "Safety"]
+  "dump_image", "Safety", "BudgetUnused"]
 # no `sorry` anywhere: Lean's "declaration uses `sorry`" warning (message kind `hasSorry`) is an error
 moreLeanArgs = ["-E", "hasSorry"]
 # no warnings in our code: any Lean warning in one of this package's modules is an error (dependencies keep theirs)
@@ -22,12 +23,20 @@ rev = "v4.37.0"
 name = "sail_rv32"
 path = "generated/sail-rv32"
 
-# safety/SpecClaims.lean: what a claim of the spec is; safety/SpecProofSplit.lean: the trust statement and the rules
-# that enforce the spec/proof split (a broken rule is a build error), among them that proof/ proves every claim
+# safety/SpecClaims.lean: the trust statement and what a claim of the spec is; safety/LakeRules.lean: the rules that
+# enforce the spec/proof split, one file each in safety/LakeRules/ (a broken rule is a build error in its file), among
+# them that proof/ proves every claim (safety/LakeRules/ClaimsToProofs.lean)
 [[lean_lib]]
 name = "Safety"
 srcDir = "safety"
-roots = ["SpecClaims", "SpecProofSplit"]
+roots = ["SpecClaims", "LakeRules"]
+
+# budget_unused.lean: the declarations of proof/ that no claim's proof and no spec declaration reaches, written to
+# .lake/budget-unused.tsv for module_budget.py (a report, never fails; built here so Lake caches it)
+[[lean_lib]]
+name = "BudgetUnused"
+srcDir = "."
+roots = ["budget_unused"]
 
 # `lake comparator` (independent-verify.sh): its files, generated into generated/comparator/ by
 # safety/gen/comparator.sh, not committed; not default targets. The challenge states each claim with `sorry` for its

@@ -10,7 +10,7 @@ with the word at address 0 and `a0 = 0x400004` (in RAM), the next PC, or `none` 
 
 Each `Prop` below without parameters is a claim, and so is `MachineChecks .regular` (`safety/SpecClaims.lean` says
 exactly what a claim is): the build fails unless a theorem of `proof/` states it exactly
-(`safety/SpecProofSplit.lean`, R-complete). -/
+(`safety/LakeRules/ClaimsToProofs.lean`). -/
 
 open Sail SailRV32 SailRV32.Functions Machine
 
