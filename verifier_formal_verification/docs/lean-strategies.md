@@ -20,18 +20,18 @@ with `-E hasSorry`, which turns Lean's "declaration uses `sorry`" warning into a
 
 ### 1.1 `verify.sh` is the definition of "done"
 
-`./verify.sh` rebuilds the guest binaries and every generated artifact (Lean images, code lists, the comparator's
-challenge) and checks they match what is committed; builds everything in one `lake build`: the spec, the proofs, the
-Sail equivalence, the expected outputs, and the safety library, whose glue proves every claim of the spec by name,
-statement and axioms (`lean/safety/SpecProofGlue.lean`) and whose rules enforce the spec/proof split (3.5, 3.6); then
+`./verify.sh` rebuilds the guest binaries and every generated artifact (Lean images, code lists) and checks they
+match what is committed; builds everything in one `lake build`: the spec, the proofs, the Sail equivalence, the
+expected outputs, and the safety library, whose rules enforce the spec/proof split (3.5, 3.6), among them that
+`proof/` proves every claim of the spec with the standard axioms only (`lean/safety/SpecProofSplit.lean`); then
 checks the module budget (2). Checks are part of the build wherever they can be, so a broken rule is a build error, not a
 script's verdict. Anything it does not check does not count. Runs of the images and the delegations on sample inputs
 are claims too (`spec/Machine/Checks.lean`), against expected outputs from Airbender's Rust.
 
-- **Every claim of the spec is in the glue.** A claim is a closed `Prop` of the spec; the build fails if one has no
-  theorem in the glue, or if a proof of one is not there. When you add a claim to `spec/`, add its line to the glue in
-  the same change.
-- **Axioms are checked exactly.** Only the three standard axioms (`#guard_msgs in #print axioms`, per claim). No
+- **Every claim of the spec is proven in `proof/`.** A claim is a closed `Prop` of the spec; the build fails if no
+  theorem of `proof/` states exactly that claim, or if a theorem of `proof/` states a spec `Prop` that is not a claim.
+  When you add a claim to `spec/`, prove it in `proof/` with a theorem whose statement is the claim itself.
+- **Axioms are checked exactly.** Only the three standard axioms, for each claim's theorem (R-complete). No
   `sorry`, no `bv_decide` or `native_decide` (they add axioms). `omega`, `bv_omega`, `decide`, `decide +kernel` are
   fine.
 - **Generated files are compared to the git index.** Stage (`git add`) regenerated files before running, or the
@@ -98,10 +98,11 @@ equation lemmas for `simp [f]` ("was not compiled"); unfold it with `f.eq_def` i
 
 ### 1.5 Independent check: rarely
 
-`independent-verify.sh` re-checks with checkers that ship with the pinned toolchain: `lake comparator`: every claim
-of the glue proves the statement a challenge file states from the spec alone, with the permitted axioms, checked by
-Lean's kernel and by external kernels over an export of what the claims use. It guards against tactics or other
-metaprograms that might add declarations without the kernel. Declarations no claim uses (unused lemmas, spec
+`independent-verify.sh` re-checks with checkers that ship with the pinned toolchain: `lake comparator`: the theorem
+of `proof/` for each claim proves the statement a challenge file states from the spec alone (both files generated on
+each run by `lean/safety/gen/comparator.sh`, not committed), with the permitted axioms, checked by Lean's kernel
+and by external kernels over an export of what the claims use. It guards against tactics or other metaprograms that
+might add declarations without the kernel. Declarations no claim uses (unused lemmas, spec
 definitions no claim mentions) are not in the export: only the normal build's kernel checks them, no second one.
 It takes about 13 min (`verify.sh` from scratch: about 6 min), so it is not part of `verify.sh` and never run per commit: run it
 by hand every few months at most. The comparator builds and exports in a `bwrap` sandbox on Linux; on macOS it runs
@@ -244,8 +245,8 @@ Proof-search code is not trusted: the kernel re-checks everything it produces. I
 
 ### 3.6 What the trust checks enforce
 
-- Every claim of the spec (a closed `Prop` of `spec/`) has one theorem in the glue, stating exactly the claim and
-  using only the standard axioms; every proof of a claim in `proof/` is there.
+- Every claim of the spec (a closed `Prop` of `spec/`, `lean/safety/SpecClaims.lean`) is stated exactly by a theorem
+  of `proof/` that uses only the standard axioms; every theorem of `proof/` that states a spec `Prop` states a claim.
 - `spec/` imports only itself and the trusted libraries; it imports no proof.
 - No module of ours declares an `axiom` or uses `sorry` or native evaluation (`native_decide`, `bv_decide`);
   `unsafe`, `partial`, `implemented_by` and `extern` appear only in the listed tactic modules; `spec/` has no command
@@ -275,7 +276,7 @@ Adding a library, an assumption or a tactic module is a change to that file, vis
 2. Reuse helpers; if one is missing, add it to the shared toolkit in general form (2.5).
 3. Prove general facts once and cite them (2.1); keep contracts separate from proofs (2.2).
 4. Measure the module (1.2); if it is slow, do less work before splitting (2.1, 2.3).
-5. Check that nothing you added is unused (2.6), that every new claim is in `lean/safety/SpecProofGlue.lean`
+5. Check that nothing you added is unused (2.6), that every new claim has a theorem of `proof/` stating it exactly
    (1.1) and states that its assumptions can be met (3.3), and that a new library, assumption or tactic module is listed
    in the trust file (3.5).
 6. New files are modules (1.3). Stage generated files, run `./verify.sh`, commit with Conventional Commits.

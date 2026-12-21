@@ -35,19 +35,20 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   `Protocol`, `Fields`.
 - `lean/proof/` — everything else, kernel-checked, not meant to be read (`Proof.*`), and its generators (`proof/gen/`).
 - `lean/safety/` — what a reader must trust and the rules that enforce the spec/proof split (`SpecProofSplit.lean`),
-  one theorem per claim of the spec (`SpecProofGlue.lean`), `lake comparator`'s files (`comparator/`); built by
-  `lake build`.
+  what a claim of the spec is (`SpecClaims.lean`); built by `lake build`. And the generator of `lake comparator`'s
+  files (`gen/`).
 - `lean/generated/` — generated data: `verifier-binaries/` (the images as Lean), `expected-outputs/` (the known
-  answers of `spec/Machine/Checks.lean`, printed by `tools/kat` from Airbender's Rust) and `sail-rv32/` (the Sail
-  model).
+  answers of `spec/Machine/Checks.lean`, printed by `tools/kat` from Airbender's Rust), `sail-rv32/` (the Sail
+  model) and `comparator/` (`lake comparator`'s files, not committed).
 - `demo/` — the guest; `tools/` — Sail regeneration (`tools/sail/`) and the known-answer harness (`tools/kat/`: the
   protocol's, and `cargo run -- expected` for `expected-outputs/`).
 
 ## What a human reads (`lean/spec/`, ~200 lines)
 - `lean/safety/SpecProofSplit.lean` — what a reader of the spec must trust (the libraries, the Sail model, the
   images, the transcriptions), with the lists its rules read (`Trust.trustedLibraries`, `specModules`,
-  `tacticModules`), and the rules (a broken one fails `lake build`); `lean/safety/SpecProofGlue.lean` — every claim
-  of the spec (`Claim.<name>`), its proof and its axioms.
+  `tacticModules`), and the rules (a broken one fails `lake build`), among them R-complete: `proof/` proves every
+  claim of the spec with the standard axioms only; `lean/safety/SpecClaims.lean` — what a claim is (`notClaims`,
+  `appliedClaims`).
 - `Machine/State.lean` — the ROM geometry (2^22-byte ROM, or 2^19 for the L1 wrap) and the machine state of each
   (registers, PC, the ROM image (fetches, and LOADs below `ROM_END`), RAM (with shadow RAM below `ROM_END`, reached
   only by delegations), the non-determinism input). The program theorems are for the regular geometry; the
@@ -132,10 +133,10 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
 
 ## Other
 - `demo/` — Airbender-style no_std guest, build flags, `build.sh` (deterministic).
-- `lean/safety/` — `SpecProofSplit.lean` and `SpecProofGlue.lean` (above; library `Safety`, a default target);
-  `comparator/` — `Challenge.lean` (each claim's statement, `sorry` for the proof) and `comparator.json` for
-  `lake comparator` (`independent-verify.sh`), generated from `SpecProofGlue.lean` by `comparator/gen.sh` (`verify.sh`
-  checks they are current).
+- `lean/safety/` — `SpecProofSplit.lean` and `SpecClaims.lean` (above; library `Safety`, a default target);
+  `gen/comparator.sh` writes `lake comparator`'s files to `lean/generated/comparator/` (`independent-verify.sh` runs
+  it; not committed): `Challenge.lean` (each claim's statement, `sorry` for the proof, from a run that loads the spec
+  only), `Solution.lean` (each claim proven by its theorem of `proof/`) and `comparator.json`.
 - `tools/sail/` — scripts and pins to regenerate the Sail RV32 Lean model; `tools/sail/fetch-lean-sail.sh` fetches the
   pinned lean-sail library (no upstream licence, so never committed; `verify.sh` runs it). The generated model
   (`lean/generated/sail-rv32/SailRV32/`, ~52 MB) is gitignored: never commit it or any other large/generated data

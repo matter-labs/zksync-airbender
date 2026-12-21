@@ -50,10 +50,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 # Our Lake source directories (`srcDir`s, relative to lean/); `NOT_MODULES`: files below them that `lake build` does
-# not build: the generators' Lean scripts (run with `lake env lean`) and `lake comparator`'s challenge (its proofs are
-# `sorry`; generated from safety/SpecProofGlue.lean, built only by independent-verify.sh's `lake comparator`)
+# not build: the generators' Lean scripts (run with `lake env lean`). `lake comparator`'s files (generated/comparator/,
+# written by safety/gen/comparator.sh and built only by independent-verify.sh) are in no directory listed here.
 SRC_DIRS = ("spec", "proof", "safety", "generated/verifier-binaries", "generated/expected-outputs")
-NOT_MODULES = ("proof/gen", "safety/comparator")
+NOT_MODULES = ("proof/gen", "safety/gen")
 BUILD = ROOT / ".lake" / "build"
 BUDGET = float(os.environ.get("MODULE_BUDGET_S", "30"))
 # The budget is CPU time on the reference machine. The check scales it by a pinned calibration workload's CPU time

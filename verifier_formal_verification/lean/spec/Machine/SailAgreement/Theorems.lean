@@ -11,7 +11,10 @@ Two facts make our own spec `RV.step` (`Machine/RV32.lean`) trustworthy without 
 With 2, the final theorem holds on the Airbender machine itself: 3. `ProgramCorrect`.
 Proofs (checked by `verify.sh` when the Sail model is generated): `Proof.Equiv.decode_is_sail`
 (`proof/Proof/Equiv/Decode.lean`), `Proof.Equiv.step_is_airbender` (`proof/Proof/Equiv/StepIsAirbender.lean`),
-`Proof.Equiv.program_correct_airbender` (`proof/Proof/Equiv/Final.lean`). -/
+`Proof.Equiv.program_correct_airbender` (`proof/Proof/Equiv/Final.lean`).
+
+Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
+fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
 
 open Sail SailRV32 SailRV32.Functions Machine RV.ABI
 

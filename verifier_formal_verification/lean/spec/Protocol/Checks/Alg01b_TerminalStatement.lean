@@ -18,7 +18,10 @@ Input: the first 493 bytes (registers, timestamps, `MemoryCaps`, PoW nonce) of t
 The seed itself is not checked here: hashing the 916-byte preimage takes seven Keccak-f[1600], about 50 s in the
 kernel; `Checks/Proth120.lean` checks `init` on two blocks. The whole algorithm runs below with a stand-in
 permutation (`id`), no PoW and Algorithm 3b stubbed, for the steps it rejects at (from the appendix) and its output
-`y` (from the recorded mark). -/
+`y` (from the recorded mark).
+
+Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
+fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
 
 namespace Protocol.Proth120.Checks
 open Fields.Proth120 (QPrime)    -- `proth120 qPrime`: the path, given any proof `qPrime` that `q` is prime

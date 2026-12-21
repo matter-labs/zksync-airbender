@@ -5,7 +5,10 @@ import Machine.SailAgreement.Theorems
 The Airbender machine runs the generated model with `runSail` (`Machine.lean`). lean-sail's own interpreter
 `interpretSailEffects` keeps registers and memory in hash maps, which the kernel cannot evaluate
 (`tools/sail/README.md`). The claims below carry every successful `runSail` run, and every finite machine run, to
-lean-sail's interpreter. -/
+lean-sail's interpreter.
+
+Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
+fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
 
 open Sail Sail.ArchSem SailRV32 Machine
 

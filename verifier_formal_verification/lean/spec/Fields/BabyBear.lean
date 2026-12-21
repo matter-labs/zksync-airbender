@@ -9,7 +9,10 @@ public import Mathlib.Algebra.Field.ZMod
 `E4` with the operations of `Fields/BabyBear/Defs.lean` is a Mathlib `Field`, `E4.field laws`, given its laws
 `laws : E4.FieldLaws` (a claim, proven in `proof/Proof/Fields/BabyBear/`): whatever needs the field takes `laws` as an
 argument. The other operations a `Field` carries are set here, computable and cheap, so that the kernel evaluates
-them fast: casts are constants, `x ^ n` is by squaring. -/
+them fast: casts are constants, `x ^ n` is by squaring.
+
+Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
+fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
 
 namespace Fields.BabyBear
 

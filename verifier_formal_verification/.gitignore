@@ -12,3 +12,5 @@ lean/generated/sail-rv32/SailRV32/
 lean/generated/sail-rv32/SailRV32.lean
 # lean-sail has no licence upstream: never commit it; tools/sail/fetch-lean-sail.sh fetches the pinned commit
 lean/generated/sail-rv32/lean-sail/
+# lake comparator's files (lean/safety/gen/comparator.sh, independent-verify.sh): never commit
+lean/generated/comparator/

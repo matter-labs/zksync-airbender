@@ -25,7 +25,10 @@ definition) the model follows the circuit: pointers may point anywhere in RAM, i
 writes the ROM image, so what it does there cannot change what a LOAD returns. The pointer conditions follow
 upstream's circuit work (`cs_formal_verification/lean`, branch `alo/proth120-circuit-soundness` @ feff84b92; not
 re-checked here): the circuits check pointer alignment, and the shared memory argument rejects a call that touches
-one address twice. -/
+one address twice.
+
+Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
+fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
 
 namespace RV
 open Spec

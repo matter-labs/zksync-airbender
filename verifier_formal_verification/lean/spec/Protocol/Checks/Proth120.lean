@@ -9,7 +9,10 @@ Expected values from outside this Lean, by evaluation in the kernel: Keccak256 o
 (`transcript/src/keccak256.rs:270-274`, the standard value); of the words `0, …, 33` (136 bytes: a full block, then a
 block of padding only) from the pinned Rust (`av_gkr_compiler@8c24e61e9`), printed by `verifier_formal_verification/kat`
 (`keccak_init`). One Keccak-f[1600] takes the kernel about 5 s, so absorbing, drawing and the proof of work are checked
-in `Checks/Proth120Absorb.lean`, `Checks/Proth120Draw.lean` and `Checks/Proth120Pow.lean`. -/
+in `Checks/Proth120Absorb.lean`, `Checks/Proth120Draw.lean` and `Checks/Proth120Pow.lean`.
+
+Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
+fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
 
 namespace Protocol.Proth120.Checks
 open Fields.Proth120 (QPrime)    -- `proth120 qPrime`: the path, given any proof `qPrime` that `q` is prime

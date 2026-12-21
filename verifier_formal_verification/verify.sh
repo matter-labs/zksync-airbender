@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-command check: rebuild the binaries, check the Lean copies of them and every generated file, build everything
-# (spec, proofs, expected outputs, and lean/safety/: every claim proven with the standard axioms, the spec/proof split
-# enforced), check the module budget. Everything generated must be identical to what is committed.
+# (spec, proofs, expected outputs, and lean/safety/: every claim proven in proof/ with the standard axioms, the
+# spec/proof split enforced), check the module budget. Everything generated must be identical to what is committed.
 #   ./verify.sh            # everything that proves the final theorems and the known answers
 # The occasional second opinion (other kernels, `lake comparator`) is independent-verify.sh, by hand.
 # Needs: elan (Lean), rustup (cargo), python3, git; and, only to generate the Sail model when it is missing (a fresh
@@ -44,26 +44,24 @@ git diff --exit-code -- demo/build/app.sha256 demo/build/app_mop.sha256 lean/gen
 cat demo/build/app.sha256 demo/build/app_mop.sha256
 lap "1. Rust build of the two binaries, Lean images"
 
-echo "== 2. Generated files: decode lemmas / code lists, machine checks, lake comparator's challenge, expected outputs"
+echo "== 2. Generated files: decode lemmas / code lists, machine checks, expected outputs"
 lean/proof/gen/words.sh
 git add -N lean/proof/Proof/RV/Code
 git diff --exit-code -- lean/proof/Proof/RV/Code || { echo "FAIL: generated code files are stale"; exit 1; }
 (cd lean && python3 proof/gen/machine_checks.py)
 git diff --exit-code -- lean/proof/Proof/Equiv/Checks.lean \
   || { echo "FAIL: Proof/Equiv/Checks.lean is stale (proof/gen/machine_checks.py)"; exit 1; }
-lean/safety/comparator/gen.sh
-git add -N lean/safety/comparator
-git diff --exit-code -- lean/safety/comparator \
-  || { echo "FAIL: lean/safety/comparator/ is stale (lean/safety/comparator/gen.sh)"; exit 1; }
+# lake comparator's files are not checked here: independent-verify.sh generates them on each run
+# (lean/safety/gen/comparator.sh), and none is committed, so none can be stale
 lap "2. generated files"
 # the expected outputs of spec/Machine/Checks.lean, from Airbender's VM and crates (under 1 s once tools/kat is built)
 (cd tools/kat && cargo run -q -- expected) | cmp -s - lean/generated/expected-outputs/ExpectedOutputs.lean \
   || { echo "FAIL: lean/generated/expected-outputs/ExpectedOutputs.lean is stale (tools/kat, -- expected)"; exit 1; }
 lap "2. expected outputs (first run: builds tools/kat)"
 
-echo "== 3. lake build: spec, proofs, expected outputs, and lean/safety/ (SpecProofGlue: every claim proven, standard"
-echo "   axioms only; SpecProofSplit: the spec/proof split's rules); no sorry, no warning (lakefile.toml); per-module CPU"
-echo "   recorded"
+echo "== 3. lake build: spec, proofs, expected outputs, and lean/safety/ (SpecProofSplit: the spec/proof split's rules,"
+echo "   among them every claim proven in proof/ with the standard axioms only); no sorry, no warning (lakefile.toml);"
+echo "   per-module CPU recorded"
 (cd lean && python3 module_budget.py build) || { echo "FAIL: lake build"; exit 1; }
 # Lake's own warnings about our files (a non-module importing Mathlib, ...) are not Lean's: no option makes them errors
 # without also failing on the dependencies' warnings
@@ -85,12 +83,15 @@ OURS="lean/spec lean/proof lean/safety lean/generated/verifier-binaries lean/gen
 no_match 'skipKernelTC|addDeclWithoutChecking' $OURS \
   || { echo "FAIL: a Lean source of ours adds declarations without the kernel"; exit 1; }
 # `sorry` with its warning off and native evaluation, which an `example` leaves out of the environment (R-axioms sees
-# the rest; the build fails on a `sorry` with its warning on); the comparator's challenge is all `sorry`s by design
-no_match '\bwarn\.sorry\b|\b(native_decide|bv_decide)\b|\+native|native := true' --exclude=Challenge.lean $OURS \
+# the rest; the build fails on a `sorry` with its warning on)
+no_match '\bwarn\.sorry\b|\b(native_decide|bv_decide)\b|\+native|native := true' $OURS \
   || { echo "FAIL: a Lean source of ours turns off the sorry warning or evaluates natively"; exit 1; }
+# lakefile.toml turns the sorry warning off for lake comparator's challenge only (generated, not one of ours)
+[[ "$(awk '/^name = / { lib = $3 } /warn\.sorry/ { print lib }' lean/lakefile.toml)" == '"Challenge"' ]] \
+  || { echo "FAIL: lean/lakefile.toml turns off the sorry warning for a library other than Challenge"; exit 1; }
 # Lean programs that no library imports (executables, generators): the environment checks do not see them
 no_match '\b(axiom|sorry|unsafe|partial|implemented_by|extern)\b' lean/generated/verifier-binaries/DumpImage.lean \
-    lean/proof/gen \
+    lean/proof/gen lean/safety/gen \
   || { echo "FAIL: an executable or generator of ours declares an axiom or holds sorry or unsafe code"; exit 1; }
 # spec/ (lean/safety/SpecProofSplit.lean, R-axioms, checks its declarations): no `sorry` or native evaluation in an
 # `example`, and no command, macro or elaborator (what they add is not in the source text)

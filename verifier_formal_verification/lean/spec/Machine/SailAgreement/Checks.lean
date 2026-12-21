@@ -6,7 +6,11 @@ The final theorems (`Theorems.lean`) hold for every `Configured` start state; th
 they are about. Sail's reset succeeds in machine mode; where Airbender gives an instruction a meaning of its own
 (`execute`: the input CSR, the delegation calls) Sail's own semantics rejects it, so each change from Sail only
 gives meaning to a trapping instruction; and one step of the machine on representative words: from the reset state
-with the word at address 0 and `a0 = 0x400004` (in RAM), the next PC, or `none` (no step). -/
+with the word at address 0 and `a0 = 0x400004` (in RAM), the next PC, or `none` (no step).
+
+Each `Prop` below without parameters is a claim, and so is `MachineChecks .regular` (`safety/SpecClaims.lean` says
+exactly what a claim is): the build fails unless a theorem of `proof/` states it exactly
+(`safety/SpecProofSplit.lean`, R-complete). -/
 
 open Sail SailRV32 SailRV32.Functions Machine
 

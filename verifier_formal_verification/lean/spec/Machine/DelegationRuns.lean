@@ -16,7 +16,10 @@ such call does, or that it has no next state, and nothing more is claimed. These
 * 649 Keccak special5 calls, and 361 calls of the three Keccak-f1600 circuits: Keccak-f[1600].
 `CallsRun`: `calls` is what the machine's `run` does on consecutive `csrrw` delegation words in ROM. bigint has no runs: one call is the whole
 256-bit operation (`bigintOp`). The proofs are in `proof/Proof/Deleg/`; `verify.sh` checks that they prove exactly
-these statements. -/
+these statements.
+
+Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
+fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
 
 namespace RV
 open Spec

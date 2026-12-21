@@ -22,19 +22,26 @@ rev = "v4.37.0"
 name = "sail_rv32"
 path = "generated/sail-rv32"
 
-# safety/SpecProofGlue.lean: one theorem per spec claim, its proof and its axioms; safety/SpecProofSplit.lean: the
-# trust statement and the rules that enforce the spec/proof split (a broken rule is a build error)
+# safety/SpecClaims.lean: what a claim of the spec is; safety/SpecProofSplit.lean: the trust statement and the rules
+# that enforce the spec/proof split (a broken rule is a build error), among them that proof/ proves every claim
 [[lean_lib]]
 name = "Safety"
 srcDir = "safety"
-roots = ["SpecProofGlue", "SpecProofSplit"]
+roots = ["SpecClaims", "SpecProofSplit"]
 
-# `lake comparator` (independent-verify.sh): the claims' statements with `sorry` proofs, generated from
-# safety/SpecProofGlue.lean by safety/comparator/gen.sh; not a default target
+# `lake comparator` (independent-verify.sh): its files, generated into generated/comparator/ by
+# safety/gen/comparator.sh, not committed; not default targets. The challenge states each claim with `sorry` for its
+# proof, so its `sorry` warning is off; the solution proves each claim by its theorem of proof/.
 [[lean_lib]]
 name = "Challenge"
-srcDir = "safety/comparator"
+srcDir = "generated/comparator"
 roots = ["Challenge"]
+leanOptions = { warn.sorry = false }
+
+[[lean_lib]]
+name = "Solution"
+srcDir = "generated/comparator"
+roots = ["Solution"]
 
 # what a human reads about the official Sail model (needs the generated Sail model: tools/sail/regen.sh). Its modules
 # `Machine.SailAgreement.*` sit below `Machine`'s root, but `Machine` builds only what `Machine.lean` imports, which

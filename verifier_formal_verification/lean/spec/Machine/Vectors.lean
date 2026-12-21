@@ -9,7 +9,10 @@ public import Machine.SpecBlake
 The transcriptions of standards in `spec/` give the standards' published answers on their own test inputs:
 Blake2s (`Machine/Blake2s.lean`) on RFC 7693's example, Keccak-f[1600] (`Machine/Keccak.lean`) on the zero state; and
 the Keccak delegations' slot map (`laneSlot`, `Machine/Delegations.lean`) matches Airbender's table. Proven by
-evaluation in the kernel: `RV.standard_vectors` (`proof/Proof/Deleg/Vectors.lean`). -/
+evaluation in the kernel: `RV.standard_vectors` (`proof/Proof/Deleg/Vectors.lean`).
+
+Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
+fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
 
 namespace RV
 open Spec

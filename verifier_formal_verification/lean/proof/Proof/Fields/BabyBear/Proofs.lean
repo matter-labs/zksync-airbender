@@ -106,7 +106,7 @@ end E4
 /-! The inverse, using that `F` is a field (`Fact p.Prime`, an instance local to this section). -/
 section Inverse
 
-theorem p_prime : p.Prime := by
+theorem p_prime : PPrime := by
   refine lucas_primality p 31 (by decide +kernel) fun r hr hd => ?_
   have h : r ∣ 2 ^ 27 * 3 * 5 := hd
   have : r = 2 ∨ r = 3 ∨ r = 5 := by

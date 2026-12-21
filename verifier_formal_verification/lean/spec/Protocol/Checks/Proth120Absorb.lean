@@ -7,7 +7,10 @@ public import Protocol.Proth120
 
 Expected values from the pinned Rust (`av_gkr_compiler@8c24e61e9`), printed by `verifier_formal_verification/kat`
 (`keccak_absorb`: `Keccak256Transcript`'s `commit_u32_with_seed` and `commit_extension_field_elements` on the seed
-`[7; 32]`). -/
+`[7; 32]`).
+
+Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
+fails unless a theorem of `proof/` states it exactly (`safety/SpecProofSplit.lean`, R-complete). -/
 
 namespace Protocol.Proth120.Checks
 open Fields.Proth120 (QPrime)    -- `proth120 qPrime`: the path, given any proof `qPrime` that `q` is prime

@@ -10,7 +10,7 @@ The claim `QPrime`. Lucas: `q - 1 = 7·2^120`, generator 3. -/
 
 namespace Fields.Proth120
 
-theorem q_prime : q.Prime := by
+theorem q_prime : QPrime := by
   refine lucas_primality q 3 (by decide +kernel) fun r hr hd => ?_
   have h : r ∣ 7 * 2 ^ 120 := hd
   have : r = 7 ∨ r = 2 := by
