@@ -285,10 +285,10 @@ See **Recursion chain** for how one proof feeds into the next.
 > **Shared local composition (Algorithm 3b; adapted, conditional).** Fix the circuit, layout and transcript prefix before the caller’s PoW check for $\alpha,\beta$. Assume binding commitments, the layer-reduction premises of Algorithm 4, the premises of Algorithm 6’s LogUp theorem and membership corollary, and the opening guarantee of Algorithm 7. Lookup tuples, selectors, tables and multiplicities must be determined by committed columns or public data before $\mathbf{r}_{\mathrm{lookup}}$ is sampled. Outside the GKR and PCS failure events, the supplied output tables are the circuit's actual outputs and its zero constraints hold. Algorithm 6 then returns the selected memory products. If an active query lies outside its table, the membership corollary implies a multiplicity error. Algorithm 6 then bounds the probability that both the caller’s PoW check and the lookup checks pass by $\varepsilon_{\mathrm{lookup}}$. Hence
 >
 > $$
-> \varepsilon_{\mathrm{chunk}}\le\varepsilon_{\mathrm{GKR}}+\varepsilon_{\mathrm{PCS}}+\varepsilon_{\mathrm{lookup}}.
+> \varepsilon_{\mathrm{chunk}}\le\varepsilon_{\mathrm{GKR}}+\varepsilon_{\mathrm{WHIR}}+\varepsilon_{\mathrm{lookup}}.
 > $$
 >
-> **Memory-table binding export (conditional).** For Algorithm 2, additionally import Algorithm 7's memory-table binding guarantee below: outside the accounted commitment/PCS failures, the memory columns used by the accepted local relations are fixed by the memory precommitment before $\mathbf r_{\mathrm{mem}}$ is sampled. The local correctness argument must use those same columns. Establishing this timing and consistency remains a proof obligation in Algorithm 7; any candidate-list alternative and its losses must be carried through to Algorithm 2's memory analysis.
+> **Memory-table binding export (conditional).** By Algorithm 7’s memory corollary, the memory precommitment fixes a list of possible memory columns before $\mathbf r_{\mathrm{mem}}$ is sampled. The local correctness argument and Algorithm 2 must use the same columns. For $L_0>1$, account for the prover’s choice among candidates in the GKR and lookup bounds above and in Algorithm 2’s memory analysis.
 >
 > Algorithm 4 owns the algebraic verification of the product/rational compression trees; Algorithm 6 owns the lookup fingerprint error; Algorithm 7 owns base-claim batching and opening verification. Algorithm 1a uses the resulting local relation with Algorithm 2's event binding and Algorithm 8's reconstruction premises. The displayed bound covers the unpacked BabyBear path; packed variants require an additional reduction for the pack-coordinate claim merge.
 
@@ -715,28 +715,240 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > 4. Both parties return $T_{\mathrm{chunk}}$.
 >
-> **Soundness — opening reduction (adapted, conditional).** Assume binding commitments, the encoding/restriction identities below, and a Reed–Solomon proximity/list-decoding theorem applicable to the selected domains, both leaf encodings and this accumulator update. That theorem must supply candidate lists at the required challenge boundaries and bound the probability of leaving the candidate invariant. Outside those failures, the following tests propagate a false base-opening claim to rejection at the final polynomial check:
+> **Soundness.**
 >
-> - **Base batching:** for $\ell$ committed polynomials after packing (Algorithm 10, step 5) and claims fixed before $r_{\mathrm{batch},\mathrm{whir}}$, cancellation of a nonzero discrepancy costs at most $(\ell-1)\mu$.
-> - **Claim reduction:** for step 3.1, assume $F$ and $W$ are multilinear and fixed before each fresh challenge. In step 3.1.2, Verifier checks $g_j(0)+g_j(1)=v_{\mathrm{whir}}$ for BabyBear and enforces the same identity by reconstructing $c_1$ for Proth120. A false incoming claim therefore forces a nonzero discrepancy of degree at most two, which vanishes at $z_{\mathrm{fold},r,j}$ with probability at most $2\mu$, charged once per fold. Each $r_{\mathrm{batch},\mathrm{evals},r}$ combination has degree at most $t_r+1$ and costs at most $(t_r+1)\mu$, provided all combined discrepancies are fixed before $r_{\mathrm{batch},\mathrm{evals},r}$. Commitment binding fixes the queried leaf values even when their paths are supplied later.
-> - **OOD separation:** two distinct candidate polynomials fixed before $z_{\mathrm{ood},r}$, with difference of degree at most $d_r$, agree at $z_{\mathrm{ood},r}$ with probability at most $d_r\mu$. The proximity reduction must specify which candidate comparisons are needed and account for their number.
-> - **Query consistency:** for fixed fold challenges and a candidate fixed before the query draw, let $a$ be its agreement fraction with the authenticated fold over the current fold groups. Sampling $t_r$ indices independently with replacement accepts this candidate with probability $a^{t_r}$. For a predetermined candidate list, sum these bounds over the false candidates tested.
+> - **Lemma (Merkle binding).** A vector commitment is [position binding](https://iacr.org/archive/pkc2013/77780054/77780054.pdf#page=7) if no efficient prover can open the same commitment to two different values at the same index except with negligible probability. For the tree layout in Algorithm 10, two such openings under the same cap accepted in step 3.4.2 [yield a collision](https://scholar.harvard.edu/files/salil/files/moody.pdf#page=13) in the Merkle hash, so collision resistance implies position binding.
 >
-> With each failure charged once, the algebraic opening budget is
+>   For the algebraic analysis, assume further that once a cap is absorbed, a single vector of leaves is fixed and every accepted opening reveals its entry at the requested index.
 >
-> $$
-> \varepsilon_{\mathrm{PCS}}\le\varepsilon_{\mathrm{batch}}+\varepsilon_{\mathrm{proximity/list}}+\varepsilon_{\mathrm{OOD}}+\varepsilon_{\mathrm{query}}+\varepsilon_{\mathrm{combine}}+\varepsilon_{\mathrm{quadratic}}.
-> $$
+> - **Lemma (list size).** Let $D\subseteq E$ be the evaluation domain of the Reed–Solomon code that encodes the $2^m$ coefficients of a multilinear polynomial in $m$ variables as $|D|$ evaluations. Let $\rho=2^m/|D|=1/\mathrm{LDE}$ be the code rate and $J$ the Johnson multiplicity when list decoding is used. The decoding radius $\delta$ and list-size bound $L$ are
 >
-> Instantiating the proximity invariant, candidate-list sizes and fold-group agreement bounds for every round remains a proof obligation. The final coefficient and accumulator checks close the reduction once that invariant is established. Commitment binding and Fiat–Shamir compilation enter the separate computational analysis.
+>   $$
+>   (\delta,L)=
+>   \begin{cases}
+>   \left(\dfrac{1-\rho}{2},1\right), & \text{for unique decoding},\\[0.6em]
+>   \left(1-\sqrt{\rho}\left(1+\dfrac{1}{2J}\right),\dfrac{J+\tfrac12}{\sqrt{\rho}}\right), & \text{for Johnson list decoding}.
+>   \end{cases}
+>   $$
 >
-> **Soundness — exact folding and EQ restriction (adapted).** Assume authenticated leaves have the specified encoding and coset/bit ordering, with nonzero coset points. Evaluating the local coefficient tensor restricts the corresponding multilinear coordinates. For evaluation leaves, let $p$ be the univariate polynomial represented by the current values and write $p(X)=p_{\mathrm{even}}(X^2)+Xp_{\mathrm{odd}}(X^2)$: the displayed formula returns $p_{\mathrm{even}}(x^2)+z_{\mathrm{fold},r,i}p_{\mathrm{odd}}(x^2)$, the same coordinate restriction. Iteration gives the folded evaluation in step 3.4.2. These deterministic identities require the layout-to-polynomial correspondence for each encoding.
+>   For a vector $V$ on $D$, let $\mathcal C(V)$ be the list of candidate polynomials for $V$. It contains exactly the multilinear polynomials over $E$ in $m$ variables whose Reed–Solomon encodings differ from $V$ on at most a $\delta$ fraction of $D$. Then
 >
-> Restricting each EQ term of $W$ (step 3.1.4) contributes its evaluated leading factor to its weight $\kappa$ in the EQ expansion of $W$. Denoting the accumulated OOD/query weights and scalar points by $(\kappa_j,s_j)$, the final cube sum is $\kappa_0 F_{\mathrm{final}}(\mathbf{z}_{\mathrm{whir},\mathrm{remaining}})+\sum_j\kappa_jf(s_j)$, with each OOD/query scalar squared at every subsequent coordinate restriction. This identity justifies the final accumulator evaluation in step 3.5; the encoding correspondence remains an implementation-specific proof obligation.
+>   $$
+>   \forall V:\quad |\mathcal C(V)|\le L.
+>   $$
 >
-> **Memory-table binding export (proof obligation).** Algorithms 2 and 3b require the memory caps, together with the fixed circuit layout, to bind the memory columns before the shared $\mathbf r_{\mathrm{mem}}$ is sampled. Outside the accounted commitment/PCS failures, accepted openings and local chunk relations must refer to those same columns. This must cover adversarial caps as well as honestly encoded tables, both the separate memory commitment and the memory-column projection of the merged memory/witness commitment. The guarantee must hold at the memory-precommitment stage, before the later GKR, batching and WHIR challenges.
+>   *__Proof.__ Apply SoundCalc’s list-size bounds for [unique decoding](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/proxgaps/unique_decoding.py) and [Johnson list decoding](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/proxgaps/johnson_bound.py).*
 >
-> **TODO — justify this export:** combine Merkle authentication, the encoding correspondence above and the proximity/candidate-list invariant to identify the column tables consistent with accepted proofs, specifying when those tables or candidate lists are fixed. If the result supplies a list rather than one fixed table, bound its size and account for any selection after the memory challenges in Algorithms 2 and 8; the single-table fingerprint bound cannot be imported unchanged. Carry these losses through the existing commitment/PCS and memory accounting, charging each failure once. This export and its numerical loss remain unproved.
+> - **Lemma (proximity under batching and folding).** For $k\ge1$, let $V_0,\ldots,V_{k-1}$ be vectors on a common evaluation domain $D$, let $\alpha\in E$ be the batching challenge, and let $\mu$ be the transcript section’s upper bound on the probability of sampling any particular field element. Assume the vectors are fixed before $\alpha$ is drawn. Fix the Reed–Solomon code rate $\rho$ and decoding radius $\delta$ as in the preceding lemma.
+>
+>   Let $\mathcal C(V_0,\ldots,V_{k-1})$ denote the set of jointly close tuples $(P_0,\ldots,P_{k-1})$, where each $P_i$ belongs to the list $\mathcal C(V_i)$. Write $\mathrm{powers}(x)=(x,x^2,\ldots,x^{2^{m-1}})$ for $m=\log_2(\rho|D|)$. A point $x\in D$ counts as one disagreement if the encoding $P_i(\mathrm{powers}(x))$ differs from $V_i(x)$ for at least one $i$. Joint closeness allows at most $\lfloor\delta|D|\rfloor$ such points across all $k$ vectors.
+>
+>   $$
+>   \mathcal C(V_0,\ldots,V_{k-1})=
+>   \left\{(P_0,\ldots,P_{k-1}):
+>   \begin{aligned}
+>   &\exists S\subseteq D:\ |S|\ge(1-\delta)|D|,\\
+>   &\forall x\in S,\ \forall i<k:\ P_i(\mathrm{powers}(x))=V_i(x)
+>   \end{aligned}
+>   \right\}.
+>   $$
+>
+>   We bound the probability that the list for the batched vector contains a polynomial that cannot be obtained by batching any jointly close tuple. Let $B$ bound the number of values of $\alpha$ for which this happens. For Johnson decoding, use $L=(J+\tfrac12)/\sqrt{\rho}$ from the list-size lemma.
+>
+>   $$
+>   \Pr\!\left[
+>   \mathcal C\!\left(\sum_{i<k}\alpha^i V_i\right)
+>   \not\subseteq
+>   \left\{\sum_{i<k}\alpha^i P_i:(P_0,\ldots,P_{k-1})\in\mathcal C(V_0,\ldots,V_{k-1})\right\}
+>   \right]\le\varepsilon_{\mathrm{proximity}}.
+>   $$
+>
+>   $$
+>   \begin{aligned}
+>   \varepsilon_{\mathrm{proximity}}&=\min(1,B\mu),\\
+>   B&=
+>   \begin{cases}
+>   (k-1)(1+\delta|D|), & \text{for unique decoding},\\[0.4em]
+>   (k-1)L\left(1+|D|\left(\delta+\tfrac23\rho L^4\right)\right), & \text{for Johnson list decoding}.
+>   \end{cases}
+>   \end{aligned}
+>   $$
+>
+>   *__Proof.__ Following the argument of [WHIR, Lemma 4.13](https://eprint.iacr.org/2024/1586.pdf#page=25), we assume the mutual correlated agreement bounds from [SoundCalc](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/prover/src/gkr/prover_config/example_configs/soundcalc/README.md)’s [`get_error_powers`](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/proxgaps/proxgaps_regime.py#L37-L49) for [unique decoding](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/proxgaps/unique_decoding.py#L17-L24) and [Johnson list decoding](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/proxgaps/johnson_bound.py#L119-L140). Each value of $\alpha$ has probability at most $\mu$, giving a total of at most $B\mu$.*
+>
+> - **Lemma (WHIR batching).** Let $V_0,\ldots,V_{k-1}$ be the $k$ committed vectors on $D_0$ (Algorithm 10, step 4) and $\alpha$ the batching challenge used in step 1. Assume the caps, opening point and claims are fixed before Algorithm 3b draws $\alpha$ in step 3. Let $L_0$ and $\varepsilon_{\mathrm{proximity}}$ be the bounds from the list-size and proximity lemmas for WHIR round $0$ (the base layer). Let $b_{\mathrm{batch}}$ be the number of batching-PoW bits from Algorithm 10, step 5.
+>
+>   For each jointly close tuple of polynomials $(P_0,\ldots,P_{k-1})\in\mathcal C(V_0,\ldots,V_{k-1})$, let $\Delta_i=a_{\mathrm{whir},i}-P_i(\mathbf z_{\mathrm{whir}})$ denote the difference between the claimed evaluation and the evaluation of $P_i$, and assume that at least one opening claim $a_{\mathrm{whir},i}$ is wrong ($\Delta_i\ne 0$). We bound the probability that the PoW check passes and, after batching in steps 1–2, some polynomial in the resulting list satisfies the combined claim.
+>
+>   $$
+>   \begin{gathered}
+>   \left(\forall(P_0,\ldots,P_{k-1})\in\mathcal C(V_0,\ldots,V_{k-1}):
+>   \exists i<k:\Delta_i\ne 0\right)\\
+>   \Longrightarrow\quad
+>   \Pr\!\left[\text{PoW passes}\land\exists P\in\mathcal C\!\left(\sum_{i<k}\alpha^i V_i\right):P(\mathbf z_{\mathrm{whir}})=v_{\mathrm{whir}}\right]\le\varepsilon_{\mathrm{batch},\mathrm{whir}}.
+>   \end{gathered}
+>   $$
+>
+>   $$
+>   \varepsilon_{\mathrm{batch},\mathrm{whir}}=2^{-b_{\mathrm{batch}}}\min(1,\varepsilon_{\mathrm{proximity}}+L_0\varepsilon_{\mathrm{batch}}).
+>   $$
+>
+>   *__Proof.__ For the batched claim to hold, either proximity fails or the opening errors cancel for some jointly close tuple. A union bound gives $\varepsilon_{\mathrm{proximity}}+L_0\varepsilon_{\mathrm{batch}}$. One PoW check covers both errors, so the PoW factor applies once (see also [SoundCalc’s batching calculation](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/pcs/pcs.py#L54-L72)).*
+>
+>   - *__Proximity.__ By the proximity lemma, every polynomial in the batched vector’s list is the batch of a jointly close tuple except with probability at most $\varepsilon_{\mathrm{proximity}}$.*
+>
+>   - *__Algebraic batching.__ There are at most $L_0$ such tuples by the list-size lemma applied over an extension field $K\supseteq E$ with $|K|=|E|^k$, as in the [proof of WHIR, Lemma 4.4](https://eprint.iacr.org/2024/1586.pdf#page=21). For each such tuple, at least one claimed evaluation is wrong. Algorithm 5’s batching lemma bounds the probability that the errors cancel by $\varepsilon_{\mathrm{batch}}$ per tuple.*
+>
+>   *With the EQ weights $W$ from step 1, $P$ satisfies the initial running claim exactly when $v_{\mathrm{whir}}=\sum_{\mathbf x}P(\mathbf x)W(\mathbf x)=P(\mathbf z_{\mathrm{whir}})$. Thus if no polynomial in the batched vector’s list satisfies the batched claim, none satisfies the initial running claim in the WHIR folding lemma below.*
+>
+> - **Lemma (WHIR folding).** For sumcheck fold $j$ of WHIR round $r$, let $V_j$ be the evaluation vector on $D_r^{2^j}$ and $V_{j+1}$ its fold on $D_r^{2^{j+1}}$ at the folding challenge $z_{\mathrm{fold},j}$ drawn in step 3.1.3. Each fold maps the pair $x,-x\in D_r^{2^j}$ to $x^2\in D_r^{2^{j+1}}$. Assume $V_j$, $W$, $v_{\mathrm{whir}}$ and $g_j$ are fixed before $z_{\mathrm{fold},j}$ is drawn. Use $\delta_r$ and $L_r$ from the list-size lemma at rate $\rho_r=1/\mathrm{LDE}_r$ and the folding-PoW threshold $b_{\mathrm{fold},r}$ from Algorithm 10.
+>
+>   Starting from a running claim that no polynomial in $\mathcal C(V_j)$ satisfies, we bound the probability that the PoW check passes and a polynomial in the folded vector’s list satisfies the updated claim in step 3.1.4.
+>
+>   $$
+>   \begin{gathered}
+>   \left(\forall P\in\mathcal C(V_j):v_{\mathrm{whir}}\ne\sum_{\mathbf x}P(\mathbf x)W(\mathbf x)\right)\\
+>   \land\quad g_j(0)+g_j(1)=v_{\mathrm{whir}}\quad\text{(step 3.1.2)}\\
+>   \Longrightarrow\quad
+>   \Pr\!\left[\text{PoW passes}\land\exists P'\in\mathcal C(V_{j+1}):g_j(z_{\mathrm{fold},j})=\sum_{\mathbf x}P'(\mathbf x)W(z_{\mathrm{fold},j},\mathbf x)\right]\le\varepsilon_{\mathrm{fold},r,j}.
+>   \end{gathered}
+>   $$
+>
+>   $$
+>   \varepsilon_{\mathrm{fold},r,j}=2^{-b_{\mathrm{fold},r}}\min(1,\varepsilon_{\mathrm{proximity}}+2L_r\mu).
+>   $$
+>
+>   *__Proof.__ For the updated claim to hold, either proximity fails or the sumcheck error vanishes for some polynomial in $\mathcal C(V_j)$. A union bound gives $\varepsilon_{\mathrm{proximity}}+2L_r\mu$. [SoundCalc’s folding calculation](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/pcs/whir.py#L600-L622) adds the same two contributions, here with degree two and sampling bound $\mu$. The same challenge $z_{\mathrm{fold},j}$ folds the vector and tests the running claim, so the PoW factor applies once.*
+>
+>   - *__Proximity.__ Each fold halves both the code dimension and the domain size, preserving the rate. Step 3.4.2 performs the same fold for evaluation and coefficient leaves, batching two vectors on the domain of $V_{j+1}$. Apply the proximity lemma with $k=2$ and $|D|=|D_r|/2^{j+1}$. Except with probability at most $\varepsilon_{\mathrm{proximity}}$, every $P'\in\mathcal C(V_{j+1})$ is the fold $P(z_{\mathrm{fold},j},\cdot)$ of some $P\in\mathcal C(V_j)$ ([WHIR, Claim 4.23](https://eprint.iacr.org/2024/1586.pdf#page=30)).*
+>
+>   - *__Sumcheck.__ Step 3.1.2 enforces $g_j(0)+g_j(1)=v_{\mathrm{whir}}$ by checking the sum or reconstructing $c_1$. For each $P\in\mathcal C(V_j)$, this sum differs from the Boolean sum of $PW$. Thus $g_j(X)$ and $\sum_{\mathbf x}P(X,\mathbf x)W(X,\mathbf x)$ are distinct polynomials of degree at most two. By Algorithm 5’s round argument, they agree at $z_{\mathrm{fold},j}$ with probability at most $2\mu$ per polynomial $P$, hence $2L_r\mu$ in total.*
+>
+>   *Step 3.1.4 sets $v_{\mathrm{whir}}=g_j(z_{\mathrm{fold},j})$ and $W'(\mathbf x)=W(z_{\mathrm{fold},j},\mathbf x)$. Thus the updated running claim is exactly*
+>
+>   $$
+>   v_{\mathrm{whir}}=\sum_{\mathbf x}P'(\mathbf x)W'(\mathbf x)=\sum_{\mathbf x}P'(\mathbf x)W(z_{\mathrm{fold},j},\mathbf x).
+>   $$
+>
+> - **Lemma (OOD sampling).** In an intermediate round, assume step 3.2 fixes the next vector $V$ before drawing $z_{\mathrm{ood}}$. Let $m$ be the number of variables in each polynomial in $\mathcal C(V)$, $L$ the bound on $|\mathcal C(V)|$ from the list-size lemma and $b_{\mathrm{ood}}$ the number of OOD-PoW bits from Algorithm 10. We bound the probability that the PoW check passes and two distinct polynomials in $\mathcal C(V)$ agree at $\mathbf z_{\mathrm{ood}}=\mathrm{powers}(z_{\mathrm{ood}})$, making the two polynomials indistinguishable at the sampled point.
+>
+>   $$
+>   \Pr[\text{PoW passes}\land\exists P,P'\in\mathcal C(V):P\ne P'\land P(\mathbf z_{\mathrm{ood}})=P'(\mathbf z_{\mathrm{ood}})]\le\varepsilon_{\mathrm{ood}}.
+>   $$
+>
+>   $$
+>   \varepsilon_{\mathrm{ood}}=2^{-b_{\mathrm{ood}}}\min\!\left(1,\frac{L^2}{2}\,2^{m}\mu\right).
+>   $$
+>
+>   *__Proof.__ As in [WHIR, Lemma 4.25](https://eprint.iacr.org/2024/1586.pdf#page=31), for $P\ne P'$ the difference $(P-P')(\mathrm{powers}(X))$ is a nonzero polynomial of degree at most $2^{m}-1$. Thus each pair agrees at fewer than $2^{m}$ challenge values. Choosing two distinct polynomials from the list gives at most $\binom{\lfloor L\rfloor}{2}\le\frac{L(L-1)}{2}\le\frac{L^2}{2}$ unordered pairs. A union bound over these pairs gives [SoundCalc’s single-sample OOD bound](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/pcs/whir.py#L637-L647) using $\mu$ for the probability of any one value. In the absence of a collision, the prover’s claimed evaluation identifies at most one polynomial in the list, as required by the query lemma.*
+>
+> - **Lemma (queries).** Let $V$ be the result of folding the entire current vector with the challenges from step 3.1 of WHIR round $r$ and, in an intermediate round, $V'$ the vector the prover commits to on the next domain in step 3.2. For an honest prover, both vectors encode the same folded polynomial on their respective domains.
+>
+>   Assume the OOD answer or $F_{\mathrm{final}}$ from step 3.2 is fixed before step 3.3 samples the query indices uniformly with replacement. In intermediate rounds, assume the indices are fixed before the evaluation-batching challenge is drawn.
+>
+>   **Intermediate round.** Let $v'_{\mathrm{whir}}$ and $W'$ denote the claim and EQ weights after batching in step 3.5. Starting from a running claim that no polynomial in $\mathcal C(V)$ satisfies, with at most one unique polynomial in $\mathcal C(V')$ matching the OOD answer (see the OOD sampling lemma), we bound the probability that the PoW check passes and some polynomial in $\mathcal C(V')$ satisfies the updated claim.
+>
+>   $$
+>   \begin{gathered}
+>   \left(\forall P\in\mathcal C(V):v_{\mathrm{whir}}\ne\sum_{\mathbf x}P(\mathbf x)W(\mathbf x)\right)\\
+>   \land\quad\left|\{P\in\mathcal C(V'):P(\mathbf z_{\mathrm{ood},r})=a_{\mathrm{ood},r}\}\right|\le 1\\
+>   \Longrightarrow\quad
+>   \Pr\!\left[\text{PoW passes}\land\exists P\in\mathcal C(V'):v'_{\mathrm{whir}}=\sum_{\mathbf x}P(\mathbf x)W'(\mathbf x)\right]\le\varepsilon_{\mathrm{query},r}.
+>   \end{gathered}
+>   $$
+>
+>   **Final round.** Starting from a running claim that no polynomial in $\mathcal C(V)$ satisfies, we bound the probability that the PoW check passes and the polynomial supplied in step 3.2 passes both checks in step 3.5.
+>
+>   $$
+>   \begin{gathered}
+>   \left(\forall P\in\mathcal C(V):v_{\mathrm{whir}}\ne\sum_{\mathbf x}P(\mathbf x)W(\mathbf x)\right)\\
+>   \Longrightarrow\quad
+>   \Pr\!\left[
+>   \begin{aligned}
+>   &\text{PoW passes}\\
+>   &\land\ \left(\forall j<t_r:f(z_{\mathrm{query},r,j})=a_{\mathrm{query},r,j}\right)\\
+>   &\land\ v_{\mathrm{whir}}=\sum_{\mathbf x}F_{\mathrm{final}}(\mathbf x)W(\mathbf x)
+>   \end{aligned}
+>   \right]\le\varepsilon_{\mathrm{query},r}.
+>   \end{gathered}
+>   $$
+>
+>   Let $t_r$ be the query count and $b_r$ the number of query-PoW bits from Algorithm 10. Let $\varepsilon_{\mathrm{sampling},r}$ bound the probability of missing every disagreement and, in an intermediate round, $\varepsilon_{\mathrm{batch},r}$ the probability that the errors cancel for some polynomial in $\mathcal C(V')$. Use Algorithm 5’s $\varepsilon_{\mathrm{batch}}$ with $k=t_r+2$ claims, one per query, one for the OOD evaluation and one for the running claim.
+>
+>   $$
+>   \begin{aligned}
+>   \varepsilon_{\mathrm{sampling},r}&=(1-\delta_r)^{t_r},\\
+>   \varepsilon_{\mathrm{batch},r}&=L_{r+1}\varepsilon_{\mathrm{batch}}\quad\text{(intermediate rounds only)},\\
+>   \varepsilon_{\mathrm{query},r}&=
+>   \begin{cases}
+>   2^{-b_r}\min\!\left(1,\varepsilon_{\mathrm{sampling},r}+\varepsilon_{\mathrm{batch},r}\right) & \text{if intermediate},\\
+>   2^{-b_r}\varepsilon_{\mathrm{sampling},r} & \text{if final}.
+>   \end{cases}
+>   \end{aligned}
+>   $$
+>
+>   *__Proof.__ In an intermediate round, a polynomial $P\in\mathcal C(V')$ can satisfy the updated claim in two ways. In the first case, $P$ satisfies the running claim, the OOD claim and all query claims. It therefore lies outside $\mathcal C(V)$, yet its encoding agrees with $V$ at every sampled point. In the second case, the claim errors cancel during batching. A union bound gives $\varepsilon_{\mathrm{sampling},r}+\varepsilon_{\mathrm{batch},r}$. One PoW check covers both errors (see also [SoundCalc’s intermediate query bound](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/pcs/whir.py#L657-L672)).*
+>
+>   *In the final round, step 3.5 checks the running claim and query answers directly, so only $\varepsilon_{\mathrm{sampling},r}$ contributes before PoW (see also [SoundCalc’s final query bound](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/pcs/whir.py#L674-L679)).*
+>
+>   - *__Sampling (both cases, steps 3.3–3.4).__ Let $P$ be the polynomial matching the OOD answer, if any, or $F_{\mathrm{final}}$ in the final round. Since the running claim is wrong for every polynomial in $\mathcal C(V)$, any $P$ satisfying it must lie outside $\mathcal C(V)$. By the definition of $\mathcal C(V)$ in the list-size lemma, its encoding differs from $V$ on more than a $\delta_r$ fraction of the folded domain. For $P$ to satisfy all query claims, every sampled point $x$ must satisfy $P(\mathrm{powers}(x))=V(x)$. Such points cover at most a $1-\delta_r$ fraction of the domain. Step 3.3 samples uniformly with replacement, so this happens with probability at most $\varepsilon_{\mathrm{sampling},r}=(1-\delta_r)^{t_r}$.*
+>
+>     *Under the Merkle binding lemma’s fixed-vector assumption, each sampled index determines which leaves can pass authentication in step 3.4.2. Merkle authentication therefore adds no algebraic soundness error.*
+>
+>     *In the first round, the prover batches before folding (steps 2 and 3.1), while the verifier folds before batching (steps 3.4.2–3.4.3). Since folding is linear and both use the same challenges, either order gives $a_{\mathrm{query},r,j}=V(z_{\mathrm{query},r,j})$ with no additional error.*
+>
+>   - *__Batching (intermediate rounds only, step 3.5).__ The query answers are therefore fixed before the batching challenge is drawn, even though the prover sends the leaves afterwards. Step 3.5 batches these $t_r+2$ claims, keeping the query answers in draw order and counting repeated positions separately. Outside the sampling error, each polynomial in $\mathcal C(V')$ disagrees with at least one of these claims. Algorithm 5’s batching lemma bounds cancellation by $\varepsilon_{\mathrm{batch}}$ per polynomial, hence $\varepsilon_{\mathrm{batch},r}=L_{r+1}\varepsilon_{\mathrm{batch}}$ in total.*
+>
+> - **Theorem (WHIR opening).** As in the WHIR batching lemma, assume the caps, opening point and claims are fixed before the batching challenge is drawn. If every tuple of polynomials in $\mathcal C(V_0,\ldots,V_{k-1})$ disagrees with at least one opening claim $a_{\mathrm{whir},i}$ ($\Delta_i\ne 0$), then
+>
+>   $$
+>   \begin{gathered}
+>   \left(\forall(P_0,\ldots,P_{k-1})\in\mathcal C(V_0,\ldots,V_{k-1}):
+>   \exists i<k:\Delta_i\ne 0\right)\\
+>   \Longrightarrow\quad
+>   \Pr[\text{batching PoW passes}\land\mathrm{WHIR}\text{ returns}]\le\varepsilon_{\mathrm{WHIR}}.
+>   \end{gathered}
+>   $$
+>
+>   We give the interactive soundness bound for one WHIR execution, the round-by-round bound for a single verifier round, and the corresponding Fiat–Shamir bound for an adversary making at most $Q$ random-oracle queries.
+>
+>   $$
+>   \begin{aligned}
+>   \varepsilon_{\mathrm{WHIR}}&=\min\!\left(1,\varepsilon_{\mathrm{batch},\mathrm{whir}}+
+>   \sum_r\left(\sum_{j<k_r}\varepsilon_{\mathrm{fold},r,j}+\varepsilon_{\mathrm{ood},r}+\varepsilon_{\mathrm{query},r}\right)\right),\\[0.5em]
+>   \varepsilon_{\mathrm{WHIR},\text{round-by-round}}&=\max\!\left\{
+>   \varepsilon_{\mathrm{batch},\mathrm{whir}},
+>   \max_{r,\,j<k_r}\varepsilon_{\mathrm{fold},r,j},
+>   \max_r\varepsilon_{\mathrm{ood},r},
+>   \max_r\varepsilon_{\mathrm{query},r}
+>   \right\},\\[0.5em]
+>   \varepsilon_{\mathrm{WHIR},\mathrm{FS}}&\le Q\cdot\varepsilon_{\mathrm{WHIR},\text{round-by-round}}.
+>   \end{aligned}
+>   $$
+>
+>   Here $\varepsilon_{\mathrm{ood},r}$ is the OOD sampling bound with $m=m_{r+1}$, $L=L_{r+1}$ and $b_{\mathrm{ood}}=b_{\mathrm{ood},r}$ in intermediate rounds, and zero in the final round.
+>
+>   The bound on $\varepsilon_{\mathrm{WHIR},\mathrm{FS}}$ is conditional on a Fiat–Shamir reduction that charges at most one verifier round to each of the adversary’s $Q$ random-oracle queries.
+>
+>   *__Proof.__ Outside the WHIR batching error, no polynomial in the batched vector’s list satisfies the running claim. Apply the WHIR folding lemma once per fold in step 3.1. In each intermediate round, the OOD sampling lemma lets us apply the query lemma to carry the same property to the next vector. In the final round the query lemma bounds the probability that both checks pass.*
+>
+>   *A union bound over these events gives $\varepsilon_{\mathrm{WHIR}}$. For round-by-round soundness, take the largest error bound for a single verifier round (see also [SoundCalc](https://github.com/ethereum/soundcalc/blob/2af5e7d/README.md#L75-L76)). Step 3.3 groups the queries and their batching challenge in one verifier round.*
+>
+> - **Corollary (consistent openings).** Except with probability at most $\varepsilon_{\mathrm{WHIR}}$, WHIR guarantees that the accepted openings derived from the final GKR claims in Algorithm 3b are consistent with the original commitments.
+>
+>   $$
+>   \text{batching PoW passes}\land\mathrm{WHIR}\text{ returns}\quad\Longrightarrow\quad
+>   \exists(P_0,\ldots,P_{k-1})\in\mathcal C(V_0,\ldots,V_{k-1}):
+>   \forall i<k:P_i(\mathbf z_{\mathrm{whir}})=a_{\mathrm{whir},i}.
+>   $$
+>
+>   *__Proof.__ If no such tuple exists, every tuple has at least one nonzero error $\Delta_i$, so the WHIR opening theorem applies.*
+>
+> - **Corollary (memory columns).** Assume the memory cap fixes its vector before the memory challenges $\mathbf r_{\mathrm{mem}}$ are drawn. This fixes a list of at most $\lfloor L_0\rfloor$ tuples of memory columns before the draw, even if the prover can choose among them afterwards.
+>
+>   By the consistent openings corollary, all memory openings in one accepted WHIR invocation agree with the same tuple on this list.
+>
+>   *__Proof.__ By the WHIR batching lemma, once the prover commits to the memory tree, at most $\lfloor L_0\rfloor$ candidate tuples of polynomials remain to choose from (see SoundCalc’s [unique](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/proxgaps/unique_decoding.py) and [Johnson](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/proxgaps/johnson_bound.py#L92-L99) decoding bounds and the [proof of WHIR, Lemma 4.4](https://eprint.iacr.org/2024/1586.pdf#page=21)). Each such tuple represents a possible set of memory columns. Any tuple that agrees with all the committed vectors on a set $S$ must also agree with the memory vector on $S$.*
 
 
 ---
@@ -898,33 +1110,33 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 >    Use the selected field's transcript rules defined above. Unsupported combinations have no Verifier instance.
 > 3. Set the cap size $h$ to 8 digests for `Compression`, 32 for the terminal wrapper and 16 otherwise. BabyBear uses 256-bit seven-round BLAKE2s digests. The wrapper keeps the first 25 bytes of each Keccak256 Merkle digest and zero-pads it to 32 bytes for node hashing and cap absorption. For the ordinary and delegation rows, `MemoryCaps`, `WitnessCaps` and `SetupCaps` commit the nonempty groups $M,W,S$, respectively. For `Compression` and the terminal wrapper, `MemoryCaps` commits $M\mathbin{\|}W$, `SetupCaps` commits $S$ and `WitnessCaps` is empty. Each nonempty group has one cap. Use the fixed column order within each group and batch the resulting polynomial claims in memory/witness/setup order.
-> 4. Set $N=n+\log_2(\mathrm{pack})$. For each round $r$, set $m_r=N-\sum_{i<r}k_i$, $|D_r|=2^{m_r}L_r$ and $2^{k_r}$ leaf values per committed polynomial. A full path to the cap has $\log_2|D_r|-k_r-\log_2h$ siblings. The terminal wrapper's round-zero setup paths stop at the embedded setup frontier, at depth 10 from the root (21 siblings). Base leaves contain base-field values; later leaves contain elements of $E$.
+> 4. Set $N=n+\log_2(\mathrm{pack})$. For each round $r$, set $m_r=N-\sum_{i<r}k_i$, $|D_r|=2^{m_r}\mathrm{LDE}_r$ and $2^{k_r}$ leaf values per committed polynomial. A full path to the cap has $\log_2|D_r|-k_r-\log_2h$ siblings. The terminal wrapper's round-zero setup paths stop at the embedded setup frontier, at depth 10 from the root (21 siblings). Base leaves contain base-field values; later leaves contain elements of $E$.
 >
 >    Take the generator of $D_r$ from the field's `TWO_ADICITY_GENERATORS` table at index $\log_2|D_r|$. For query index $I=I_{r,j}$, the Merkle leaf index is
 >
 >    $$
->    2^{m_r-k_r}\operatorname{bitrev}_{\log_2 L_r}(I\bmod L_r)+\lfloor I/L_r\rfloor,
+>    2^{m_r-k_r}\operatorname{bitrev}_{\log_2 \mathrm{LDE}_r}(I\bmod \mathrm{LDE}_r)+\lfloor I/\mathrm{LDE}_r\rfloor,
 >    $$
 >
->    where $\operatorname{bitrev}_b$ reverses $b$ bits. Require power-of-two domains, $L_r\ge2$, $1\le k_r\le m_r$ except for the delegation row's $k_0=0$, $h2^{k_r}\le|D_r|$, $m_r-k_r\ge4$ before intermediate commitments and $1\le N-\sum_rk_r$. The largest domains in the selected rows have size $2^{27}$ for BabyBear and $2^{32}$ for the terminal wrapper. Set the final coefficient count to $2^{N-\sum_r k_r}$.
+>    where $\operatorname{bitrev}_b$ reverses $b$ bits. Require power-of-two domains, $\mathrm{LDE}_r\ge2$, $1\le k_r\le m_r$ except for the delegation row's $k_0=0$, $h2^{k_r}\le|D_r|$, $m_r-k_r\ge4$ before intermediate commitments and $1\le N-\sum_rk_r$. The largest domains in the selected rows have size $2^{27}$ for BabyBear and $2^{32}$ for the terminal wrapper. Set the final coefficient count to $2^{N-\sum_r k_r}$.
 > 5. Set $\ell$ to the total number of committed polynomials after packing. Set $D_{\mathrm{lookup}}=(a2^n+T)\max(1,c_S)$, where $a$ counts lookup accesses per row and $T$ counts committed-table entries plus the $2^{16}$ range table and $2^{19}$ timestamp table when used.
 >
->    Let $\mu$ be the maximum probability of any one field challenge under modular reduction of uniform words ($81/2^{128}$ for BabyBear, $37/2^{128}$ for Proth120). With base expansion factor $L_0$, the list-size bound is $\Lambda_0=1$ for ordinary and delegation proofs and $\Lambda_0=(3+\tfrac12)\sqrt{L_0}$ for compression and the terminal wrapper. With $B(x)=\lceil\log_2\max(1,x)\rceil$, set
+>    Let $\mu$ be the maximum probability of any one field challenge under modular reduction of uniform words ($81/2^{128}$ for BabyBear, $37/2^{128}$ for Proth120). With base expansion factor $\mathrm{LDE}_0$, the list-size bound is $L_0=1$ for ordinary and delegation proofs and $L_0=(3+\tfrac12)\sqrt{\mathrm{LDE}_0}$ for compression and the terminal wrapper. With $B(x)=\lceil\log_2\max(1,x)\rceil$, set
 >
 >    $$
 >    \begin{aligned}
->    F&=\lfloor-\log_2(\mu\Lambda_0)\rfloor,\\
->    \ell_{\mathrm{lookup}}&=\max(0,100-\max(0,F-B(D_{\mathrm{lookup}}))).
+>    F&=\lfloor-\log_2(\mu L_0)\rfloor,\\
+>    b_{\mathrm{lookup}}&=\max(0,100-\max(0,F-B(D_{\mathrm{lookup}}))).
 >    \end{aligned}
 >    $$
 >
->    Use $\ell_{\mathrm{lookup}}$ for the lookup-PoW threshold in Algorithm 3a, step 4, and $\max(20,\ell_{\mathrm{lookup}})$ for the combined memory/lookup-PoW threshold in Algorithm 1b, step 3. Use $\ell_{\mathrm{batch}}$ from the rows below for the batching-PoW threshold in Algorithm 3b, step 3.
+>    Use $b_{\mathrm{lookup}}$ for the lookup-PoW threshold in Algorithm 3a, step 4, and $\max(20,b_{\mathrm{lookup}})$ for the combined memory/lookup-PoW threshold in Algorithm 1b, step 3. Use $b_{\mathrm{batch}}$ from the rows below for the batching-PoW threshold in Algorithm 3b, step 3.
 >
 > 6. Return the ordered instruction-family list where applicable, and the selected field, transcript, commitment layout, column-packing factor, schedules, sizes and PoW thresholds.
 >
-> **Parameter rows:** The schedules below use `Sec100` under `EthproofsSoundnessCalc`. $\mathbf{L}=(L_0,L_1,\ldots)$ lists base then intermediate expansion factors. $\mathbf{k},\mathbf{t},\mathbf{b}$ list folds, query counts and query-PoW bits per round. The delegation row has one value per committed polynomial in each base leaf. Its first round commits to the batched polynomial before any folding. For separate commitments, instruction and standalone IT circuits use the ordinary rows for $N=23$ or $24$. The batching thresholds cover up to $\ell=128$ committed polynomials for ordinary and compression proofs and $\ell=512$ for delegation proofs.
+> **Parameter rows:** The schedules below use `Sec100` under `EthproofsSoundnessCalc`. $\mathbf{LDE}=(\mathrm{LDE}_0,\mathrm{LDE}_1,\ldots)$ lists base then intermediate expansion factors. $\mathbf{k},\mathbf{t},\mathbf{b}$ list folds, query counts and query-PoW bits per round. The delegation row has one value per committed polynomial in each base leaf. Its first round commits to the batched polynomial before any folding. For separate commitments, instruction and standalone IT circuits use the ordinary rows for $N=23$ or $24$. The batching thresholds cover up to $\ell=128$ committed polynomials for ordinary and compression proofs and $\ell=512$ for delegation proofs.
 >
-> | Parameter row | $N$ | $\mathbf{k}$ | $\mathbf{L}$ | $\mathbf{t}$ | $\mathbf{b}$ | $\ell_{\mathrm{batch}}$ |
+> | Parameter row | $N$ | $\mathbf{k}$ | $\mathbf{LDE}$ | $\mathbf{t}$ | $\mathbf{b}$ | $b_{\mathrm{batch}}$ |
 > |---|---|---|---|---|---|---|
 > | Ordinary | 23 | (1,5,5,5,4) | (2,8,256,1024,4096) | (179,53,20,16,13) | (26,26,25,24,25) | 10 |
 > | Ordinary | 24 | (1,5,5,5,4,3) | (2,4,256,1024,4096,8192) | (179,79,20,16,13,12) | (26,26,25,24,25,25) | 11 |
