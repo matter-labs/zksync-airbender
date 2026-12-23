@@ -22,7 +22,8 @@ theorem mopR_n (w : BitVec 32) :
 macro "mopr_row" : tactic => `(tactic| (
   rw [Proof.runF_pure]
   bits_lsb
-  simp only [Airbender.toSail, EStateM.Result.ok.injEq, instruction.ZIMOP_MOP_R.injEq, Prod.mk.injEq, and_true]
+  simp only [Airbender.toSail, EStateM.Result.ok.injEq, instruction.Make_instruction_Z.injEq,
+    instruction_Z.ZIMOP_MOP_R.injEq, Prod.mk.injEq, and_true]
   refine ⟨mopR_n _, ?_, ?_⟩ <;> congr 1 <;> first
     | close_field
     | (apply BitVec.eq_of_getLsbD_eq; intro j hj

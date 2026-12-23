@@ -18,29 +18,33 @@ with `-E hasSorry`, which turns Lean's "declaration uses `sorry`" warning into a
 
 ## 1. Operating the system
 
-### 1.1 `verify.sh` is the definition of "done"
+### 1.1 `dev-build.sh` is the definition of "done"
 
-`./verify.sh` rebuilds the guest binaries and every generated artifact (Lean images, code lists) and checks they
-match what is committed; builds everything in one `lake build`: the spec, the proofs, the Sail equivalence, the
-expected outputs, and the safety library, whose rules enforce the spec/proof split (3.5, 3.6), among them that
-`proof/` proves every claim of the spec with the standard axioms only (`lean/safety/LakeRules/ClaimsToProofs.lean`);
-then checks the module budget (2). Checks are part of the build wherever they can be, so a broken rule is a build
-error, not a script's verdict. Anything it does not check does not count. Runs of the images and the delegations on
-sample inputs are claims too (`spec/Machine/Checks.lean`), against expected outputs from Airbender's Rust.
+`./dev-build.sh` rebuilds the guest binaries and every generated artifact (Lean images, code lists) and checks they
+match what is committed; builds everything in one `lake build`: the spec, the proofs, the Sail equivalence, the audit's
+challenge and solution (`lean/comparator/`), and the fast rules, which enforce the spec/proof split (3.5, 3.6), among
+them that every claim of the spec is proven with the standard axioms only (`lean/dev/LakeRules/ClaimsToProofs.lean`);
+then runs the tests (`lake test`) and checks the module budget (2). It predicts the audit (1.5), which is what a reader
+trusts. Checks are part of the build wherever they can be, so a broken rule is a build error, not a script's verdict.
+Anything it does not check does not count. Known answers from Airbender's Rust on sample inputs are tests
+(`lean/test/`), proven like claims but not part of the spec or the audit: `lake test` fails if one has no proof or uses
+more than the standard axioms (`lean/test/Test.lean`).
 
-- **Every claim of the spec is proven in `proof/`.** A claim is a closed `Prop` of the spec; the build fails if no
-  theorem of `proof/` states exactly that claim, or if a theorem of `proof/` states a spec `Prop` that is not a claim.
-  When you add a claim to `spec/`, prove it in `proof/` with a theorem whose statement is the claim itself.
+- **Every claim of the spec is proven in `proof/`.** A claim is a constant of the spec whose type is `Prop`; the
+  build fails if `lean/comparator/config.json` does not name it, or if no theorem of `proof/` states exactly that
+  claim. When you add a claim to `spec/`, name it in `config.json` and prove it in `proof/` with a theorem whose
+  statement is the claim itself.
 - **Axioms are checked exactly.** Only the three standard axioms, for each claim's theorem
-  (`lean/safety/LakeRules/ClaimsToProofs.lean`). No `sorry`, no `bv_decide` or `native_decide` (they add axioms).
+  (`lean/dev/LakeRules/ClaimsToProofs.lean`). No `sorry`, no `bv_decide` or `native_decide` (they add axioms).
   `omega`, `bv_omega`, `decide`, `decide +kernel` are fine.
 - **Generated files are compared to the git index.** Stage (`git add`) regenerated files before running, or the
   check fails on a stale index.
-- **The Sail model is pinned and fetched, not committed.** Changes to how Sail is configured (which extensions it
-  offers) go through its config; every behavioural difference from Sail lives in Lean (3.1).
+- **The Sail model is generated from pinned sources, not committed** (step 1 of `audit-verify.sh`). Changes to how
+  Sail is configured (which extensions it offers) go through its config; every behavioural difference from Sail lives
+  in Lean (3.1).
 - **The trust checks run on every build** (3.6): claims stated only in `spec/`, `spec/` imports nothing else, no axiom
   or `sorry` anywhere, no escape hatches outside the listed tactic code, only standard axioms. What leaves nothing in
-  the environment (`example`s, commands, executables) is checked by a short text search in `verify.sh`.
+  the environment (`example`s, commands, executables) is checked by a short text search in `dev-build.sh`.
 
 ### 1.2 Iterating quickly
 
@@ -83,30 +87,36 @@ themselves):
 Track the latest stable Lean release (not release candidates) with the Mathlib tag made for it. Lean evolves fast,
 and newer releases bring features and performance. Pin both, so every check is reproducible, and upgrade as one
 deliberate change: bump the toolchain and Mathlib together, update what depends on them (patches to pinned
-libraries, version-matched tools), fix what breaks, run `verify.sh`, commit. Never mix an upgrade with other work, so
+libraries, version-matched tools), fix what breaks, run `dev-build.sh`, commit. Never mix an upgrade with other work, so
 breakage and timing changes are attributable.
 
-**The Sail model on Lean 4.35+.** Since 4.35, declaring an inductive type computes each constructor's runtime layout
-and rejects a data-carrying constructor whose tag exceeds 243 (lean4#8930, open); the generated `instruction` type has
-361. We rejected generating a smaller Sail model: that changes the trusted model and would need its own proof that it
-agrees with the full one. Instead `regen.sh` puts our `skip_inductive_codegen` (`tools/sail/lean/SkipCodegen.lean`,
-copied into the model as `SailRV32.SkipCodegen`) before that one type: it leaves the rejected constructors without a
-runtime layout, as 4.34 did. It changes only the compiler (nothing in the model is compiled), not the declarations the
-kernel checks, so it is not trusted. It mirrors the compiler's `compileInductives`: check it on every toolchain bump.
-Remove it once lean4#8930 is fixed. One effect on proofs: a function that matches on `instruction` has no usable
-equation lemmas for `simp [f]` ("was not compiled"); unfold it with `f.eq_def` instead.
+**The Sail model is the compiler's output, unedited.** Prefer moving the pins to a version that needs no patch over
+carrying one: every patch or post-processing step is something a reader must check. When upstream changes the shape
+of the generated code (Lean 4.35+ rejects a data-carrying constructor whose tag exceeds 243, lean4#8930, so the Sail
+compiler now splits the `instruction` type by first letter), adapt the spec's mapping and the proofs to the new
+shape; do not generate a smaller or reshaped model, which would change the trusted model.
 
-### 1.5 Independent check: rarely
+### 1.5 The audit: a few commands, rarely
 
-`independent-verify.sh` re-checks with checkers that ship with the pinned toolchain: `lake comparator`: the theorem
-of `proof/` for each claim proves the statement a challenge file states from the spec alone (both files generated on
-each run by `lean/safety/gen/comparator.sh`, not committed), with the permitted axioms, checked by Lean's kernel
-and by external kernels over an export of what the claims use. It guards against tactics or other metaprograms that
-might add declarations without the kernel. Declarations no claim uses (unused lemmas, spec
+`audit-verify.sh` is a few commands: it generates the Sail model (upstream's compiler, release and command, with our
+config), checks that the Lean images are the committed binaries, and runs `lake comparator`, with checkers that ship
+with the pinned toolchain. Keep it that way: everything of ours that the audit runs is read by an auditor (its
+header lists it), so it holds no generator and no script of ours. The comparator's inputs are three committed files
+in `lean/comparator/`: `config.json` (the theorems, the permitted axioms, the kernels),
+`Challenge.lean` (a rule: every constant of the spec whose type is `Prop` is a theorem without a proof; it fails
+unless `config.json` names each of these, it loads every file of `spec/`, and the spec imports only the spec and the
+trusted libraries) and
+`Solution.lean` (each theorem proven by its theorem of `proof/`; not read, since a mistake there can only make the
+check fail). The comparator checks that each solution theorem proves the challenge's statement with the permitted
+axioms, by Lean's kernel and by external kernels over an export of what the claims use. It guards against tactics or
+other metaprograms that might add declarations without the kernel. Declarations no claim uses (unused lemmas, spec
 definitions no claim mentions) are not in the export: only the normal build's kernel checks them, no second one.
-It takes about 13 min (`verify.sh` from scratch: about 6 min), so it is not part of `verify.sh` and never run per commit: run it
-by hand every few months at most. The comparator builds and exports in a `bwrap` sandbox on Linux; on macOS it runs
-unsandboxed, and says so.
+The audit takes about 25 min, so it is not part of `dev-build.sh` and never run per commit: run it by hand, before a
+release. The comparator builds and exports in a `bwrap` sandbox on Linux; macOS has none, and it runs there only with
+an explicit flag.
+
+Whatever is not needed to trust the result is development tooling (`lean/dev/`): fast rules that predict the audit,
+the module budget, tests. Keep the two apart, so that the audited set stays small.
 
 To re-check every declaration with a second kernel, `lake check` (since Lean 4.35) is an option on Linux only (it
 exports in a `bwrap` sandbox): one export and one replay for the whole package, about 1 h for a Mathlib project, with
@@ -121,13 +131,13 @@ targets (the lakefile's default targets) must then cover every final proof modul
 - Parallel agents get disjoint files. Shared helpers they create go in new modules; existing shared modules are only
   extended, never changed under another agent.
 - After parallel work, reconcile: one version of each helper (2.5), no unused declarations (2.6), then one
-  `verify.sh` run and one commit.
+  `dev-build.sh` run and one commit.
 
 ---
 
 ## 2. Keeping `proof/` fast and modular
 
-Budget: about 10 s per module, 30 s of CPU at most, checked by `verify.sh` (`lean/module_budget.py`: the CPU
+Budget: about 10 s per module, 30 s of CPU at most, checked by `dev-build.sh` (`lean/dev/module_budget.py`: the CPU
 time of each module's `lean` process, recorded during the build, a module over budget compiled again alone; scaled
 by a pinned calibration file's time on the machine against the reference machine). A slow proof is a design problem,
 not a limit to raise.
@@ -184,10 +194,10 @@ Every module and every declaration must be used by a final theorem. Delete demos
 proofs and dead lemmas; do not keep a file "for later". A check worth keeping (a sanity fact about the machine) is
 stated in `spec/` and made part of a final theorem, so it is both used and verified. Find dead code by computing the
 transitive closure of the constants the final theorems use and listing declarations outside it (the build writes that
-list, `lean/.lake/unused-proofs.txt`, from `lean/budget_unused.lean` and `lean/module_budget.py`).
+list, `lean/.lake/unused-proofs.txt`, from `lean/dev/budget_unused.lean` and `lean/dev/module_budget.py`).
 
 No warnings either: an unused simp argument, a tactic that does nothing or never runs, an unused variable is dead code
-too. Every Lean warning in our modules is an error (`warningAsError`), and `verify.sh` fails on any warning Lake
+too. Every Lean warning in our modules is an error (`warningAsError`), and `dev-build.sh` fails on any warning Lake
 reports about our files. Delete the dead code; never silence a linter.
 
 ---
@@ -233,20 +243,23 @@ how wrong spec lines get found.
 
 ### 3.5 Everything trusted is visible in `spec/`
 
-A reader must be able to see, next to `spec/`, every assumption the final theorems rest on. One file,
-`safety/SpecClaims.lean`, lists them: the Lean kernel and its standard axioms, each external library the spec is
-stated in (with where it is pinned), the generated artifacts and how they are checked, the standards transcribed (and
-the test vectors that check the transcription), and the sources of system-specific facts. The same file holds, as Lean
-data, the list of trusted libraries and of the spec's modules; the rules that check them are one small file each,
-`safety/LakeRules/*.lean` (listed in `safety/LakeRules.lean`), so the checks read exactly what the reader reads.
+A reader must be able to see, next to `spec/`, every assumption the final theorems rest on. The header of the audit
+script lists them, briefly enough to take in at a glance: the Lean kernel and its standard axioms, each external
+library the spec is stated in, the generated artifacts and how they are checked, the standards transcribed, and the
+sources of system-specific facts. `comparator/Challenge.lean` holds, as Lean data, the list of trusted libraries, and
+the few lines of code that go through the files of `spec/`, check their imports and state the claims, so the audit reads exactly
+what the reader reads.
 
 Proof-search code is not trusted: the kernel re-checks everything it produces. It may use `unsafe` evaluation or
-`partial` functions, but only in the modules listed in `tacticModules` (`safety/LakeRules/NoAxiomsOrUnsafeCode.lean`).
+`partial` functions, but only in the modules listed in `tacticModules` (`dev/LakeRules/NoAxiomsOrUnsafeCode.lean`).
 
 ### 3.6 What the trust checks enforce
 
-- Every claim of the spec (a closed `Prop` of `spec/`, `lean/safety/SpecClaims.lean`) is stated exactly by a theorem
-  of `proof/` that uses only the standard axioms; every theorem of `proof/` that states a spec `Prop` states a claim.
+The first two are checked by the audit and, in seconds, by the fast rules (`lean/dev/LakeRules/`); the rest by the
+fast rules only.
+
+- Every claim of the spec (a constant of `spec/` whose type is `Prop`, `lean/comparator/Challenge.lean`) is stated
+  exactly by a theorem of `proof/` that uses only the standard axioms.
 - `spec/` imports only itself and the trusted libraries; it imports no proof.
 - No module of ours declares an `axiom` or uses `sorry` or native evaluation (`native_decide`, `bv_decide`);
   `unsafe`, `partial`, `implemented_by` and `extern` appear only in the listed tactic modules; `spec/` has no command
@@ -279,4 +292,4 @@ Adding a library, an assumption or a tactic module is a change to that file, vis
 5. Check that nothing you added is unused (2.6), that every new claim has a theorem of `proof/` stating it exactly
    (1.1) and states that its assumptions can be met (3.3), and that a new library, assumption or tactic module is listed
    in the trust file (3.5).
-6. New files are modules (1.3). Stage generated files, run `./verify.sh`, commit with Conventional Commits.
+6. New files are modules (1.3). Stage generated files, run `./dev-build.sh`, commit with Conventional Commits.

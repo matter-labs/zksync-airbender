@@ -5,12 +5,6 @@ public import Protocol.Proth120
 public import Protocol.Alg08_CloseMemory
 public import Protocol.Alg09_UpdateProgramHistory
 public import Protocol.Alg01b_TerminalStatement
-public import Protocol.Checks.BabyBear
-public import Protocol.Checks.Proth120
-public import Protocol.Checks.Proth120Absorb
-public import Protocol.Checks.Proth120Draw
-public import Protocol.Checks.Proth120Pow
-public import Protocol.Checks.Alg01b_TerminalStatement
 
 @[expose] public section
 
@@ -33,6 +27,4 @@ Reading order:
 - `Protocol/BabyBear.lean`, `Protocol/Proth120.lean`: the two proving paths (appendix, "Fiat–Shamir challenges"), with
   the Blake2s compression and the Keccak-f[1600] permutation as parameters.
 - `Protocol/Alg08_CloseMemory.lean`, `Protocol/Alg09_UpdateProgramHistory.lean`: Algorithms 8 and 9.
-- `Protocol/Alg01b_TerminalStatement.lean`: Algorithm 1b (Algorithm 3b, SeededChunk, an argument for now).
-- `Protocol/Checks/`: known answers, each from the pinned Rust or a standard, as claims (proven by evaluation in the
-  kernel, in `proof/Proof/Protocol/Checks/`). -/
+- `Protocol/Alg01b_TerminalStatement.lean`: Algorithm 1b (Algorithm 3b, SeededChunk, an argument for now). -/

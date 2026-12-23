@@ -15,8 +15,8 @@ theorem checks1 :
 
 /-- What Airbender overrides, Sail rejects: `csrrw a0, 0x7c0, x0` (input), `csrrw x0, 0x7c7, x0` (a delegation). -/
 theorem checks2 :
-    sailRejects .regular (.CSRReg (0x7c0, .Regidx 0, .Regidx 10, .CSRRW)) = true ∧
-    sailRejects .regular (.CSRReg (0x7c7, .Regidx 0, .Regidx 0, .CSRRW)) = true
+    sailRejects .regular (.Make_instruction_C (.CSRReg (0x7c0, .Regidx 0, .Regidx 10, .CSRRW))) = true ∧
+    sailRejects .regular (.Make_instruction_C (.CSRReg (0x7c7, .Regidx 0, .Regidx 0, .CSRRW))) = true
     := by decide +kernel
 
 /-- Plain RV32IM, and Sail's hint encodings run as plain instructions. -/

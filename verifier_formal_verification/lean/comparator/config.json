@@ -1,0 +1,38 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Solution",
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+  "external_kernels": {
+    "Lean paranoid": ["leanchecker-paranoid", "--silent", "--from-export"],
+    "nanoda": ["nanoda_bin"],
+    "con-leche": ["con-leche"],
+    "con-ron": ["con-ron"]
+  },
+  "theorem_names": [
+    "Claim.Airbender.DecodeIsSail",
+    "Claim.Airbender.MachineRunIsSequentialClaim",
+    "Claim.Airbender.ProgramCorrect",
+    "Claim.Airbender.ProgramCorrectMop",
+    "Claim.Airbender.RunSailSimulationClaim",
+    "Claim.Airbender.StepIsAirbender",
+    "Claim.RV.Blake2sTestVector",
+    "Claim.RV.BlakeCompressRun",
+    "Claim.RV.BlakeCompressRun10",
+    "Claim.RV.BlakeGRun",
+    "Claim.RV.BlakeGRun10",
+    "Claim.RV.BlakeHashRun",
+    "Claim.RV.BlakeHashRun10",
+    "Claim.RV.CallsRun",
+    "Claim.RV.KeccakF1600Run",
+    "Claim.RV.KeccakSlotTable",
+    "Claim.RV.KeccakSpecial5Run",
+    "Claim.RV.KeccakTestVector",
+    "Claim.RV.ProgramCorrect",
+    "Claim.RV.ProgramCorrectMop",
+    "Claim.RV.StandardVectors",
+    "Claim.Fields.BabyBear.PPrime",
+    "Claim.Fields.Proth120.QPrime",
+    "Claim.RV.Delegation.BlakeRoundOneHotClaim",
+    "Claim.Fields.BabyBear.E4.FieldLaws"
+  ]
+}

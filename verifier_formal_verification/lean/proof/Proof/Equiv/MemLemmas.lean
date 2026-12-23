@@ -21,10 +21,17 @@ set_option maxRecDepth 1000000 in
 @[sail_norm] theorem stInit_cur_privilege : (Airbender.resetState g).regs .cur_privilege = .Machine := by
   rw [Proof.resetState_regs (by decide)]; kernel_rfl
 
+/-- No debug trigger is set up (Sail's reset leaves them all `T_disabled`): the memory-trigger checks match nothing. -/
+@[sail_norm] theorem stInit_triggers : (Airbender.resetState g).regs .triggers = default := by
+  rw [Proof.resetState_regs (by decide)]; kernel_rfl
+
 attribute [sail_norm] Int.toNat_zero ite_self Int.toNat_natCast bne_self_eq_false Bool.false_and Bool.and_false
   Bool.false_eq_true ite_false ite_true Bool.true_and Bool.and_true
 
 @[sail_norm] theorem int_toNat_ofNat (n : Nat) : (OfNat.ofNat n : Int).toNat = OfNat.ofNat n := rfl
+
+@[sail_norm] theorem addInt_zero {n : Nat} (a : BitVec n) : BitVec.addInt a 0 = a := by
+  simp only [BitVec.addInt]; rw [show (BitVec.ofInt n 0) = 0#n from by simp, BitVec.add_zero]
 
 theorem is_aligned_vaddr_iff (a : BitVec 32) (n : Nat) :
     is_aligned_vaddr (.Virtaddr a) n = decide (a.toNat % n = 0) := by

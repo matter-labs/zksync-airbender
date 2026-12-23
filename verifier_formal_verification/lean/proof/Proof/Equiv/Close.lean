@@ -53,10 +53,15 @@ macro "close_row" : tactic => `(tactic| (
   subst_known
   bits_lsb
   simp only [Airbender.toSail, Airbender.sailBranchOp, Airbender.sailAluOp, EStateM.Result.ok.injEq,
-    instruction.UTYPE.injEq, instruction.JAL.injEq, instruction.JALR.injEq, instruction.BTYPE.injEq,
-    instruction.ITYPE.injEq, instruction.SHIFTIOP.injEq, instruction.RTYPE.injEq, instruction.LOAD.injEq,
-    instruction.STORE.injEq, instruction.MUL.injEq, instruction.DIV.injEq, instruction.REM.injEq,
-    instruction.ZIMOP_MOP_RR.injEq, instruction.ZIMOP_MOP_R.injEq, instruction.REV8.injEq, instruction.CSRReg.injEq, Airbender.csrToSail, RV.DelegationKind.csr,
+    instruction.Make_instruction_B.injEq, instruction.Make_instruction_C.injEq, instruction.Make_instruction_D.injEq,
+    instruction.Make_instruction_I.injEq, instruction.Make_instruction_J.injEq, instruction.Make_instruction_L.injEq,
+    instruction.Make_instruction_M.injEq, instruction.Make_instruction_R.injEq, instruction.Make_instruction_S.injEq,
+    instruction.Make_instruction_U.injEq, instruction.Make_instruction_Z.injEq,
+    instruction_U.UTYPE.injEq, instruction_J.JAL.injEq, instruction_J.JALR.injEq, instruction_B.BTYPE.injEq,
+    instruction_I.ITYPE.injEq, instruction_S.SHIFTIOP.injEq, instruction_R.RTYPE.injEq, instruction_L.LOAD.injEq,
+    instruction_S.STORE.injEq, instruction_M.MUL.injEq, instruction_D.DIV.injEq, instruction_R.REM.injEq,
+    instruction_Z.ZIMOP_MOP_RR.injEq, instruction_Z.ZIMOP_MOP_R.injEq, instruction_R.REV8.injEq,
+    instruction_C.CSRReg.injEq, Airbender.csrToSail, RV.DelegationKind.csr,
     Airbender.mopIndex,
     Prod.mk.injEq, and_true, true_and]
   and_intros

@@ -1,7 +1,7 @@
 /-
 # Running the official Sail RISC-V model (RV32) on a simple state.
 
-`SailRV32` is generated from sail-riscv by `tools/sail/regen.sh` (pinned, see `tools/sail/PINS.md`).
+`SailRV32` is generated from sail-riscv by step 1 of `audit-verify.sh` (pins: `tools/sail/PINS.md`).
 Sail's semantics is a program in an effect monad (`SailM`); `runSail` interprets those effects on
 `SailState` the same way lean-sail's `interpretSailEffects` does on its hash-map state (`RunSailSimulationClaim`,
 `Interpreter.lean`).

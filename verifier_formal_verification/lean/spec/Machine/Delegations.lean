@@ -27,8 +27,8 @@ upstream's circuit work (`cs_formal_verification/lean`, branch `alo/proth120-cir
 re-checked here): the circuits check pointer alignment, and the shared memory argument rejects a call that touches
 one address twice.
 
-Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
+Each `Prop` below without parameters is a claim (`comparator/Challenge.lean` says exactly what a claim is): the build
+and the audit fail unless a theorem of `proof/` states it exactly. -/
 
 namespace RV
 open Spec

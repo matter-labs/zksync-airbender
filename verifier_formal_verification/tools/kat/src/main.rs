@@ -1,7 +1,7 @@
-//! Known answers for `lean/spec/Protocol/Checks/`: each function runs the pinned crates (this repository at
+//! Known answers for `lean/test/Test/Protocol/`: each function runs the pinned crates (this repository at
 //! `av_gkr_compiler@8c24e61e9`) on the inputs the Lean check uses and prints what the check expects.
 //! Run: `cargo run` in this directory; `cargo run -- expected` prints instead the Lean file of
-//! `lean/spec/Machine/Checks.lean`'s expected outputs (`expected.rs`).
+//! `lean/test/Test/Machine/Checks.lean`'s expected outputs (`expected.rs`).
 mod expected;
 use field::baby_bear::base::BabyBearField as B;
 use field::baby_bear::ext4::BabyBearExt4 as E4;
@@ -42,7 +42,7 @@ fn sa() -> Seed {
 const A: [u32; 4] = [1, 2, 3, 4];
 const BV: [u32; 4] = [5, 2013265920, 7, 123456789];
 
-/// `Checks/BabyBear.lean`: Montgomery words, `E4` arithmetic.
+/// `BabyBear.lean`: Montgomery words, `E4` arithmetic.
 fn babybear_field() {
     for w in [1u32, 0x78000001, 0xffffffff] {
         println!("ofMont 0x{:08x} = {}", w, B::from_raw_repr_with_reduction(w).to_u32());
@@ -56,7 +56,7 @@ fn babybear_field() {
     println!("a*b = {:?}, a+b = {:?}, a-b = {:?}", show(&m), show(&s), show(&d));
 }
 
-/// `Checks/BabyBear.lean`: the Blake2s transcript.
+/// `BabyBear.lean`: the Blake2s transcript.
 fn babybear_transcript() {
     let sa = sa();
     println!("init 0..20 = [{}]", hx(&sa.0));
@@ -81,7 +81,7 @@ fn babybear_transcript() {
     }
 }
 
-/// `Checks/BabyBear.lean`: proofs of work and the challenges after them, as the verifier draws them
+/// `BabyBear.lean`: proofs of work and the challenges after them, as the verifier draws them
 /// (`TranscriptState::iterator`, skipping the PoW word: `prover/src/definitions/mod.rs:306-334`).
 fn babybear_pow() {
     let sa = sa();
@@ -116,7 +116,7 @@ fn babybear_pow() {
     );
 }
 
-/// `Checks/BabyBear.lean`: Algorithm 8's boundary products. Register `j > 0` holds `0x10001·j + 0xabcd0000·(j mod 2)`,
+/// `BabyBear.lean`: Algorithm 8's boundary products. Register `j > 0` holds `0x10001·j + 0xabcd0000·(j mod 2)`,
 /// last written at `(1000 + j, j mod 3)`, x31 at `(2^32 - 1, 1)`; the PC `0x1234abcd` at `(77, 1)`.
 fn alg8() {
     let mut regs = [(0u32, (0u32, 0u32)); 32];
@@ -137,7 +137,7 @@ fn alg8() {
     println!("Final (read) product = {:?}, Initial (write) product = {:?}", show(&rd), show(&wr));
 }
 
-/// `Checks/BabyBear.lean`: Algorithm 9, by the prover-side mirror of the verifier's chain (`recursion_chain.rs`).
+/// `BabyBear.lean`: Algorithm 9, by the prover-side mirror of the verifier's chain (`recursion_chain.rs`).
 fn alg9() {
     let caps: [[u32; 8]; 3] = [[1, 2, 3, 4, 5, 6, 7, 8], [9, 10, 11, 12, 13, 14, 15, 16], [0xffffffff; 8]];
     let ep = compute_end_params::<true>(0x12340, caps.iter().map(|c| c.as_slice()));
@@ -155,13 +155,13 @@ fn alg9() {
     println!("continuation, same program: h = [{}]", hx(&c.hash()));
 }
 
-/// `Checks/Proth120.lean`: Keccak256 of whole words.
+/// `Proth120.lean`: Keccak256 of whole words.
 fn keccak_init() {
     println!("init [] = [{}]", kx(&K::commit_initial_u32(&[])));
     println!("init 0..34 = [{}]", kx(&K::commit_initial_u32(&(0..34).collect::<Vec<u32>>())));
 }
 
-/// `Checks/Proth120Absorb.lean`: absorbing into the seed `[7; 32]`.
+/// `Proth120Absorb.lean`: absorbing into the seed `[7; 32]`.
 fn keccak_absorb() {
     let mut s = Keccak256Seed([7; 32]);
     <K as Transcript<Proth120, Proth120>>::commit_u32_with_seed(&mut s, &[1, 0xdeadbeef]);
@@ -173,7 +173,7 @@ fn keccak_absorb() {
     println!("absorb [1, q-1, 2^120] = [{}]", kx(&s));
 }
 
-/// `Checks/Proth120Draw.lean`: drawing from the seed `[7; 32]`.
+/// `Proth120Draw.lean`: drawing from the seed `[7; 32]`.
 fn keccak_draw() {
     let mut s = Keccak256Seed([7; 32]);
     let mut out = [Proth120::new(0); 2];
@@ -181,7 +181,7 @@ fn keccak_draw() {
     println!("draw 2 = {:?}, seed [{}]", out.map(|x| x.to_u128()), kx(&s));
 }
 
-/// `Checks/Proth120Pow.lean`: proofs of work on the seed `[7; 32]` at 14 and 15 bits (not whole bytes), then one
+/// `Proth120Pow.lean`: proofs of work on the seed `[7; 32]` at 14 and 15 bits (not whole bytes), then one
 /// challenge drawn after the passing one.
 fn keccak_pow() {
     for (bits, nonce) in [(14u32, 16u64), (15, 16)] {
@@ -196,7 +196,7 @@ fn keccak_pow() {
     }
 }
 
-/// `Checks/Terminal.lean`: Algorithm 1b, step 1-2 on the recorded L1 wrap calldata
+/// `Alg01b_TerminalStatement.lean`: Algorithm 1b, step 1-2 on the recorded L1 wrap calldata
 /// (`verifier_evm/debug_data/l1_wrap/single_tx_calldata.hex`) against its proof bundle (`fixtures/chains/
 /// pessimistic_conjecture/l1.json.zlib`): the decoded final state, the transcript preimage
 /// (`verifier_evm::commit_seed_preimage`), the seed and the memory/lookup PoW.

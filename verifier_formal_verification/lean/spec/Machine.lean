@@ -6,6 +6,5 @@ public import Machine.SpecPoly
 public import Machine.Theorems
 public import Machine.DelegationRuns
 public import Machine.Vectors
-public import Machine.Checks
 
 @[expose] public section

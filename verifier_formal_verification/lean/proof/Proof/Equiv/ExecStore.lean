@@ -18,7 +18,7 @@ theorem exec_store (σ : SailState) (hs : Airbender.Configured g σ) (rs2 rs1 : 
     runSail (Airbender.execute next (Airbender.toSail (.store n rs2 rs1 (x.signExtend 32)))) σ =
       .ok RETIRE_SUCCESS
         { σ with mem := writeBytes σ.mem (xget σ rs1 + x.signExtend 32).toNat n ((xget σ rs2).setWidth (8 * n)) } := by
-  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_STORE, sext12]
+  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_Make_instruction_S, SailME.run, sext12]
   rcases hn with rfl | rfl | rfl
   · sail_run hs with [vmem_write1] stepwise
     simp only [setWidth_extract_low8]

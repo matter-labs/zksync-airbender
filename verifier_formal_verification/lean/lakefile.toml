@@ -1,101 +1,68 @@
 name = "airbender_fv"
-# `lake build`: everything verify.sh checks: the spec, the proofs, the images, the expected outputs and the Safety lib
-# (its rules fail the build), and the unused-code report (BudgetUnused); needs the generated Sail model
-# (tools/sail/regen.sh)
-defaultTargets = ["Machine", "Machine.SailAgreement", "Fields", "Protocol", "Proof", "Image", "ExpectedOutputs",
-  "dump_image", "Safety", "BudgetUnused"]
-# no `sorry` anywhere: Lean's "declaration uses `sorry`" warning (message kind `hasSorry`) is an error
-moreLeanArgs = ["-E", "hasSorry"]
-# no warnings in our code: any Lean warning in one of this package's modules is an error (dependencies keep theirs)
-leanOptions = { warningAsError = true }
-# With Lake's shared artifact cache on (LAKE_ARTIFACT_CACHE=true), keep every build product in .lake/build too (hard
-# links into the cache): `lake env lean` (the generators, independent-verify.sh) finds .olean files only there. No
-# effect otherwise.
-restoreAllArtifacts = true
+defaultTargets = ["dump_image", "Challenge", "Solution", "Dev"]  # plain `lake build`; the audit names its targets
+leanOptions = { warningAsError = true }  # a warning in our code fails the build, and a `sorry` is a warning
+moreLeanArgs = ["-E", "hasSorry"]        # ... even in a file that switches that option off
+testDriver = "Test"                      # `lake test` builds this library; `lake build` does not
+restoreAllArtifacts = true  # development: with Lake's shared cache on, also keep the compiled files in .lake/build
 
 [[require]]
 name = "mathlib"
-scope = "leanprover-community"
+git = "https://github.com/leanprover-community/mathlib4"
 rev = "v4.37.0"
 
-# the official Sail RISC-V model, regenerated for RV32 by tools/sail/regen.sh
 [[require]]
-name = "sail_rv32"
-path = "generated/sail-rv32"
+name = "SailRV32"  # the Sail model that step 1 of audit-verify.sh generates
+path = "generated/SailRV32"
 
-# safety/SpecClaims.lean: the trust statement and what a claim of the spec is; safety/LakeRules.lean: the rules that
-# enforce the spec/proof split, one file each in safety/LakeRules/ (a broken rule is a build error in its file), among
-# them that proof/ proves every claim (safety/LakeRules/ClaimsToProofs.lean)
-[[lean_lib]]
-name = "Safety"
-srcDir = "safety"
-roots = ["SpecClaims", "LakeRules"]
+# Files that Challenge.lean and Solution.lean read while they are compiled. Lake does not see those reads, so
+# `needs` compiles them again when these change
+[[input_file]]
+name = "comparatorConfig"
+path = "comparator/config.json"
 
-# budget_unused.lean: the declarations of proof/ that no claim's proof and no spec declaration reaches, written to
-# .lake/budget-unused.tsv for module_budget.py (a report, never fails; built here so Lake caches it)
-[[lean_lib]]
-name = "BudgetUnused"
-srcDir = "."
-roots = ["budget_unused"]
+[[input_dir]]
+name = "specFiles"
+path = "spec"
 
-# `lake comparator` (independent-verify.sh): its files, generated into generated/comparator/ by
-# safety/gen/comparator.sh, not committed; not default targets. The challenge states each claim with `sorry` for its
-# proof, so its `sorry` warning is off; the solution proves each claim by its theorem of proof/.
 [[lean_lib]]
 name = "Challenge"
-srcDir = "generated/comparator"
-roots = ["Challenge"]
-leanOptions = { warn.sorry = false }
+srcDir = "comparator"
+needs = ["comparatorConfig", "specFiles"]
+leanOptions = { warn.sorry = false }  # it states each claim with `sorry` for its proof
 
 [[lean_lib]]
 name = "Solution"
-srcDir = "generated/comparator"
-roots = ["Solution"]
-
-# what a human reads about the official Sail model (needs the generated Sail model: tools/sail/regen.sh). Its modules
-# `Machine.SailAgreement.*` sit below `Machine`'s root, but `Machine` builds only what `Machine.lean` imports, which
-# is none of them: `lake build Machine` needs no Sail model.
-[[lean_lib]]
-name = "Machine.SailAgreement"
-srcDir = "spec"
-roots = ["Machine.SailAgreement"]
+srcDir = "comparator"
+needs = ["comparatorConfig"]
 
 [[lean_lib]]
-name = "Machine"
+name = "Spec"
 srcDir = "spec"
-roots = ["Machine"]
-
-# the protocol's fields, BabyBear's quartic extension and Proth120, as Mathlib fields (definitions and instances; the
-# field laws are claims, proven in proof/Proof/Fields/)
-[[lean_lib]]
-name = "Fields"
-srcDir = "spec"
-roots = ["Fields"]
-
-# the verifier algorithms of the protocol appendix, both protocols (behaviour only)
-[[lean_lib]]
-name = "Protocol"
-srcDir = "spec"
-roots = ["Protocol"]
+roots = ["Machine", "Machine.SailAgreement", "Fields", "Protocol"]
 
 [[lean_lib]]
 name = "Proof"
 srcDir = "proof"
-roots = ["Proof"]
 
 [[lean_lib]]
 name = "Image"
 srcDir = "generated/verifier-binaries"
 roots = ["Image", "ImageMop"]
 
-# the expected outputs of the spec's known answers (`spec/Machine/Checks.lean`), from Airbender's Rust: printed by
-# tools/kat (`cargo run -- expected`); verify.sh fails if the file differs from that output
 [[lean_lib]]
-name = "ExpectedOutputs"
+name = "Test"  # test vectors against Airbender's Rust; the audit does not build it
+srcDir = "test"
+
+[[lean_lib]]
+name = "ExpectedOutputs"  # data of the tests
 srcDir = "generated/expected-outputs"
-roots = ["ExpectedOutputs"]
+
+[[lean_lib]]
+name = "Dev"  # development checks; the audit does not build it
+srcDir = "dev"
+roots = ["LakeRules", "budget_unused", "SailRV32Smoke"]
 
 [[lean_exe]]
 name = "dump_image"
-srcDir = "generated/verifier-binaries"
+srcDir = "comparator"
 root = "DumpImage"

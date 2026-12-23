@@ -11,8 +11,8 @@ Blake2s (`Machine/Blake2s.lean`) on RFC 7693's example, Keccak-f[1600] (`Machine
 the Keccak delegations' slot map (`laneSlot`, `Machine/Delegations.lean`) matches Airbender's table. Proven by
 evaluation in the kernel: `RV.standard_vectors` (`proof/Proof/Deleg/Vectors.lean`).
 
-Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
+Each `Prop` below without parameters is a claim (`comparator/Challenge.lean` says exactly what a claim is): the build
+and the audit fail unless a theorem of `proof/` states it exactly. -/
 
 namespace RV
 open Spec

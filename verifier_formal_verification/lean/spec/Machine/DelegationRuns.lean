@@ -15,11 +15,11 @@ such call does, or that it has no next state, and nothing more is claimed. These
 * 56 Blake2s `G` calls: 7 Blake2s rounds; 80 calls: 10 rounds;
 * 649 Keccak special5 calls, and 361 calls of the three Keccak-f1600 circuits: Keccak-f[1600].
 `CallsRun`: `calls` is what the machine's `run` does on consecutive `csrrw` delegation words in ROM. bigint has no runs: one call is the whole
-256-bit operation (`bigintOp`). The proofs are in `proof/Proof/Deleg/`; `verify.sh` checks that they prove exactly
+256-bit operation (`bigintOp`). The proofs are in `proof/Proof/Deleg/`; `dev-build.sh` checks that they prove exactly
 these statements.
 
-Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
+Each `Prop` below without parameters is a claim (`comparator/Challenge.lean` says exactly what a claim is): the build
+and the audit fail unless a theorem of `proof/` states it exactly. -/
 
 namespace RV
 open Spec

@@ -1,8 +1,8 @@
 import Proof.Equiv.Jump
 
 /-! Lemmas for running Sail code symbolically on an Airbender state: anything the oracle evaluates (fixed
-registers only) holds on every `Configured` state; register reads/writes; `SailME` peeled. Used for the memory path
-(loads, stores, fetch). -/
+registers only) holds on every `Configured` state; register reads/writes; `SailME` peeled (with `ExecAlu.lean`). Used
+for the memory path (loads, stores, fetch). -/
 
 open Sail Sail.ArchSem SailRV32 SailRV32.Functions Machine
 
@@ -25,19 +25,8 @@ theorem sys_set {σ : SailState} (hs : Airbender.Configured g σ) (r : Register)
   simp only [SailState.set, hne, dite_false]
   exact hs r' hr'
 
-theorem me_run_pure_bind {α β : Type} (a : α) (f : α → SailME β β) :
-    PreSail.PreSailME.run (pure a >>= f) = PreSail.PreSailME.run (f a) := rfl
-
 theorem me_run_throw_bind {α β : Type} (e : β) (f : α → SailME β β) :
     PreSail.PreSailME.run (SailME.throw e >>= f) = pure e := rfl
-
-theorem me_bind_assoc {α β γ : Type} (m : SailME γ α) (f : α → SailME γ β) (g : β → SailME γ γ) :
-    ((m >>= f) >>= g) = (m >>= fun x => f x >>= g) := by
-  induction m with
-  | pure a => rfl
-  | impure eff cont ih =>
-    show FreeM.impure _ _ = FreeM.impure _ _
-    congr 1; funext v; exact ih v
 
 theorem me_run_bind_assoc {α β γ : Type} (m : SailME γ α) (f : α → SailME γ β) (g : β → SailME γ γ) :
     PreSail.PreSailME.run ((m >>= f) >>= g) = PreSail.PreSailME.run (m >>= fun x => f x >>= g) := by

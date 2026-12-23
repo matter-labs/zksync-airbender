@@ -24,7 +24,7 @@ theorem exec_load (σ : SailState) (hs : Airbender.Configured g σ) (rd rs1 : Bi
     runSail (Airbender.execute next (Airbender.toSail (.load n sg rd rs1 (x.signExtend 32)))) σ =
       .ok RETIRE_SUCCESS (xset σ rd (extend_value (!sg) (readBytes σ.mem (xget σ rs1 + x.signExtend 32).toNat n))) := by
   simp only [Airbender.toSail, Airbender.execute.eq_def, regidx_beq_zreg rd hrd, Bool.false_eq_true, ite_false, execute,
-    execute_LOAD, sext12]
+    execute_Make_instruction_L, sext12]
   rcases hn with rfl | rfl | rfl
   · sail_run hs with [vmem_read1] stepwise; rfl
   · sail_run hs with [vmem_read2] stepwise; rfl

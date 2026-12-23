@@ -8,6 +8,9 @@ import Proof.Equiv.Hints
   clause is `pure none >>= jp`, i.e. the rest of the chain;
 * `currentlyEnabled X` is answered once per extension by a closed kernel computation (`oracle_run`, valid on every
   `Configured` state);
+* a clause whose guard is undecided but whose body returns `none` under it (a hint of an extension that is off)
+  is skipped too (`bodyNone`, `run_ite_undec`, `run_bind_ite_undec`); inside it, `pure c <&&> y` with `y` false
+  by the oracle is false whatever `c` is (`run_andM_pure_false`);
 * it stops at the first clause whose guard is true, leaving that clause's body as the goal.
 Each step looks only at the head of the goal and at one guard, so a walk costs the same per clause however long
 the decoder is. -/
@@ -57,6 +60,17 @@ theorem run_ite_undec {α β : Type} {G : Bool} (body : SailM (Option α)) (jp :
   cases hG : G
   · exact run_pure_bind none jp σ h
   · exact run_bind_ok body jp σ none (hb hG) h
+theorem run_bind_ite_undec {α β : Type} {G : Bool} (body : SailM (Option α)) (f : Option α → SailM β)
+    {σ : SailState} {r} (hb : G = true → runSail body σ = .ok none σ) (h : runSail (f none) σ = r) :
+    runSail ((if G = true then body else pure none) >>= f) σ = r := by
+  cases hG : G
+  · exact run_pure_bind none f σ h
+  · exact run_bind_ok body f σ none (hb hG) h
+theorem run_andM_pure_false {β : Type} (c : Bool) (y : SailM Bool) (f : Bool → SailM β) (σ : SailState) {r}
+    (hy : runSail y σ = .ok false σ) (h : runSail (f false) σ = r) : runSail ((pure c <&&> y) >>= f) σ = r := by
+  cases c
+  · exact run_bind_assoc _ _ _ σ (run_pure_bind false _ σ (run_pure_bind false f σ h))
+  · exact run_bind_assoc _ _ _ σ (run_pure_bind true _ σ (run_bind_ok y f σ false hy h))
 theorem and_left {x y : Bool} (h : (x && y) = true) : x = true := by simp_all
 theorem and_right {x y : Bool} (h : (x && y) = true) : y = true := by simp_all
 
@@ -329,6 +343,12 @@ partial def findConj (pred : Expr → MetaM Bool) (G pG : Expr) : MetaM (Option 
     return ← findConj pred y (← mkAppOptM ``and_right #[x, y, pG])
   return none
 
+/-- Kernel-evaluated `runOracle knownDemo (fun _ => none) m = some v`, for a closed `m`. -/
+def oracleIs (m v : Expr) : MetaM (Option Expr) := do
+  if m.hasFVar || m.hasMVar then return none
+  let p ← mkEq (← mkAppM ``runOracle #[mkConst ``knownDemo, ← mkFunUnit, m]) (← mkAppM ``Option.some #[v])
+  try return some (← kernelDecide p) catch _ => return none
+
 structure Ctx where
   facts : Array Fact
   hs : Expr
@@ -336,6 +356,14 @@ structure Ctx where
   cache : IO.Ref (Std.HashMap Name (Bool × Expr))
   /-- guards known to hold (inside a clause body): `G = true` proofs -/
   hyps : Array Expr := #[]
+
+/-- For `pure c <&&> y` with `y` closed and `false` by the oracle: `runSail y σ = .ok false σ`. -/
+def andMFalse (ctx : Ctx) (m : Expr) : MetaM (Option Expr) := do
+  unless m.isAppOfArity ``andM 6 do return none
+  unless (← whnfCore (m.getArg! 4)).isAppOfArity ``Pure.pure 4 do return none
+  let y := m.getArg! 5
+  let some pf ← oracleIs y (toExpr false) | return none
+  return some (← mkAppM ``oracle_run #[ctx.hs, y, toExpr false, pf])
 
 mutual
 /-- Walk the goal `runSail M σ = r` as far as possible; returns the remaining goal and the clauses skipped. -/
@@ -389,6 +417,10 @@ partial def walkLoop (ctx : Ctx) (g0 : MVarId) : MetaM (MVarId × Nat) := do
         | some (true, pG) =>
           g ← g.withContext (step1 g ``run_bind_ite_true #[none, none, G, m'.getArg! 3, m'.getArg! 4, f, σ, r, pG])
         | none =>
+          if let some hb ← g.withContext (bodyNonePf ctx (m'.getArg! 3) σ r G) then
+            g ← g.withContext (step1 g ``run_bind_ite_undec #[none, none, G, m'.getArg! 3, f, σ, r, hb])
+            skipped := skipped + 1
+            continue
           unless ctx.survey do throwError "walk_decoder: undecided guard after {skipped} clauses:{indentExpr G}"
           logInfo m!"survey: undecided guard after {skipped} clauses:{indentExpr G}"
           let pG ← mkSorry (← mkEq G (toExpr false)) false
@@ -432,6 +464,10 @@ partial def walkLoop (ctx : Ctx) (g0 : MVarId) : MetaM (MVarId × Nat) := do
           pure r
         let hm ← g.withContext (mkAppM ``oracle_run #[ctx.hs, m', v, pv])
         g ← g.withContext (step1 g ``run_bind_ok #[none, none, m', f, σ, v, r, hm])
+      else if let some hy ← g.withContext (andMFalse ctx m') then
+        -- `pure c <&&> y` with `y` false by the oracle (an extension that is off): false whatever `c` is
+        let c := (← whnfCore (m'.getArg! 4)).getArg! 3
+        g ← g.withContext (step1 g ``run_andM_pure_false #[none, c, m'.getArg! 5, f, σ, r, hy])
       else
         -- a small helper (e.g. `encdec_reg_backwards x`): reduce it to `pure a` if it is one
         let (mSub, pSub) ← g.withContext (substKnown ctx.facts m')
@@ -473,6 +509,11 @@ partial def bodyNone (ctx : Ctx) (g : MVarId) (M σ r G : Expr) : MetaM (Option 
   let A ← whnfCore (M.getArg! 3)
   unless A.isAppOfArity ``Bind.bind 6 do return none
   let (body, jp) := (A.getArg! 4, A.getArg! 5)
+  let some hb ← bodyNonePf ctx body σ r G | return none
+  return some (← step1 g ``run_ite_undec #[none, none, G, body, jp, σ, r, hb])
+
+/-- A proof of `G = true → runSail body σ = .ok none σ`, by walking `body` with `G = true` known. -/
+partial def bodyNonePf (ctx : Ctx) (body σ r G : Expr) : MetaM (Option Expr) := do
   let bodyTy ← inferType body
   let optTy := bodyTy.appArg!
   let noneE ← mkAppOptM ``Option.none #[optTy.appArg!]
@@ -497,7 +538,7 @@ partial def bodyNone (ctx : Ctx) (g : MVarId) (M σ r G : Expr) : MetaM (Option 
         return true
     catch e => logInfo m!"bodyNone error: {e.toMessageData}"; return false
   unless ok do return none
-  return some (← step1 g ``run_ite_undec #[none, none, G, body, jp, σ, r, hbMv])
+  return some hbMv
 end
 
 def walkDecoder (hs : Syntax) (survey : Bool) : TacticM Unit := withMainContext do

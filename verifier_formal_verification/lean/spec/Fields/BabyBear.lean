@@ -11,8 +11,8 @@ public import Mathlib.Algebra.Field.ZMod
 argument. The other operations a `Field` carries are set here, computable and cheap, so that the kernel evaluates
 them fast: casts are constants, `x ^ n` is by squaring.
 
-Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
+Each `Prop` below without parameters is a claim (`comparator/Challenge.lean` says exactly what a claim is): the build
+and the audit fail unless a theorem of `proof/` states it exactly. -/
 
 namespace Fields.BabyBear
 

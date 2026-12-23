@@ -11,21 +11,6 @@ variable {g : RV.RomGeometry} {next : BitVec 32}
 set_option maxHeartbeats 400000
 set_option maxRecDepth 1000000
 
-/-- Every opcode in our table ends in `11`. -/
-theorem decode_opc {w : BitVec 32} {i : RV.Instr} (h : RV.decode w = some i) : (w.extractLsb' 0 7).toNat % 4 = 3 := by
-  unfold RV.decode at h
-  simp only at h
-  split at h <;> first | (simp at h; done) | omega
-
-/-- So Sail's fetch never sees a compressed instruction. -/
-theorem decode_not_rvc {w : BitVec 32} {i : RV.Instr} (h : RV.decode w = some i) :
-    isRVC (Sail.BitVec.extractLsb w 15 0) = false := by
-  have h3 := decode_opc h
-  simp only [isRVC, Sail.BitVec.extractLsb, SailRV32.not, Bool.not_eq_false', beq_iff_eq]
-  apply BitVec.eq_of_toNat_eq
-  simp [BitVec.extractLsb'_toNat, BitVec.extractLsb_toNat] at h3 ⊢
-  omega
-
 /-- One step of the Airbender machine on Sail's state, `next` being the next input word: the new state, and whether
 the instruction read it. -/
 noncomputable def stepSail (next : BitVec 32) (σ : SailState) : Option (SailState × Bool) :=
@@ -52,7 +37,7 @@ theorem step_of_exec (σ : SailState) (hs : Airbender.Configured g σ) (ha : (σ
     (hexec : runSail (Airbender.execute next (Airbender.toSail i)) (σ.set .nextPC (σ.regs .PC + 4)) = .ok RETIRE_SUCCESS σ2)
     (hal : (σ2.regs .nextPC).toNat % 4 = 0) :
     stepSail next σ = some (σ2.set .PC (σ2.regs .nextPC), RV.Instr.readsInput i) := by
-  have hf := fetch_rom σ hs ha h2 (decode_not_rvc hdec)
+  have hf := fetch_rom σ hs ha h2
   unfold stepSail Airbender.sailStep
   simp only [Proof.runF_bind, hf, hdec, Proof.runF_writeReg]
   rw [Proof.runF_readReg]

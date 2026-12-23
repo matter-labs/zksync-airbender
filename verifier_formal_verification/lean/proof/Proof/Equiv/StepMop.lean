@@ -59,8 +59,8 @@ theorem rev8_eq (x : BitVec 32) : SailRV32.Functions.rev8 x = RV.rev8 x := by
 theorem exec_rev8 (σ : SailState) (rd rs1 : BitVec 5) :
     runSail (Airbender.execute next (Airbender.toSail (.rev8 rd rs1))) σ =
       .ok RETIRE_SUCCESS (xset σ rd (RV.rev8 (xget σ rs1))) := by
-  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_REV8, Proof.runF_bind, rX_run, wX_run,
-    Proof.runF_pure, rev8_eq]
+  simp only [Airbender.toSail, Airbender.execute.eq_def, execute, execute_Make_instruction_R, Proof.runF_bind, rX_run,
+    wX_run, Proof.runF_pure, rev8_eq]
 
 theorem kind_rev8 (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 0)
     (h2 : (σ.regs .PC).toNat + 4 ≤ Airbender.RAM_START g) (rd rs1 : BitVec 5)

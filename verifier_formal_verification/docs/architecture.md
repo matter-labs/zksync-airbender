@@ -5,8 +5,8 @@
 > are now `spec/Machine/SailAgreement/Checks.lean` (`MachineChecks`), a conjunct of `Airbender.ProgramCorrect`.
 
 ## Trusted surface (what a human audits)
-- `tools/sail/` pins + `tools/sail/config/airbender-rv32im.json` (diff vs stock) + `tools/sail/patches/` (3 trivial externs; lean-sail is unpatched) + `tools/sail/lean/SkipCodegen.lean` (Lean 4.35+ compiler workaround).
-- `demo/` build flags + `demo/build.sh`; `verify.sh` checks `lean/generated/verifier-binaries/Image.lean` == `demo/build/app.bin`.
+- `tools/sail/` pins; the Sail config is derived from the stock one in step 1 of `audit-verify.sh` (no patches and no edits: the model is the compiler's output for an unmodified sail-riscv release; lean-sail is unpatched).
+- `demo/` build flags + `demo/build.sh`; `dev-build.sh` checks `lean/generated/verifier-binaries/Image.lean` == `demo/build/app.bin`.
 - `lean/spec/` (~150 lines total):
   - `Machine.lean`: `SailState` (total-function regs/mem) + `runSail` (25-line interpreter of Sail's effect monad,
     mirrors lean-sail's `interpretSailEffects`) + `resetState` (= `sail_model_init; init_model`) +
@@ -42,7 +42,7 @@
   (0x7cc-0x7ce). Control-word layouts are from source (the table does not give them). Run lengths (7/10, 56/80, 649, the 361-call Keccak-f1600
   pattern) are a static check on the image (`Accepted`, part of `ProgramCorrect`); jumping into the middle of a run is not modelled as rejected. Complete runs vs the standard
   operation (Blake2s rounds, Keccak-f[1600]) are proven (`Machine/DelegationRuns.lean`), and so are runs on sample
-  inputs against Airbender's VM (`Machine/Checks.lean`).
+  inputs against Airbender's VM (a test, `lean/test/Test/Machine/Checks.lean`).
 - Airbender halts when PC is unchanged (`j .`); we state `step s = some s`-style fixpoint at the halt address.
 - Modularity with `+relax`: theorems are re-instantiated per layout; reused across relinks are the kind lemmas,
   word lemmas and proof scripts. Option B later: `-relax` + modelled relocations.
@@ -84,7 +84,8 @@
 - Sail symbolic execution was too slow (minutes per `ret`). Program proofs now run against `spec/Machine/RV32.lean`
   (~150 readable lines: decoder from the encoding tables, one line of behaviour per instruction kind, Airbender
   memory map, `none` = unprovable). Sail stays for a later per-instruction equivalence proof (`execute_ITYPE`, ...).
-- Contract (`spec/Machine/Call.lean`): `Implements code frame post` (any placement) and `ImplementsAt entry code
+- Contract (`proof/Proof/RV/Call.lean`, not part of the spec: no claim mentions it): `Implements code frame post`
+  (any placement) and `ImplementsAt entry code
   callees frame post` (fixed address, callees' code assumed at theirs); `Returns` = back at ra, callee-saved
   registers restored, memory changed only in `[sp - frame, sp)`.
 - Proofs (`proof/Proof/RV/`): goal-directed symbolic execution `∃ m s', run m S = some s' ∧ P s'`, one `simp` per
@@ -121,7 +122,7 @@ ordinary argument (`E4.field laws` for `laws : E4.FieldLaws`; `Proth120.field qP
 `ZMod q`). Not an instance argument (`[E4.FieldLaws]`, `[Fact q.Prime]`): Mathlib's `linter.concreteInstances` (from
 v4.36) rejects instance assumptions on concrete types. The laws are claims, proven in `proof/Proof/Fields/` like every
 other; the proving paths take them (`babyBear laws`, `proth120 qPrime`), the spec definitions on a path take them
-implicitly (one `variable` line per file), and the known answers are claims `∀ laws : E4.FieldLaws, …`, evaluated in
-the kernel at the proven laws (`proof/Proof/Protocol/Checks/`). Every data field of a `Field` is set explicitly to a
-kernel-fast operation (constant casts, powers by squaring), because the known answers evaluate the protocol in the
-kernel.
+implicitly (one `variable` line per file), and the known answers are tests `∀ laws : E4.FieldLaws, …`
+(`test/Test/Protocol/`), evaluated in the kernel at the proven laws (`test/Test/Proof/Protocol/`). Every data field of a
+`Field` is set explicitly to a kernel-fast operation (constant casts, powers by squaring), because the known answers
+evaluate the protocol in the kernel.

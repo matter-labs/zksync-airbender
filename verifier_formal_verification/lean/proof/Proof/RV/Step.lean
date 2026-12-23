@@ -1,5 +1,5 @@
 module
-public import Machine.Call
+public import Proof.RV.Call
 public import Proof.RV.Mem
 public import Proof.RV.Attr
 public import Proof.RV.Geometry

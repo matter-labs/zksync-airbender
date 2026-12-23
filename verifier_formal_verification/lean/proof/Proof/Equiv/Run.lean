@@ -7,9 +7,9 @@ import Proof.Sail.KernelRfl
 /-! `sail_run hs`: walk a goal `runSail M σ = r` through Sail code on an Airbender state (`hs : Configured g σ`).
 At each step it first tries to evaluate the whole rest in the kernel (`oracle_run`: fixed registers only);
 otherwise it takes one step at the head: `pure`/bind/`if` with a closed condition, register reads and writes
-(the `Configured` proof is carried across writes to volatile registers), `currentlyEnabled`, `SailME.run`, or unfolding
-a definition. It stops at anything it cannot decide (typically a condition on a symbolic address), leaving that
-goal; prove that condition and call it again. -/
+(the `Configured` proof is carried across writes to volatile registers), `currentlyEnabled`, `SailME.run`,
+`pure c <||> y` and `pure c <&&> y` as an `if` on `c`, or unfolding a definition. It stops at anything it cannot
+decide (typically a condition on a symbolic address), leaving that goal; prove that condition and call it again. -/
 
 open Lean Meta Elab Tactic
 open Sail Sail.ArchSem SailRV32 SailRV32.Functions Machine
@@ -36,6 +36,12 @@ theorem me_run_ite_true' {β : Type} {G : Bool} {A B : SailME β β} (hG : G = t
     PreSail.PreSailME.run (if G = true then A else B) = PreSail.PreSailME.run A := by subst hG; rfl
 theorem me_run_ite_false' {β : Type} {G : Bool} {A B : SailME β β} (hG : G = false) :
     PreSail.PreSailME.run (if G = true then A else B) = PreSail.PreSailME.run B := by subst hG; rfl
+
+/-- Sail's short-circuit `<||>` / `<&&>` on a plain first operand: an `if` on it. -/
+theorem orM_pure {Eff : Type} [Effect Eff] (c : Bool) (y : FreeM Eff Bool) :
+    (pure c <||> y) = if c = true then pure true else y := by cases c <;> rfl
+theorem andM_pure {Eff : Type} [Effect Eff] (c : Bool) (y : FreeM Eff Bool) :
+    (pure c <&&> y) = if c = true then y else pure false := by cases c <;> rfl
 
 theorem run_bind_ok2 {α β : Type} (m : SailM α) (f : α → SailM β) (σ σ' : SailState) (a : α) {r}
     (hm : runSail m σ = .ok a σ') (h : runSail (f a) σ' = r) : runSail (m >>= f) σ = r := by
@@ -198,6 +204,16 @@ def applyLayer (side : Option Syntax) (hs : Expr) (lem : Expr) (m σ : Expr) :
   let rhs ← instantiateMVars rhs
   return some (rhs.getArg! 3, rhs.getArg! 4, pf)
 
+/-- `pure c <||> y` or `pure c <&&> y`: the same `if` on `c` (`orM_pure`, `andM_pure`), with the proof. -/
+def shortCircuit (m : Expr) : MetaM (Option (Expr × Expr)) := do
+  let lem ← if m.isAppOfArity ``orM 6 then pure ``orM_pure
+    else if m.isAppOfArity ``andM 6 then pure ``andM_pure else return none
+  let x ← whnfC (m.getArg! 4)
+  unless x.isAppOfArity ``Pure.pure 4 do return none
+  let h ← mkAppM lem #[x.getArg! 3, m.getArg! 5]
+  let some (_, _, rhs) := (← inferType h).eq? | return none
+  return some (rhs, ← mkExpectedTypeHint h (← mkEq m rhs))
+
 /-- One step inside `SailME.run X`: `(Y, h : run X = Y)`, or `none` if undecided. -/
 def meStep (side : Option Syntax) (X0 : Expr) : MetaM (Option (Expr × Expr)) := do
   let X ← whnfC X0
@@ -212,6 +228,12 @@ def meStep (side : Option Syntax) (X0 : Expr) : MetaM (Option (Expr × Expr)) :=
     if m'.isAppOfArity ``Pure.pure 4 then return ← ret (← mkAppM ``me_run_pure_bind #[m'.getArg! 3, f])
     if m'.isAppOfArity ``Bind.bind 6 then
       return ← ret (← mkAppM ``me_run_bind_assoc #[m'.getArg! 4, m'.getArg! 5, f])
+    if let some (m2, h) ← shortCircuit m' then
+      let X' := mkAppN X.getAppFn (X.getAppArgs.set! 4 m2)
+      let Y ← mkAppM ``PreSail.PreSailME.run #[X']
+      let motive ← withLocalDeclD `x (← inferType m') fun x => do
+        mkLambdaFVars #[x] (← mkAppM ``PreSail.PreSailME.run #[mkAppN X.getAppFn (X.getAppArgs.set! 4 x)])
+      return some (Y, ← mkCongrArg motive h)
     if m'.isAppOf ``SailME.throw || m'.isAppOf ``PreSail.PreSailME.throw then
       return ← ret (← mkAppM ``me_run_throw_bind #[m'.appArg!, f])
     if m'.isAppOfArity ``ite 5 then
@@ -307,6 +329,8 @@ partial def sailRunLoop (side : Option Syntax) (lemmas : Array Expr) (g0 : MVarI
           g ← g.withContext (step1 g ``run_bind_ite_true #[none, none, G, m'.getArg! 3, m'.getArg! 4, f, σ, r, pG])
         | none => return (g, hs, "stopped at a condition (bind)")
         continue
+      if let some (m2, h) ← g.withContext (shortCircuit m') then
+        g ← g.withContext (step1 g ``run_congr_bind #[none, none, m', m2, h, f, σ, r]); continue
       if m'.isAppOf ``rX_bits && m'.appArg!.isAppOfArity ``regidx.Regidx 1 then
         let hm ← g.withContext (mkAppM ``rX_run #[m'.appArg!.appArg!, σ])
         let v ← g.withContext (mkAppM ``xget #[σ, m'.appArg!.appArg!])

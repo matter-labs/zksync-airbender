@@ -3,12 +3,11 @@ import Machine.RV32
 
 /-! # Airbender = the official Sail RISC-V model, with the changes listed here
 
-The Sail model is riscv/sail-riscv, turned into Lean by `tools/sail/regen.sh` (pins: `tools/sail/PINS.md`) with
-`tools/sail/config/airbender-base.json`: the stock RV32 config without timer or interrupt devices and with the few
-extensions off that change how base RV32I behaves (`tools/sail/README.md`). The other extensions stay on, but
-Airbender's decoder (`RV.decode`, below) rejects their instructions. Everything Airbender does differently from that
-model is in this file, marked `-- Airbender:`, following Airbender's ISA table and decoder (as cited in
-`Machine/RV32.lean`).
+The Sail model is the official riscv/sail-riscv release, turned into Lean by step 1 of `audit-verify.sh`, which also
+sets its config: the stock RV32 config without timer or interrupt devices and with every extension off except the
+four that Airbender's instructions need: M, Zicsr, Zimop, Zbkb (`tools/sail/README.md`). Everything
+Airbender does differently from that model is in this file, marked `-- Airbender:`, following Airbender's ISA table
+and decoder (as cited in `Machine/RV32.lean`).
 Airbender's instruction formats are our own table `RV.decode`; their effect is Sail's `execute`. The machine adds one
 thing Sail does not have: the program's input (Airbender's non-determinism source, CSR `0x7c0`): the words not yet read
 (a list; a read with none left has no next state).
@@ -70,8 +69,9 @@ def Configured (g : RV.RomGeometry) (σ : SailState) : Prop :=
 
 /-! ## The Sail model as generated
 
-`tools/sail/config/airbender-base.json` switches these extensions off. Airbender has none of them; the ones marked (*)
-would otherwise re-decode instructions Airbender runs as plain RV32I. Checked here against the generated model. -/
+Step 1 of `audit-verify.sh` switches every extension off except M, Zicsr, Zimop and Zbkb. Of those it
+switches off, these would change instructions that Airbender runs; the ones marked (*) would re-decode instructions
+Airbender runs as plain RV32I. Checked here against the generated model. -/
 theorem sail_extensions_off :
     hartSupports .Ext_Zihintntl = false ∧   -- (*) `add x0, x0, x2..x5` would be an NTL hint
     hartSupports .Ext_Zicbop = false ∧      -- (*) `ori x0, rs1, imm` would be a prefetch
@@ -101,37 +101,44 @@ def mopOfIndex : BitVec 3 → Option RV.FieldOp
 
 /-- `csrrw rd, csr, rs1` in Sail's vocabulary. -/
 noncomputable def csrToSail (csr : BitVec 12) (rs1 rd : RV.Reg) : instruction :=
-  .CSRReg (csr, .Regidx rs1, .Regidx rd, .CSRRW)
+  .Make_instruction_C (.CSRReg (csr, .Regidx rs1, .Regidx rd, .CSRRW))
 
 /-- Our instructions (`Machine/RV32.lean`) in Sail's vocabulary. Immediates: Sail keeps the encoded bits, we keep
-the decoded value, so `toSail` takes the encoded bits back out. -/
+the decoded value, so `toSail` takes the encoded bits back out. The generated model groups Sail's instructions by
+their first letter: `UTYPE` is `.Make_instruction_U (.UTYPE …)`. -/
 noncomputable def toSail : RV.Instr → instruction
-  | .lui rd imm              => .UTYPE (imm.extractLsb' 12 20, .Regidx rd, .LUI)
-  | .auipc rd imm            => .UTYPE (imm.extractLsb' 12 20, .Regidx rd, .AUIPC)
-  | .jal rd offset           => .JAL (offset.extractLsb' 0 21, .Regidx rd)
-  | .jalr rd rs1 offset      => .JALR (offset.extractLsb' 0 12, .Regidx rs1, .Regidx rd)
-  | .branch cond rs1 rs2 offset => .BTYPE (offset.extractLsb' 0 13, .Regidx rs2, .Regidx rs1, sailBranchOp cond)
+  | .lui rd imm              => .Make_instruction_U (.UTYPE (imm.extractLsb' 12 20, .Regidx rd, .LUI))
+  | .auipc rd imm            => .Make_instruction_U (.UTYPE (imm.extractLsb' 12 20, .Regidx rd, .AUIPC))
+  | .jal rd offset           => .Make_instruction_J (.JAL (offset.extractLsb' 0 21, .Regidx rd))
+  | .jalr rd rs1 offset      => .Make_instruction_J (.JALR (offset.extractLsb' 0 12, .Regidx rs1, .Regidx rd))
+  | .branch cond rs1 rs2 offset =>
+      .Make_instruction_B (.BTYPE (offset.extractLsb' 0 13, .Regidx rs2, .Regidx rs1, sailBranchOp cond))
   | .load numBytes signed rd rs1 offset =>
-      .LOAD (offset.extractLsb' 0 12, .Regidx rs1, .Regidx rd, !signed, numBytes)
-  | .store numBytes rs2 rs1 offset => .STORE (offset.extractLsb' 0 12, .Regidx rs2, .Regidx rs1, numBytes)
-  | .opImm .add rd rs1 imm   => .ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .ADDI)
-  | .opImm .slt rd rs1 imm   => .ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .SLTI)
-  | .opImm .sltu rd rs1 imm  => .ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .SLTIU)
-  | .opImm .xor rd rs1 imm   => .ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .XORI)
-  | .opImm .or rd rs1 imm    => .ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .ORI)
-  | .opImm .and rd rs1 imm   => .ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .ANDI)
-  | .opImm .sll rd rs1 imm   => .SHIFTIOP (imm.extractLsb' 0 6, .Regidx rs1, .Regidx rd, .SLLI)
-  | .opImm .srl rd rs1 imm   => .SHIFTIOP (imm.extractLsb' 0 6, .Regidx rs1, .Regidx rd, .SRLI)
-  | .opImm .sra rd rs1 imm   => .SHIFTIOP (imm.extractLsb' 0 6, .Regidx rs1, .Regidx rd, .SRAI)
-  | .opImm _ _ _ imm         => .ILLEGAL imm                    -- never decoded (no M op takes an immediate)
-  | .op .mul rd rs1 rs2      => .MUL (.Regidx rs2, .Regidx rs1, .Regidx rd, ⟨.Low, .Signed, .Signed⟩)
-  | .op .mulhu rd rs1 rs2    => .MUL (.Regidx rs2, .Regidx rs1, .Regidx rd, ⟨.High, .Unsigned, .Unsigned⟩)
-  | .op .divu rd rs1 rs2     => .DIV (.Regidx rs2, .Regidx rs1, .Regidx rd, true)
-  | .op .remu rd rs1 rs2     => .REM (.Regidx rs2, .Regidx rs1, .Regidx rd, true)
-  | .op op rd rs1 rs2        => .RTYPE (.Regidx rs2, .Regidx rs1, .Regidx rd, sailAluOp op)
-  | .mop op rd rs1 rs2       => .ZIMOP_MOP_RR (mopIndex op, .Regidx rs2, .Regidx rs1, .Regidx rd)
-  | .rev8 rd rs1             => .REV8 (.Regidx rs1, .Regidx rd)
-  | .xorRot n rd rs1         => .ZIMOP_MOP_R (n, .Regidx rs1, .Regidx rd)
+      .Make_instruction_L (.LOAD (offset.extractLsb' 0 12, .Regidx rs1, .Regidx rd, !signed, numBytes))
+  | .store numBytes rs2 rs1 offset =>
+      .Make_instruction_S (.STORE (offset.extractLsb' 0 12, .Regidx rs2, .Regidx rs1, numBytes))
+  | .opImm .add rd rs1 imm   => .Make_instruction_I (.ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .ADDI))
+  | .opImm .slt rd rs1 imm   => .Make_instruction_I (.ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .SLTI))
+  | .opImm .sltu rd rs1 imm  => .Make_instruction_I (.ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .SLTIU))
+  | .opImm .xor rd rs1 imm   => .Make_instruction_I (.ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .XORI))
+  | .opImm .or rd rs1 imm    => .Make_instruction_I (.ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .ORI))
+  | .opImm .and rd rs1 imm   => .Make_instruction_I (.ITYPE (imm.extractLsb' 0 12, .Regidx rs1, .Regidx rd, .ANDI))
+  | .opImm .sll rd rs1 imm   => .Make_instruction_S (.SHIFTIOP (imm.extractLsb' 0 6, .Regidx rs1, .Regidx rd, .SLLI))
+  | .opImm .srl rd rs1 imm   => .Make_instruction_S (.SHIFTIOP (imm.extractLsb' 0 6, .Regidx rs1, .Regidx rd, .SRLI))
+  | .opImm .sra rd rs1 imm   => .Make_instruction_S (.SHIFTIOP (imm.extractLsb' 0 6, .Regidx rs1, .Regidx rd, .SRAI))
+  | .opImm _ _ _ imm =>  -- never decoded (no M op takes an immediate)
+      .Make_instruction_I (.ILLEGAL imm)
+  | .op .mul rd rs1 rs2 =>
+      .Make_instruction_M (.MUL (.Regidx rs2, .Regidx rs1, .Regidx rd, ⟨.Low, .Signed, .Signed⟩))
+  | .op .mulhu rd rs1 rs2 =>
+      .Make_instruction_M (.MUL (.Regidx rs2, .Regidx rs1, .Regidx rd, ⟨.High, .Unsigned, .Unsigned⟩))
+  | .op .divu rd rs1 rs2     => .Make_instruction_D (.DIV (.Regidx rs2, .Regidx rs1, .Regidx rd, true))
+  | .op .remu rd rs1 rs2     => .Make_instruction_R (.REM (.Regidx rs2, .Regidx rs1, .Regidx rd, true))
+  | .op op rd rs1 rs2        => .Make_instruction_R (.RTYPE (.Regidx rs2, .Regidx rs1, .Regidx rd, sailAluOp op))
+  | .mop op rd rs1 rs2 =>
+      .Make_instruction_Z (.ZIMOP_MOP_RR (mopIndex op, .Regidx rs2, .Regidx rs1, .Regidx rd))
+  | .rev8 rd rs1             => .Make_instruction_R (.REV8 (.Regidx rs1, .Regidx rd))
+  | .xorRot n rd rs1         => .Make_instruction_Z (.ZIMOP_MOP_R (n, .Regidx rs1, .Regidx rd))
   | .inputRead rd            => csrToSail 0x7c0 0 rd
   | .inputWrite src          => csrToSail 0x7c0 src 0
   | .delegate k              => csrToSail k.csr 0 0
@@ -155,13 +162,17 @@ noncomputable def nonDeterminism (next : BitVec 32) (rs1 rd : regidx) : SailM Ex
 `mop.r.N` and CSR 0x7c0. -/
 noncomputable def execute (next : BitVec 32) (instr : instruction) : SailM ExecutionResult :=
   match instr with
-  | .CSRReg (csr, rs1, rd, .CSRRW) =>                  -- Airbender: CSR 0x7c0 is the non-determinism source
-      if csr == 0x7c0 then nonDeterminism next rs1 rd   --   (`nonDeterminism`; Sail: illegal)
+  -- Airbender: CSR 0x7c0 is the non-determinism source (`nonDeterminism`; Sail: illegal)
+  | .Make_instruction_C (.CSRReg (csr, rs1, rd, .CSRRW)) =>
+      if csr == 0x7c0 then nonDeterminism next rs1 rd
       else SailRV32.Functions.execute instr
-  | .LOAD (_, _, rd, _, _) => if rd == zreg then pure RETIRE_SUCCESS  -- Airbender: a load into x0 only
-                              else SailRV32.Functions.execute instr   --   advances the PC (no memory access)
-  | .ZIMOP_MOP_RR (n, rs2, rs1, rd) =>                 -- Airbender: `mop.rr.0 … 4` are field operations
-      match mopOfIndex n with                          --   (`RV.mopVal`; Sail's Zimop writes 0)
+  -- Airbender: a load into x0 only advances the PC (no memory access)
+  | .Make_instruction_L (.LOAD (_, _, rd, _, _)) =>
+      if rd == zreg then pure RETIRE_SUCCESS
+      else SailRV32.Functions.execute instr
+  -- Airbender: `mop.rr.0 … 4` are field operations (`RV.mopVal`; Sail's Zimop writes 0)
+  | .Make_instruction_Z (.ZIMOP_MOP_RR (n, rs2, rs1, rd)) =>
+      match mopOfIndex n with
       | some op => do
           let a ← rX_bits rs1
           let b ← rX_bits rs2
@@ -169,8 +180,9 @@ noncomputable def execute (next : BitVec 32) (instr : instruction) : SailM Execu
           wX_bits rd (RV.mopVal op a b old)
           pure RETIRE_SUCCESS
       | none => SailRV32.Functions.execute instr
-  | .ZIMOP_MOP_R (n, rs1, rd) => do                    -- Airbender: `mop.r.N` is `rd := (rd ^^^ rs1)` rotated right
-      let a ← rX_bits rs1                              --   by N (`RV.Instr.xorRot`; Sail's Zimop writes 0)
+  -- Airbender: `mop.r.N` is `rd := (rd ^^^ rs1)` rotated right by N (`RV.Instr.xorRot`; Sail's Zimop writes 0)
+  | .Make_instruction_Z (.ZIMOP_MOP_R (n, rs1, rd)) => do
+      let a ← rX_bits rs1
       let old ← rX_bits rd
       wX_bits rd ((old ^^^ a).rotateRight n.toNat)
       pure RETIRE_SUCCESS

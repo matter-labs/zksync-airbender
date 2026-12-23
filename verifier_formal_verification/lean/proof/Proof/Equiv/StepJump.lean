@@ -24,7 +24,7 @@ theorem kind_jal (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4 = 
   simp only [Option.map_some, Option.some.injEq] at ht; subst ht
   have hp := set1_PC σ (σ.regs .PC + 4) h.2.1
   have hn : (σ.set .nextPC (σ.regs .PC + 4)).regs .nextPC = s.pc + 4 := by rw [set_regs_self, h.2.1]
-  have e := exec_jal (next := next) (σ.set .nextPC (σ.regs .PC + 4)) (sys_set h.1 .nextPC _ rfl) rd x (by rw [hp]; exact hT)
+  have e := exec_jal (next := next) (σ.set .nextPC (σ.regs .PC + 4)) rd x (by rw [hp]; exact hT)
   rw [hp, hn] at e
   exact step_jump h ha h2 _ hdec rd _ _ hT e
 
@@ -56,12 +56,12 @@ theorem kind_branch (h : Airbender.AgreeSail s σ) (ha : (σ.regs .PC).toNat % 4
   · simp only [hc, ↓reduceIte] at ht
     split_ifs at ht with hT
     simp only [Option.some.injEq] at ht; subst ht
-    have e := exec_branch (next := next) (σ.set .nextPC (σ.regs .PC + 4)) (sys_set h.1 .nextPC _ rfl) c rs1 rs2 x
+    have e := exec_branch (next := next) (σ.set .nextPC (σ.regs .PC + 4)) c rs1 rs2 x
       (by rw [h1, h2', hp]; intro; exact hT)
     rw [h1, h2', hp] at e; simp only [hc, ↓reduceIte] at e
     exact step_goto h ha h2 _ hdec _ hT e
   · simp only [hc, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at ht; subst ht
-    have e := exec_branch (next := next) (σ.set .nextPC (σ.regs .PC + 4)) (sys_set h.1 .nextPC _ rfl) c rs1 rs2 x
+    have e := exec_branch (next := next) (σ.set .nextPC (σ.regs .PC + 4)) c rs1 rs2 x
       (by rw [h1, h2']; intro hc'; exact absurd hc' hc)
     rw [h1, h2'] at e; simp only [hc, Bool.false_eq_true, ↓reduceIte] at e
     exact step_next h ha h2 _ hdec e

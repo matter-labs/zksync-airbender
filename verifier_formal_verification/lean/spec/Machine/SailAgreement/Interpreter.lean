@@ -7,8 +7,8 @@ The Airbender machine runs the generated model with `runSail` (`Machine.lean`). 
 (`tools/sail/README.md`). The claims below carry every successful `runSail` run, and every finite machine run, to
 lean-sail's interpreter.
 
-Each `Prop` below without parameters is a claim (`safety/SpecClaims.lean` says exactly what a claim is): the build
-fails unless a theorem of `proof/` states it exactly (`safety/LakeRules/ClaimsToProofs.lean`). -/
+Each `Prop` below without parameters is a claim (`comparator/Challenge.lean` says exactly what a claim is): the build
+and the audit fail unless a theorem of `proof/` states it exactly. -/
 
 open Sail Sail.ArchSem SailRV32 Machine
 

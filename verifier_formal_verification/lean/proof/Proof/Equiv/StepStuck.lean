@@ -23,7 +23,6 @@ theorem airbender_stuck {T : RV.State .regular} {m : Airbender.Machine} (h : Air
     simp only [hpc, fetch_rom_read hA hrom, hw, show RV.decode 0xc0001073#32 = none by decide +kernel]
     split_ifs <;> rfl
   have hf := fetch_rom m.sail hA.1 (by rw [hpc]; exact ha) (by rw [hpc]; simp only [Airbender.RAM_START]; exact hrom)
-    (by rw [hrd]; decide)
   unfold Airbender.step
   rw [hdel]
   dsimp only

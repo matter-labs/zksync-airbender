@@ -18,7 +18,8 @@ theorem dec_csrrw00 (w : BitVec 32) (σ : SailState) (hs : Airbender.Configured 
   walk_decoder hs
   rw [Proof.runF_pure]
   bits_lsb
-  simp only [Airbender.csrToSail, EStateM.Result.ok.injEq, instruction.CSRReg.injEq, Prod.mk.injEq, and_true]
+  simp only [Airbender.csrToSail, EStateM.Result.ok.injEq, instruction.Make_instruction_C.injEq,
+    instruction_C.CSRReg.injEq, Prod.mk.injEq, and_true]
   and_intros
   · apply BitVec.eq_of_getElem_eq; intro i hi
     rename_i hb

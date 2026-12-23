@@ -3,19 +3,25 @@
 PoC: verify the *exact* RV32IM bytes that rustc emits for small Airbender-style Rust programs against succinct
 Lean specs.
 
-**Check everything:** `./verify.sh` (rebuilds both binaries, checks the Lean copies and every generated file, builds
-the spec, all proofs and `lean/safety/` in one `lake build`: every claim of the spec proven with the standard axioms,
-the spec/proof split enforced; checks the module budget). `./independent-verify.sh`: the occasional second opinion
-(`lake comparator` with external kernels), by hand.
+**Two checks:**
+- `./audit-verify.sh` — the audit: generates the Sail model, checks that the Lean images are the committed binaries,
+  then runs `lake comparator`, which checks that every claim of the spec (25) is proven (Lean's kernel and four external
+  kernels). About 25 min; the first run also installs the Sail compiler (12 min). Needs opam, z3, cmake and jq. To trust
+  the result a reader reads that script, `lean/comparator/DumpImage.lean`, `lean/comparator/config.json`,
+  `lean/comparator/Challenge.lean`, `lean/spec/` and the build's settings (`lean/lakefile.toml`, `lean/lean-toolchain`),
+  and nothing else.
+- `./dev-build.sh` — the fast everyday check, which predicts the audit: rebuilds both binaries, checks the Lean
+  copies and every generated file, builds the spec, all proofs and the fast rules of `lean/dev/` in one `lake build`,
+  runs the tests (`lake test`) and checks the module budget. Not audited.
 
-**Needs:** elan (Lean), rustup (cargo), python3 and git. On a fresh clone `verify.sh` also generates the Sail model
-(`tools/sail/regen.sh`: not committed, 50 MB), which needs z3 and opam; it stops with a message if one is missing. The
-first run is long (it builds the Sail compiler and the model, compiles the Mathlib modules we import, checks every
-proof); later runs redo only what changed. `verify.sh` prints the time of each step at the end.
+**Needs:** elan (Lean), rustup (cargo), python3 and git. On a fresh clone `dev-build.sh` also generates the Sail model
+(step 1 of `audit-verify.sh`; the model is not committed), which needs z3, opam, cmake and jq. The first run is long
+(it installs the Sail compiler, generates the model, compiles the Mathlib modules we import, checks every proof);
+later runs redo only what changed. `dev-build.sh` prints the time of each step at the end.
 
 **Known limitation:** the rebuilt demo binaries equal the committed ones only in some checkout folders. cargo's crate
 ids include the absolute path of the repository's crates the demo uses (`riscv_common`, `blake2s_u32`), and the order
-of a few functions in the binary follows those ids; in another folder `verify.sh` can stop at step 1 with different
+of a few functions in the binary follows those ids; in another folder `dev-build.sh` can stop at step 1 with different
 bytes of the same size. The proofs are about the committed bytes and are not affected.
 
 The guest is built twice (`demo/build.sh`): `demo/build/app_mop.bin` (cargo features `mop`: BabyBear ops via Airbender's
@@ -34,21 +40,26 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   `Machine.SailAgreement` (our machine = the official Sail model; the only part that needs the generated Sail model),
   `Protocol`, `Fields`.
 - `lean/proof/` — everything else, kernel-checked, not meant to be read (`Proof.*`), and its generators (`proof/gen/`).
-- `lean/safety/` — what a reader must trust and what a claim of the spec is (`SpecClaims.lean`), the rules that
-  enforce the spec/proof split, one small file each (`LakeRules/`, listed in `LakeRules.lean`); built by `lake build`.
-  And the generator of `lake comparator`'s files (`gen/`).
-- `lean/generated/` — generated data: `verifier-binaries/` (the images as Lean), `expected-outputs/` (the known
-  answers of `spec/Machine/Checks.lean`, printed by `tools/kat` from Airbender's Rust), `sail-rv32/` (the Sail
-  model) and `comparator/` (`lake comparator`'s files, not committed).
-- `demo/` — the guest; `tools/` — Sail regeneration (`tools/sail/`) and the known-answer harness (`tools/kat/`: the
-  protocol's, and `cargo run -- expected` for `expected-outputs/`).
+- `lean/comparator/` — the audit's three files: `config.json` (the theorems checked, the axioms allowed, the
+  kernels), `Challenge.lean` (the rule that states every claim of the spec as a theorem without a proof),
+  `Solution.lean` (the proofs, not read) and `DumpImage.lean` (writes an image's bytes back out, for the audit).
+- `lean/test/` — test vectors, not audited: 26 known answers, most of them from Airbender's Rust, for the hand-written
+  spec, each stated (`Test/Machine/`, `Test/Fields/`, `Test/Protocol/`) and proven by evaluation in the kernel
+  (`Test/Proof/`). `lake test` builds them, and fails if one is not proven (`Test.lean`); `lake build` and the audit
+  do not.
+- `lean/dev/` — development tooling, not audited: the fast rules of `dev-build.sh` (`LakeRules/`), the module
+  budget, and the tests of the rules.
+- `lean/generated/` — generated data: `verifier-binaries/` (the images as Lean), `expected-outputs/` (data of the tests:
+  the known answers of `test/Test/Machine/Checks.lean`, printed by `tools/kat` from Airbender's Rust); not committed:
+  `SailRV32/` (the Sail model, as the Sail compiler writes it) and `sail-riscv/` (the official release it is generated
+  from).
+- `demo/` — the guest; `tools/` — the Sail model's config and pins (`tools/sail/`) and the known-answer harness
+  (`tools/kat/`: the protocol's, and `cargo run -- expected` for `expected-outputs/`).
 
 ## What a human reads (`lean/spec/`, ~200 lines)
-- `lean/safety/SpecClaims.lean` — what a reader of the spec must trust (the libraries, the Sail model, the images,
-  the transcriptions), with the lists the rules read (`Trust.trustedLibraries`, `specModules`), and what a claim is
-  (`notClaims`, `appliedClaims`); `lean/safety/LakeRules.lean` — the rules (a broken one fails `lake build`), one file
-  each in `lean/safety/LakeRules/`, among them `ClaimsToProofs.lean`: `proof/` proves every claim of the spec with the
-  standard axioms only.
+- `audit-verify.sh` (outside `spec/`), its header — what a reader of the spec must trust (the libraries, the Sail
+  model, the binaries, the transcriptions); `lean/comparator/Challenge.lean` — what a claim is: every constant of
+  `spec/` whose type is `Prop`.
 - `Machine/State.lean` — the ROM geometry (2^22-byte ROM, or 2^19 for the L1 wrap) and the machine state of each
   (registers, PC, the ROM image (fetches, and LOADs below `ROM_END`), RAM (with shadow RAM below `ROM_END`, reached
   only by delegations), the non-determinism input). The program theorems are for the regular geometry; the
@@ -66,7 +77,7 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
 - `Machine/RV32.lean` — the machine: RV32IM as Airbender runs it (decoder from the encoding tables, one line of
   behaviour per instruction, memory map, the input read `csrrw rd, 0x7c0, x0` from a list of input words; anything
   else has no next state = unprovable).
-- `Machine/Call.lean` — what "this code implements a function" means (RISC-V calling convention).
+- `Machine/Call.lean` — the register names of the RISC-V calling convention.
 - `Machine/Spec.lean`, `Machine/SpecPoly.lean`, `Machine/SpecExt4.lean` — what the program should compute
   (`combine x = 3x + 1`, a polynomial over Mersenne31, a polynomial over BabyBear's `F[w]/(w⁴ - 11)`), and
   `Machine/SpecBlake.lean` (Blake2s compression, RFC 7693, 7 rounds), `Machine/SpecFS.lean` (the challenge and the
@@ -79,32 +90,41 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   `ProgramCorrectMop` combine them (both proven).
 - `Machine/Vectors.lean` — the standards' test vectors: Blake2s (RFC 7693) and Keccak-f[1600] give the published
   results, and the Keccak slot map matches Airbender's table (proven by evaluation).
-- `Machine/Checks.lean` — known answers from Airbender's VM (`lean/generated/expected-outputs/`): runs of both images
-  on four inputs (outputs; stuck on a wrong claim, a wrong root, a 33-level path) and of each delegation.
 - `Machine/SailAgreement/Airbender.lean` — the Airbender machine as the official Sail RISC-V model plus a short list of
-  changes, each marked `-- Airbender:` (needs the generated Sail model, `tools/sail/regen.sh`).
+  changes, each marked `-- Airbender:` (needs the generated Sail model, `tools/sail/README.md`).
 - `Machine/SailAgreement/Interpreter.lean` — `runSail` (`Machine/SailAgreement/Machine.lean`, the kernel-evaluable
   interpreter the machine uses) against lean-sail's own `interpretSailEffects`: every `runSail` run and every machine
   run is one under lean-sail's interpreter (`RunSailSimulationClaim`, `MachineRunIsSequentialClaim`).
 - `Machine/SailAgreement/Theorems.lean` — our spec = Sail: `DecodeIsSail`, `StepIsAirbender`, and `ProgramCorrect`
   on the Airbender machine itself.
-- `Protocol.lean`, `Protocol/` — the verifier algorithms of the protocol appendix as the code runs them (behaviour
-  only, no soundness), for both protocols, to check the RISC-V verifier binaries (Algorithm 1a) and the L1 verifier
-  (Algorithm 1b) against: a `ProvingPath` is one proving path (field, proof encoding, Fiat–Shamir transcript: BabyBear with
+- `Protocol.lean`, `Protocol/` — the verifier algorithms of the protocol appendix as the code runs them (behaviour only,
+  no soundness), for both protocols, to check the RISC-V verifier binaries (Algorithm 1a) and the L1 verifier (Algorithm
+  1b) against: a `ProvingPath` is one proving path (field, proof encoding, Fiat–Shamir transcript: BabyBear with
   Blake2s, Proth120 with Keccak256, the compression or permutation a parameter); an algorithm is a `Verifier path` that
-  reads the proof, keeps the transcript and rejects at an appendix step, one line per step. Where the code differs
-  from the appendix the Lean follows the code (`-- code:`). So far Algorithms 1b (TerminalStatement,
-  with Algorithm 3b an argument), 8 (CloseMemory) and 9 (UpdateProgramHistory). `Protocol/Checks/`: known answers from the pinned code (printed by
-  `tools/kat/`, a standalone cargo project run by hand, not by `verify.sh`) and standard hashes, by evaluation.
+  reads the proof, keeps the transcript and rejects at an appendix step, one line per step. Where the code differs from
+  the appendix the Lean follows the code (`-- code:`). So far Algorithms 1b (TerminalStatement, with Algorithm 3b an
+  argument), 8 (CloseMemory) and 9 (UpdateProgramHistory).
 - `Fields.lean`, `Fields/` (library `Fields`, imports only Mathlib) — the protocol's two fields as Mathlib `Field`s,
   so the protocol spec is stated over a standard field: `Fields/BabyBear/Defs.lean` (BabyBear's quartic extension
   `E4`, its operations, the inverse by the tower `F[α][β]`), `Fields/Proth120/Defs.lean` (`q = 7·2^120 + 1`), and the
-  `Field`s `Fields/BabyBear.lean`, `Fields/Proth120.lean`, whose operations evaluate fast in the kernel
-  (`Fields/Checks.lean`). The field laws are claims (`E4.FieldLaws`, `QPrime`), proven in `lean/proof/Proof/Fields/`
+  `Field`s `Fields/BabyBear.lean`, `Fields/Proth120.lean`, whose operations evaluate fast in the kernel.
+  The field laws are claims (`E4.FieldLaws`, `QPrime`), proven in `lean/proof/Proof/Fields/`
   (primality by Lucas, 11 and -11 non-squares); what needs a field takes them as an ordinary argument
-  (`laws : E4.FieldLaws`, `qPrime : QPrime`), and the known answers hold for any (`∀ laws : E4.FieldLaws, …`).
+  (`laws : E4.FieldLaws`, `qPrime : QPrime`).
 - `lean/generated/verifier-binaries/Image.lean`, `ImageMop.lean` — generated byte copies of `demo/build/app.bin`,
-  `demo/build/app_mop.bin` + symbol addresses (checked by `verify.sh`).
+  `demo/build/app_mop.bin` + symbol addresses (checked by `dev-build.sh`).
+
+## The tests (`lean/test/`, not audited)
+A double check of the spec for whoever changes it; someone who has reviewed `lean/spec/` does not need them.
+- `Test/Machine/Checks.lean` — known answers from Airbender's VM (`lean/generated/expected-outputs/`): runs of both
+  images on four inputs (outputs; stuck on a wrong claim, a wrong root, a 33-level path) and of each delegation.
+- `Test/Fields/Checks.lean` — the fields' operations on sample values, through their Mathlib `Field`s.
+- `Test/Protocol/` — known answers for the protocol's algorithms from the pinned code (printed by `tools/kat/`, a
+  standalone cargo project; this part is run by hand, not by `dev-build.sh`) and standard hashes. They hold for any
+  proof of the field laws (`∀ laws : E4.FieldLaws, …`).
+- `Test/Proof/` — their proofs: `Machine/`, corollaries of the final theorems and the delegation runs, the values by
+  evaluation in the kernel (Ext4 through the computable `Fields.BabyBear.E4`, `E4.lean`); `Fields/` and `Protocol/`,
+  by evaluation in the kernel.
 
 ## Everything else (`lean/proof/`, kernel-checked, not meant to be read)
 - `Proof/Sym/` — a verified symbolic executor for straight-line code (value DAG, soundness, side-condition checker,
@@ -123,30 +143,25 @@ input; the verifier's two-to-one Blake2s hash) — a wrong root fails the run.
   `Equiv/MemLemmas.lean` evaluates the memory map, one case per geometry).
 - `Proof/Deleg/` — the delegation runs (`Machine/DelegationRuns.lean`): Blake2s rounds and `G` by induction over the
   calls; Keccak through a slot view of the 31 lanes, one lemma per call kind, five stages per round.
-- `Proof/Checks/` — the known answers of `Machine/Checks.lean`: corollaries of the final theorems and the delegation
-  runs, the values by evaluation in the kernel (Ext4 through the computable `Fields.BabyBear.E4`, `E4.lean`).
 - `Proof/Sail/` — the official Sail RISC-V model route (Airbender config, oracle evaluator, `kernel_rfl`).
 - `Proof/Equiv/` — our spec ⇔ Sail: decoder walk, symbolic Sail runner (`sail_run`), per-layer memory lemmas,
   per-instruction execute lemmas, `StepIsAirbender`, final transfer (`Final.lean`).
-- `Proof/Fields/`, `Proof/Protocol/Checks/` — the field laws of `lean/spec/Fields/`, and the known answers of
-  `lean/spec/Fields/Checks.lean` and `lean/spec/Protocol/Checks/` (by evaluation in the kernel).
+- `Proof/Fields/` — the field laws of `lean/spec/Fields/`.
 
 ## Other
 - `demo/` — Airbender-style no_std guest, build flags, `build.sh` (deterministic).
-- `lean/safety/` — `SpecClaims.lean`, `LakeRules.lean` and `LakeRules/` (above; library `Safety`, a default target);
-  `lean/test_lake_rules.sh` (by hand, after an edit under `lean/safety/`) checks that the rules reject cheating;
-  `gen/comparator.sh` writes `lake comparator`'s files to `lean/generated/comparator/` (`independent-verify.sh` runs
-  it; not committed): `Challenge.lean` (each claim's statement, `sorry` for the proof, from a run that loads the spec
-  only), `Solution.lean` (each claim proven by its theorem of `proof/`) and `comparator.json`.
-- `tools/sail/` — scripts and pins to regenerate the Sail RV32 Lean model; `tools/sail/fetch-lean-sail.sh` fetches the
-  pinned lean-sail library (no upstream licence, so never committed; `verify.sh` runs it). The generated model
-  (`lean/generated/sail-rv32/SailRV32/`, ~52 MB) is gitignored: never commit it or any other large/generated data
-  (this is a public repo; see `LOG.txt`).
-- `tools/kat/` — known answers for `lean/spec/Protocol/Checks/` from the pinned crates (`cargo run`, by hand).
-- `independent-verify.sh` — `lake comparator` on every claim with Lean's kernel and four external kernels (~13 min); by
-  hand, rarely.
-- `lean/check.sh` — build Lean modules under the project limits (60 s, 4 GB).
-- `lean/module_budget.py` — `verify.sh`: every module compiles in at most 30 s of CPU, scaled by the CPU time of
-  `lean/budget_calibration.lean`; and the report of unused declarations of `proof/` (`lean/budget_unused.lean`), in
-  `lean/.lake/unused-proofs.txt`.
+- `lean/dev/LakeRules.lean` and `lean/dev/LakeRules/` — the fast rules, one small file each (library `LakeRules`, a
+  default target; a broken rule fails `lake build`): every claim named in `config.json` and proven with the standard
+  axioms, `spec/` imports only the spec and the trusted libraries, no added axiom or unsafe code, every file a
+  `module`. `lean/dev/test_lake_rules.sh` (by hand, after an edit under `lean/comparator/` or `lean/dev/LakeRules/`)
+  checks that the build rejects cheating.
+- `tools/sail/` — the config and pins of the Sail RV32 Lean model, which step 1 of `audit-verify.sh` generates. The
+  lean-sail library it needs is a Lake dependency, pinned by tag in the model's own lakefile (no upstream licence,
+  so never committed). The generated model (`lean/generated/SailRV32/`) is gitignored: never commit it or
+  any other large/generated data (this is a public repo; see `LOG.txt`).
+- `tools/kat/` — known answers for `lean/test/Test/Protocol/` from the pinned crates (`cargo run`, by hand).
+- `lean/dev/check.sh` — build Lean modules under the project limits (60 s, 4 GB).
+- `lean/dev/module_budget.py` — `dev-build.sh`: every module compiles in at most 30 s of CPU, scaled by the CPU time
+  of `lean/dev/budget_calibration.lean`; and the report of unused declarations of `proof/`
+  (`lean/dev/budget_unused.lean`), in `lean/.lake/unused-proofs.txt`.
 - `LOG.txt` — PLAN / TODO / DONE (pick up work from here). `docs/` — design notes.

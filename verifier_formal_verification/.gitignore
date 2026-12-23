@@ -1,5 +1,7 @@
 **/target/
 lean/.lake/
+# written by Lake on the first build from the tags in lean/lakefile.toml: the pins are those tags
+lean/lake-manifest.json
 lean/**/.lake/
 *.olean
 *.ilean
@@ -7,10 +9,10 @@ demo/build/*.elf
 demo/build/sail-work/
 .claude/
 demo/build/*.log
-# Generated Sail RV32 model (~52 MB): never commit; regenerate with tools/sail/regen.sh
-lean/generated/sail-rv32/SailRV32/
-lean/generated/sail-rv32/SailRV32.lean
-# lean-sail has no licence upstream: never commit it; tools/sail/fetch-lean-sail.sh fetches the pinned commit
-lean/generated/sail-rv32/lean-sail/
-# lake comparator's files (lean/safety/gen/comparator.sh, independent-verify.sh): never commit
-lean/generated/comparator/
+# The generated Sail RV32 model (the Sail compiler's whole output folder) and the sail-riscv release it is
+# generated from: never commit
+lean/generated/SailRV32/
+lean/generated/sail-riscv/
+lean/generated/sail-build/
+lean/generated/stock.json
+lean/generated/airbender.json

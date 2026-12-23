@@ -8,9 +8,10 @@ they are about. Sail's reset succeeds in machine mode; where Airbender gives an 
 gives meaning to a trapping instruction; and one step of the machine on representative words: from the reset state
 with the word at address 0 and `a0 = 0x400004` (in RAM), the next PC, or `none` (no step).
 
-Each `Prop` below without parameters is a claim, and so is `MachineChecks .regular` (`safety/SpecClaims.lean` says
-exactly what a claim is): the build fails unless a theorem of `proof/` states it exactly
-(`safety/LakeRules/ClaimsToProofs.lean`). -/
+Each `Prop` below without parameters is a claim (`comparator/Challenge.lean` says exactly what a claim is): the build
+and the audit fail unless a theorem of `proof/` states it exactly. `MachineChecks` takes a
+parameter, so it is not a claim itself: it is proven as a part of `ProgramCorrect` and `ProgramCorrectMop`
+(`Theorems.lean`). -/
 
 open Sail SailRV32 SailRV32.Functions Machine
 
@@ -39,8 +40,8 @@ def MachineChecks (g : RV.RomGeometry) : Prop :=
   (match sailResetRun with | .ok _ _ => true | .error _ _ => false) = true ∧
   ((resetState g).regs .cur_privilege == Privilege.Machine) = true ∧
   -- what Airbender overrides, Sail rejects: `csrrw a0, 0x7c0, x0` (input), `csrrw x0, 0x7c7, x0` (a delegation)
-  sailRejects g (.CSRReg (0x7c0, .Regidx 0, .Regidx 10, .CSRRW)) = true ∧
-  sailRejects g (.CSRReg (0x7c7, .Regidx 0, .Regidx 0, .CSRRW)) = true ∧
+  sailRejects g (.Make_instruction_C (.CSRReg (0x7c0, .Regidx 0, .Regidx 10, .CSRRW))) = true ∧
+  sailRejects g (.Make_instruction_C (.CSRReg (0x7c7, .Regidx 0, .Regidx 0, .CSRRW))) = true ∧
   -- plain RV32IM, and Sail's hint encodings run as plain instructions
   nextPC g 0x00b50533 = some 4 ∧         -- add a0, a0, a1
   nextPC g 0x02b50533 = some 4 ∧         -- mul a0, a0, a1
