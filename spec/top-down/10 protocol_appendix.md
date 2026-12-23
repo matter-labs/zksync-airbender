@@ -1,6 +1,6 @@
 # Appendix — Protocol algorithms and soundness
 
-Implementation reference: `av_gkr_compiler` at [`8c24e61e`](https://github.com/matter-labs/zksync-airbender/commit/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24).
+Implementation reference: `av_gkr_compiler` at [`5b09074d`](https://github.com/matter-labs/zksync-airbender/commit/5b09074d72452a435b9b4b2a31a7a6e5115d4030).
 
 ![Algorithm map of the BabyBear and Proth120 wrapper paths through chunk verification, memory closure and terminal checks](diagrams/10-protocol-map_style-digitakt-pixel-console.svg)
 
@@ -47,7 +47,7 @@ See **Recursion chain** for how one proof feeds into the next.
 > \Pr[\text{PoW check passes}\;\land\;\text{a false algebraic claim is accepted}] \le 2^{-b}\varepsilon
 > $$
 >
-> where $\varepsilon$ bounds the algebraic soundness error of the ensuing protocol step, conditioned on the preceding transcript and no earlier soundness failure. The protocol analyses below determine $\varepsilon$, including sampling bias through $\mu$ and any permitted adaptive continuation. For BabyBear, Algorithm 10, step 5 selects PoW thresholds using $F=123$. It remains to show that these thresholds meet their target for the protected tests with $-\log_2\mu\approx121.66$ and the corresponding algebraic degrees. Composition accounts for all such rounds, adversarial attempts, and earlier soundness failures. A Fiat–Shamir soundness reduction in the random-oracle model remains to be established.
+> where $\varepsilon$ bounds the algebraic soundness error of the ensuing protocol step, conditioned on the preceding transcript and no earlier soundness failure. The protocol analyses below determine $\varepsilon$, including sampling bias through $\mu$ and any permitted adaptive continuation. Algorithm 10, step 5 selects the lookup-PoW threshold using $\mu$ and the base list-size bound. It remains to show that the PoW thresholds meet their targets for the protected tests with their corresponding algebraic degrees. Composition must account for all such rounds, adversarial attempts, and earlier soundness failures. A Fiat–Shamir soundness reduction in the random-oracle model remains to be established.
 
 ---
 
@@ -63,7 +63,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > - $\mathrm{profile}\in\{\mathrm{unrolled},\mathrm{unified}\}$. Unrolled uses separate instruction-family circuits; unified uses one combined instruction-family circuit (delegation circuits stay separate).
 > - $\mathrm{history\text{-}mode}\in\{\mathrm{base},\mathrm{continuation}\}$. Base starts a new program-history chain and is meant for proving application execution; continuation validates and continues an incoming chain and is meant for proving recursive Verifier execution.
-> - $\mathrm{commitment\text{-}config}\in\{\mathrm{separate},\ (\mathrm{merged}\text{ or }\mathrm{merged\text{-}feeder})\text{ if }\mathrm{profile}=\mathrm{unified}\land\mathrm{history\text{-}mode}=\mathrm{continuation}\}$. Separate uses distinct Merkle trees for each chunk's memory and remaining-witness columns. Merged and merged-feeder commit both column groups under one shared Merkle tree for repeatable and final BabyBear compression, respectively. These options further impose restrictions on the WHIR (Algorithm 7) trace dimensions, LDE ratios, query counts, and PoW grinding difficulties selected for instruction circuits by Algorithm 10.
+> - $\mathrm{commitment\text{-}config}\in\{\mathrm{separate},\ \mathrm{merged}\text{ if }\mathrm{profile}=\mathrm{unified}\land\mathrm{history\text{-}mode}=\mathrm{continuation}\}$. Separate uses distinct Merkle trees for each chunk's memory and remaining-witness columns. Merged commits both column groups under one shared Merkle tree for all three BabyBear compression steps. These options further impose restrictions on the WHIR (Algorithm 7) trace dimensions, LDE ratios, query counts, and PoW grinding difficulties selected for instruction circuits by Algorithm 10.
 > - $\mathrm{opening\text{-}config}\in\{\mathrm{full\text{-}paths},\mathrm{pruned\text{-}paths}\}$. Full-paths sends a complete Merkle path for each opening. Pruned-paths omits sibling hashes that Verifier can reconstruct from other openings in the same tree, in the WHIR rounds specified by Algorithm 7.
 > - $\mathrm{verification}\in\{\mathrm{recursive},\mathrm{terminal}\}$. Recursive forwards the application result and updated history digest in registers to the next layer. Terminal closes recursion by checking the digest against the caller's `ExpectedHistoryDigest`.
 >
@@ -71,7 +71,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > **Protocol**
 >
-> 1. Prover sends `ProgramSetupCaps`, one program-dependent setup cap per instruction family selected by $\mathrm{profile}$ and $\mathrm{history\text{-}mode}$ (Algorithm 10). Each cap jointly commits to that family's committed setup columns, including any program-independent columns grouped with the program-dependent ones. Prover then sends the final RISC-V register values $x_0..x_{31}$ and timestamp limbs, then PC and timestamp limbs. The claimed final state contains 99 raw 32-bit words:
+> 1. Prover sends `ProgramSetupCaps` (each cap containing the 256-bit digests of all nodes at depth 4 of its Merkle tree, or depth 3 for merged commitments), one program-dependent setup cap per instruction family selected by $\mathrm{profile}$ and $\mathrm{history\text{-}mode}$ (Algorithm 10). Each cap jointly commits to that family's committed setup columns, including any program-independent columns grouped with the program-dependent ones. Prover then sends the final RISC-V register values $x_0..x_{31}$ and timestamp limbs, then PC and timestamp limbs. The claimed final state contains 99 raw 32-bit words:
 >
 >    $$
 >    \mathrm{fin}=\bigl((x_j,\mathrm{ts}_{j,\mathrm{lo}},\mathrm{ts}_{j,\mathrm{hi}})_{j=0}^{31},(\mathrm{pc},\mathrm{ts}_{\mathrm{pc},\mathrm{lo}},\mathrm{ts}_{\mathrm{pc},\mathrm{hi}})\bigr).
@@ -105,10 +105,10 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > **Protocol**
 >
-> 1. Prover sends the final register values $x_0,\ldots,x_{31}$ as little-endian 32-bit words, then the register timestamps in the same order and the PC timestamp, followed by the wrapper chunk’s merged memory/witness cap `MemoryCaps` (eight digests, each truncated to 25 bytes as specified in Algorithm 10, step 3). Prover packs the 33 timestamps consecutively as pairs of 19-bit limbs, low then high, with the most significant bit first in each limb. Verifier pads each received cap digest with seven trailing zero bytes, requires the two trailing timestamp padding bits to be zero and uses the hardcoded successful exit PC for the feeder to reconstruct $\mathrm{fin}$ in the 99-word format from Algorithm 1a, step 1.
-> 2. Both parties set the RAM initialization/teardown window identifiers $\mathbf{b}\leftarrow(0,1)$ and take `SetupCaps` to be the Verifier's hardcoded cap. They then initialize $T_{\mathrm{mem{+}}}$ with seed $\mathrm{Keccak256}(\mathrm{fin}\mathbin{\|}\mathbf{b}\mathbin{\|}\mathtt{SetupCaps}\mathbin{\|}\mathtt{MemoryCaps})$, using little-endian 32-bit words for the seed preimage and reversing the bytes within each word of the padded `MemoryCaps` digests.
+> 1. Prover sends the final register values $x_0,\ldots,x_{31}$ as little-endian 32-bit words, then the register timestamps in the same order and the PC timestamp, followed by the wrapper chunk’s merged memory/witness cap `MemoryCaps` (the digests of all 32 nodes at depth 5 of the Merkle tree, each truncated to 25 bytes as specified in Algorithm 10, step 3). Prover packs the 33 timestamps consecutively as pairs of 19-bit limbs, low then high, with the most significant bit first in each limb. Verifier pads each received cap digest with seven trailing zero bytes, requires the two trailing timestamp padding bits to be zero and uses the hardcoded successful exit PC for the feeder to reconstruct $\mathrm{fin}$ in the 99-word format from Algorithm 1a, step 1.
+> 2. Both parties set the RAM initialization/teardown window identifiers $\mathbf{b}\leftarrow(0,1)$ and take `SetupCaps` to be the Verifier’s hardcoded cap (the digests of all 32 nodes at depth 5 of the setup Merkle tree). They then initialize $T_{\mathrm{mem{+}}}$ with seed $\mathrm{Keccak256}(\mathrm{fin}\mathbin{\|}\mathbf{b}\mathbin{\|}\mathtt{SetupCaps}\mathbin{\|}\mathtt{MemoryCaps})$, using little-endian 32-bit words for the seed preimage and reversing the bytes within each word of the padded `MemoryCaps` digests.
 > 3. Prover sends the 64-bit memory/lookup-PoW nonce. Both parties absorb it into $T_{\mathrm{mem{+}}}$ and draw one 256-bit PoW word. Verifier requires the number of leading zero bits to meet the combined memory/lookup-PoW threshold specified in Algorithm 10. Both parties then sample $\mathbf{r}_{\mathrm{mem}}=(r_{\mathrm{mem},0},\ldots,r_{\mathrm{mem},5},r_{\mathrm{mem},\eta})\in E^7$, followed by $\mathbf{r}_{\mathrm{lookup}}=(r_{\mathrm{lookup},\alpha},r_{\mathrm{lookup},\beta})\in E^2$, from subsequent drawn words.
-> 4. Let `SetupFrontierCaps` be the Verifier's hardcoded cap at depth 10, prechecked to hash up to `SetupCaps` (depth 3). Using circuit $C$ from Algorithm 10's terminal-wrapper entry, run $\mathrm{SeededChunk}(C,\mathbf{r}_{\mathrm{mem}},\mathbf{r}_{\mathrm{lookup}},\mathbf{b},(\mathtt{MemoryCaps},\varnothing,\mathtt{SetupFrontierCaps}),T_{\mathrm{mem{+}}})$ (Algorithm 3b), obtaining $(\mathrm{RS}_{\mathrm{chunk}},\mathrm{WS}_{\mathrm{chunk}})$ and $(\mathrm{RS}_{\mathrm{IT}},\mathrm{WS}_{\mathrm{IT}})$, together with the updated $T_{\mathrm{mem{+}}}$.
+> 4. Let `SetupFrontierCaps` be the Verifier's hardcoded cap at depth 10, prechecked to hash up to `SetupCaps` (depth 5). Using circuit $C$ from Algorithm 10's terminal-wrapper entry, run $\mathrm{SeededChunk}(C,\mathbf{r}_{\mathrm{mem}},\mathbf{r}_{\mathrm{lookup}},\mathbf{b},(\mathtt{MemoryCaps},\varnothing,\mathtt{SetupFrontierCaps}),T_{\mathrm{mem{+}}})$ (Algorithm 3b), obtaining $(\mathrm{RS}_{\mathrm{chunk}},\mathrm{WS}_{\mathrm{chunk}})$ and $(\mathrm{RS}_{\mathrm{IT}},\mathrm{WS}_{\mathrm{IT}})$, together with the updated $T_{\mathrm{mem{+}}}$.
 > 5. Run $\mathrm{CloseMemory}(\mathrm{fin},\mathbf{r}_{\mathrm{mem}},\mathrm{RS}_{\mathrm{chunk}}\mathrm{RS}_{\mathrm{IT}},\mathrm{WS}_{\mathrm{chunk}}\mathrm{WS}_{\mathrm{IT}})$ (Algorithm 8).
 > 6. **Terminal checks:** Verifier reads the previous program-history digest $h_{\mathrm{prev}}\leftarrow(x_{18},\ldots,x_{25})$ from $\mathrm{fin}$ and requires $h_{\mathrm{prev}}=\mathtt{ExpectedHistoryDigest}$.
 > 7. On success, Verifier accepts and returns $\mathbf{y}=(x_{10},\ldots,x_{17})$ from $\mathrm{fin}$ to the caller.
@@ -148,7 +148,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >    2. Verifier checks the chunk counts:
 >
 >       - **Standalone IT circuit:** Verifier requires $1\le n \le 8$.
->       - **Unified instruction circuit:** Verifier requires $1\le n_{\mathrm{IT}}\le n$.
+>       - **Unified instruction circuit:** Verifier requires $1\le n_{\mathrm{IT}}\le n$ and, if $\mathrm{commitment\text{-}config}=\mathrm{merged}$, $n\le3$.
 >       - **Delegation circuit:** Verifier requires $n=0$ if $C$ is outside the allowed delegation set specified by Algorithm 10 for $(\mathrm{history\text{-}mode},\mathrm{commitment\text{-}config})$.
 >
 >    3. For each chunk, in proof order:
@@ -217,7 +217,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >    - **Unified instruction circuit:** two values.
 >    - **Otherwise:** $\mathbf{b}$ is empty and no values are sent.
 >
-> 2. Prover sends `SetupCaps`, `MemoryCaps` and `WitnessCaps` in that order, using the layout specified by Algorithm 10 for $C$ and $\mathrm{commitment\text{-}config}$ (number of caps per group and number of 256-bit hashes per cap).
+> 2. Prover sends `SetupCaps`, `MemoryCaps` and `WitnessCaps` in that order (each cap containing the 256-bit digests of all nodes at depth 4 of its Merkle tree, or depth 3 for merged commitments), using the layout specified by Algorithm 10 for $C$ and $\mathrm{commitment\text{-}config}$.
 >
 > 3. Both parties start a fresh transcript $T_{\mathrm{chunk}}$ by absorbing the ordered prefix below:
 >
@@ -280,7 +280,7 @@ See **Recursion chain** for how one proof feeds into the next.
 > \varepsilon_{\mathrm{GKR}}=\min\!\left(1,d\mu+\sum_{\ell\in\mathcal Z}m_\ell\mu+\sum_\ell\varepsilon_{\mathrm{layer},\ell}\right).
 > $$
 >
-> For the Algorithm 10 layouts, let $B=\sum_\ell(k_\ell-1)$ sum the batching degrees. Count one claim per output table in each compression layer, and one per scalar output or zero constraint and two per numerator/denominator pair in each main layer. With $2^n$ rows and $L$ main layers, the total round count is $R=\sum_{j=d}^{n-1}j+Ln$. The coefficient of $\mu$ is $d+B+cR+(n-d)+\sum_{\ell\in\mathcal Z}m_\ell$, where $c=3$ for BabyBear and $c=2$ for Proth120. Its maximum over the 15 BabyBear layouts is $2045$ for BLAKE2s ($4+973+3\cdot344+16+20$). The Proth120 wrapper gives $1055$ ($2+385+2\cdot314+19+21$). Algorithm 7 must bind the base evaluations to the same fixed columns, accounting for any choice among candidate tables.
+> For the Algorithm 10 layouts, let $B=\sum_\ell(k_\ell-1)$ sum the batching degrees. Count one claim per output table in each compression layer, and one per scalar output or zero constraint and two per numerator/denominator pair in each main layer. With $2^n$ rows and $L$ main layers, the total round count is $R=\sum_{j=d}^{n-1}j+Ln$. The coefficient of $\mu$ is $d+B+cR+(n-d)+\sum_{\ell\in\mathcal Z}m_\ell$, where $c=3$ for BabyBear and $c=2$ for Proth120. Its maximum over the 14 BabyBear layouts is $2045$ for BLAKE2s ($4+973+3\cdot344+16+20$). The Proth120 wrapper gives $1118$ ($2+394+2\cdot340+20+22$). Algorithm 7 must bind the base evaluations to the same fixed columns, accounting for any choice among candidate tables.
 >
 > **Shared local composition (Algorithm 3b; adapted, conditional).** Fix the circuit, layout and transcript prefix before the caller’s PoW check for $\alpha,\beta$. Assume binding commitments, the layer-reduction premises of Algorithm 4, the premises of Algorithm 6’s LogUp theorem and membership corollary, and the opening guarantee of Algorithm 7. Lookup tuples, selectors, tables and multiplicities must be determined by committed columns or public data before $\mathbf{r}_{\mathrm{lookup}}$ is sampled. Outside the GKR and PCS failure events, the supplied output tables are the circuit's actual outputs and its zero constraints hold. Algorithm 6 then returns the selected memory products. If an active query lies outside its table, the membership corollary implies a multiplicity error. Algorithm 6 then bounds the probability that both the caller’s PoW check and the lookup checks pass by $\varepsilon_{\mathrm{lookup}}$. Hence
 >
@@ -771,7 +771,7 @@ See **Recursion chain** for how one proof feeds into the next.
 > \end{aligned}
 > $$
 >
-> The 33 boundary events are the ordinary registers and PC. This bounds the memory-fingerprint error in the algebraic model. For unified BabyBear, Algorithm 2 bounds the IT contribution by $2^{29}$, giving $N\le(2^{40}-1)+2^{29}+33$ under the same counting premise. For the Proth120 wrapper, the fixed circuit has three RAM access sets, one machine-state term and two IT sets per row. Counting one event per set or term on each side gives $N\le6\cdot2^{21}+33$ and $N\mu<2^{-99.20}$ before PoW.
+> The 33 boundary events are the ordinary registers and PC. This bounds the memory-fingerprint error in the algebraic model. For unified BabyBear, Algorithm 2 bounds the IT contribution by $2^{29}$, giving $N\le(2^{40}-1)+2^{29}+33$ under the same counting premise. For the Proth120 wrapper, the fixed circuit has three RAM access sets, one machine-state term and two IT sets per row. Counting one event per set or term on each side gives $N\le6\cdot2^{22}+33$ and $N\mu<2^{-98.20}$ before PoW.
 >
 > **Soundness — execution reconstruction (adapted/new).** Required reconstruction lemma: assume the following properties of the accepted chunks and their combined events:
 >
@@ -828,7 +828,7 @@ See **Recursion chain** for how one proof feeds into the next.
 - **Unrolled instructions:** add/sub/LUI/AUIPC/MOP (family 1); jump/branch/compare (2); shift/binary (3); unsigned multiply/divide (4); word memory (16); subword memory (17). Trace logarithms are 24 except multiply/divide, which uses 23.
 - **Delegations:** BLAKE2s, bigint, Keccak special5, theta/rho, column parity and chi5, with trace logarithms $(20,22,22,22,22,22)$ and memory/permutation-argument terms per chunk $(A_d)_d=(44\cdot2^{20},20\cdot2^{22},15\cdot2^{22},17\cdot2^{22},15\cdot2^{22},13\cdot2^{22})$ in that order.
 - **IT windows:** standalone IT has $2^{24}$ rows and eight windows of $2^{24}$ 32-bit words per proof. For a unified circuit with $2^n$ rows, each chunk has two windows of $2^n$ words, with identifiers below $2^{29-n}$. Unified covers the first $2^{31}$ bytes and unrolled the full $2^{32}$-byte range.
-- **Unified capacity:** the participant bound conservatively charges $2^{24}$ cycles per ordinary unified chunk of $2^{23}$ rows and $2^n$ per chunk under `Compression` or `CompressionFinal`.
+- **Unified capacity:** the participant bound conservatively charges $2^{24}$ cycles per ordinary unified chunk of $2^{23}$ rows and $2^n$ per chunk under `Compression`.
 
 > **Algorithm 10 — SelectParameters**
 >
@@ -858,22 +858,21 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > | Circuit (compiled artifact) | Family ID | $n$ | Main layers $L_{\mathrm{main}}$ | Compression layers $n-d$ | Total GKR layers | Output tables $s$ |
 > |---|---|---|---|---|---|---|
-> | [add/sub/LUI/AUIPC/MOP](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/unrolled_circuits/add_sub_lui_auipc_mop/generated/layout.json) | 1 | 24 | 4 | 20 | 24 | 8 |
-> | [jump/branch/compare](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/unrolled_circuits/jump_branch_slt/generated/layout.json) | 2 | 24 | 4 | 20 | 24 | 8 |
-> | [shift/binary](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/unrolled_circuits/shift_binary/generated/layout.json) | 3 | 24 | 4 | 20 | 24 | 8 |
-> | [unsigned multiply/divide](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/unrolled_circuits/mul_div_unsigned/generated/layout.json) | 4 | 23 | 4 | 19 | 23 | 8 |
-> | [word memory](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/unrolled_circuits/load_store_word_only/generated/layout.json) | 16 | 24 | 4 | 20 | 24 | 8 |
-> | [subword memory](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/unrolled_circuits/load_store_subword_only/generated/layout.json) | 17 | 24 | 4 | 20 | 24 | 8 |
-> | [unified instructions](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/unrolled_circuits/unified_reduced_machine/generated/layout.json) | 128 | 23 | 4 | 19 | 23 | 10 |
-> | [unified instructions (`CompressionFinal`)](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/unrolled_circuits/unified_reduced_machine_2_22/generated/layout.json) | 128 | 22 | 4 | 18 | 22 | 10 |
-> | [unified instructions (terminal wrapper)](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/unrolled_circuits/unified_reduced_machine_proth120/generated/layout.json) | 128 | 21 | 5 | 19 | 24 | 10 |
-> | [standalone IT](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/unrolled_circuits/inits_and_teardowns/generated/layout.json) | 255 | 24 | 3 | 20 | 23 | 2 |
-> | [BLAKE2s](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/blake2_with_compression/generated/layout.json) | 0x7c7 | 20 | 8 | 16 | 24 | 6 |
-> | [bigint](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/bigint_with_control/generated/layout.json) | 0x7ca | 22 | 6 | 18 | 24 | 8 |
-> | [Keccak special5](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/keccak_special5/generated/layout.json) | 0x7cb | 22 | 6 | 18 | 24 | 6 |
-> | [Keccak theta/rho](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/keccak_theta_rho/generated/layout.json) | 0x7cc | 22 | 6 | 18 | 24 | 6 |
-> | [Keccak column parity](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/keccak_column_parity/generated/layout.json) | 0x7cd | 22 | 5 | 18 | 23 | 6 |
-> | [Keccak chi5](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/circuit_defs/keccak_chi5/generated/layout.json) | 0x7ce | 22 | 5 | 18 | 23 | 6 |
+> | [add/sub/LUI/AUIPC/MOP](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/unrolled_circuits/add_sub_lui_auipc_mop/generated/layout.json) | 1 | 24 | 4 | 20 | 24 | 8 |
+> | [jump/branch/compare](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/unrolled_circuits/jump_branch_slt/generated/layout.json) | 2 | 24 | 4 | 20 | 24 | 8 |
+> | [shift/binary](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/unrolled_circuits/shift_binary/generated/layout.json) | 3 | 24 | 4 | 20 | 24 | 8 |
+> | [unsigned multiply/divide](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/unrolled_circuits/mul_div_unsigned/generated/layout.json) | 4 | 23 | 4 | 19 | 23 | 8 |
+> | [word memory](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/unrolled_circuits/load_store_word_only/generated/layout.json) | 16 | 24 | 4 | 20 | 24 | 8 |
+> | [subword memory](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/unrolled_circuits/load_store_subword_only/generated/layout.json) | 17 | 24 | 4 | 20 | 24 | 8 |
+> | [unified instructions](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/unrolled_circuits/unified_reduced_machine/generated/layout.json) | 128 | 23 | 4 | 19 | 23 | 10 |
+> | [unified instructions (terminal wrapper)](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/unrolled_circuits/unified_reduced_machine_proth120_2_22/generated/layout.json) | 128 | 22 | 5 | 20 | 25 | 10 |
+> | [standalone IT](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/unrolled_circuits/inits_and_teardowns/generated/layout.json) | 255 | 24 | 3 | 20 | 23 | 2 |
+> | [BLAKE2s](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/blake2_with_compression/generated/layout.json) | 0x7c7 | 20 | 8 | 16 | 24 | 6 |
+> | [bigint](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/bigint_with_control/generated/layout.json) | 0x7ca | 22 | 6 | 18 | 24 | 8 |
+> | [Keccak special5](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/keccak_special5/generated/layout.json) | 0x7cb | 22 | 6 | 18 | 24 | 6 |
+> | [Keccak theta/rho](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/keccak_theta_rho/generated/layout.json) | 0x7cc | 22 | 6 | 18 | 24 | 6 |
+> | [Keccak column parity](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/keccak_column_parity/generated/layout.json) | 0x7cd | 22 | 5 | 18 | 23 | 6 |
+> | [Keccak chi5](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/circuit_defs/keccak_chi5/generated/layout.json) | 0x7ce | 22 | 5 | 18 | 23 | 6 |
 >
 > **Program setup caps (Algorithm 1a, base/continuation):**
 >
@@ -885,7 +884,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >
 > **Other family identifiers:** standalone IT uses 255. Delegation types BLAKE2s, bigint, Keccak special5, theta/rho, column parity and chi5 use their fixed CSR numbers: 0x7c7, 0x7ca, 0x7cb, 0x7cc, 0x7cd and 0x7ce, respectively.
 >
-> In Algorithm 2, Prover sends all six delegation counts in this order. Base mode permits all six types. Continuation mode permits only BLAKE2s when $\mathrm{commitment\text{-}config}=\mathrm{separate}$ and none for either merged configuration.
+> In Algorithm 2, Prover sends all six delegation counts in this order. Base mode permits all six types. Continuation mode permits only BLAKE2s when $\mathrm{commitment\text{-}config}=\mathrm{separate}$ and none for merged commitments.
 >
 > In base/continuation mode, `ProgramSetupCaps` contains one cap per selected instruction family, including families with zero chunks. Neither its count nor its family list is sent in the proof. $\mathrm{commitment\text{-}config}$ does not change this selection.
 >
@@ -893,12 +892,12 @@ See **Recursion chain** for how one proof feeds into the next.
 > 2. For BabyBear, use the shared memory challenges from Algorithm 1a and select a parameter row:
 >
 >    - **$\mathrm{commitment\text{-}config}=\mathrm{separate}$:** for instruction circuits and standalone IT, set $\mathrm{pack}=1$ and select the ordinary row by $n$, using the $n=23$ circuit for unified instructions. For delegation circuits, select the delegation row with $\mathrm{pack}=4$ for BLAKE2s and $1$ for the other five.
->    - **$\mathrm{commitment\text{-}config}\in\{\mathrm{merged},\mathrm{merged\text{-}feeder}\}$:** require $\mathrm{profile}=\mathrm{unified}$, $\mathrm{history\text{-}mode}=\mathrm{continuation}$ and a unified instruction circuit $C$. Set $\mathrm{pack}=1$. For merged, select the $n=23$ unified instruction circuit and the `Compression` row. For merged-feeder, select the $n=22$ unified instruction circuit and the `CompressionFinal` row.
+>    - **$\mathrm{commitment\text{-}config}=\mathrm{merged}$:** require $\mathrm{profile}=\mathrm{unified}$, $\mathrm{history\text{-}mode}=\mathrm{continuation}$ and a unified instruction circuit $C$. Set $\mathrm{pack}=1$ and select the $n=23$ unified instruction circuit and the `Compression` row for all three compression steps.
 >
->    For the Proth120 wrapper, use one chunk without delegation calls, with $n=21$, $\mathrm{pack}=8$ and the terminal wrapper row.
+>    For the Proth120 wrapper, use one chunk without delegation calls, with $n=22$, $\mathrm{pack}=8$ and the terminal wrapper row.
 >
 >    Use the selected field's transcript rules defined above. Unsupported combinations have no Verifier instance.
-> 3. Set the cap size $h$ to 4 digests for `Compression`, 8 for the terminal wrapper and 16 otherwise. BabyBear uses 256-bit seven-round BLAKE2s digests. The wrapper keeps the first 25 bytes of each Keccak256 Merkle digest and zero-pads it to 32 bytes for node hashing and cap absorption. For the ordinary and delegation rows, `MemoryCaps`, `WitnessCaps` and `SetupCaps` commit the nonempty groups $M,W,S$, respectively. For `Compression`, `CompressionFinal` and the terminal wrapper, `MemoryCaps` commits $M\mathbin{\|}W$, `SetupCaps` commits $S$ and `WitnessCaps` is empty. Each nonempty group has one cap. Use the fixed column order within each group and batch the resulting polynomial claims in memory/witness/setup order.
+> 3. Set the cap size $h$ to 8 digests for `Compression`, 32 for the terminal wrapper and 16 otherwise. BabyBear uses 256-bit seven-round BLAKE2s digests. The wrapper keeps the first 25 bytes of each Keccak256 Merkle digest and zero-pads it to 32 bytes for node hashing and cap absorption. For the ordinary and delegation rows, `MemoryCaps`, `WitnessCaps` and `SetupCaps` commit the nonempty groups $M,W,S$, respectively. For `Compression` and the terminal wrapper, `MemoryCaps` commits $M\mathbin{\|}W$, `SetupCaps` commits $S$ and `WitnessCaps` is empty. Each nonempty group has one cap. Use the fixed column order within each group and batch the resulting polynomial claims in memory/witness/setup order.
 > 4. Set $N=n+\log_2(\mathrm{pack})$. For each round $r$, set $m_r=N-\sum_{i<r}k_i$, $|D_r|=2^{m_r}L_r$ and $2^{k_r}$ leaf values per committed polynomial. A full path to the cap has $\log_2|D_r|-k_r-\log_2h$ siblings. The terminal wrapper's round-zero setup paths stop at the embedded setup frontier, at depth 10 from the root (21 siblings). Base leaves contain base-field values; later leaves contain elements of $E$.
 >
 >    Take the generator of $D_r$ from the field's `TWO_ADICITY_GENERATORS` table at index $\log_2|D_r|$. For query index $I=I_{r,j}$, the Merkle leaf index is
@@ -908,36 +907,42 @@ See **Recursion chain** for how one proof feeds into the next.
 >    $$
 >
 >    where $\operatorname{bitrev}_b$ reverses $b$ bits. Require power-of-two domains, $L_r\ge2$, $1\le k_r\le m_r$ except for the delegation row's $k_0=0$, $h2^{k_r}\le|D_r|$, $m_r-k_r\ge4$ before intermediate commitments and $1\le N-\sum_rk_r$. The largest domains in the selected rows have size $2^{27}$ for BabyBear and $2^{32}$ for the terminal wrapper. Set the final coefficient count to $2^{N-\sum_r k_r}$.
-> 5. Set $\ell$ to the total number of committed polynomials after packing and $F=\lfloor\log_2|E|\rfloor$ (123 for BabyBear, 122 for Proth120). Set $D_{\mathrm{lookup}}=(a2^n+T)\max(1,c_S)$, where $a$ counts lookup accesses per row and $T$ counts committed-table entries plus the $2^{16}$ range table and $2^{19}$ timestamp table when used. With $B(x)=\lceil\log_2\max(1,x)\rceil$, select:
+> 5. Set $\ell$ to the total number of committed polynomials after packing. Set $D_{\mathrm{lookup}}=(a2^n+T)\max(1,c_S)$, where $a$ counts lookup accesses per row and $T$ counts committed-table entries plus the $2^{16}$ range table and $2^{19}$ timestamp table when used.
+>
+>    Let $\mu$ be the maximum probability of any one field challenge under modular reduction of uniform words ($81/2^{128}$ for BabyBear, $37/2^{128}$ for Proth120). With base expansion factor $L_0$, the list-size bound is $\Lambda_0=1$ for ordinary and delegation proofs and $\Lambda_0=(3+\tfrac12)\sqrt{L_0}$ for compression and the terminal wrapper. With $B(x)=\lceil\log_2\max(1,x)\rceil$, set
 >
 >    $$
 >    \begin{aligned}
->    \ell_{\mathrm{lookup}}&=\max(0,100-\max(0,F-B(D_{\mathrm{lookup}}))) \\
->    \ell_{\mathrm{batch}}&=\max(0,100-\max(0,F-N-\log_2L_0-B(\ell)))
+>    F&=\lfloor-\log_2(\mu\Lambda_0)\rfloor,\\
+>    \ell_{\mathrm{lookup}}&=\max(0,100-\max(0,F-B(D_{\mathrm{lookup}}))).
 >    \end{aligned}
 >    $$
 >
->    Use $\ell_{\mathrm{lookup}}$ for the lookup-PoW threshold in Algorithm 3a, step 4, and $\max(20,\ell_{\mathrm{lookup}})$ for the combined memory/lookup-PoW threshold in Algorithm 1b, step 3. Use $\ell_{\mathrm{batch}}$ for the batching-PoW threshold in Algorithm 3b, step 3.
+>    Use $\ell_{\mathrm{lookup}}$ for the lookup-PoW threshold in Algorithm 3a, step 4, and $\max(20,\ell_{\mathrm{lookup}})$ for the combined memory/lookup-PoW threshold in Algorithm 1b, step 3. Use $\ell_{\mathrm{batch}}$ from the rows below for the batching-PoW threshold in Algorithm 3b, step 3.
 >
 > 6. Return the ordered instruction-family list where applicable, and the selected field, transcript, commitment layout, column-packing factor, schedules, sizes and PoW thresholds.
 >
-> **Parameter rows:** The schedules below use `Sec100` under `PessimisticConjecture`. $\mathbf{L}=(L_0,L_1,\ldots)$ lists base then intermediate expansion factors; $\mathbf{k},\mathbf{t},\mathbf{b}$ list folds, query counts and query-PoW bits per round. The delegation row has one value per committed polynomial in each base leaf. Its first round commits to the batched polynomial before any folding. The ordinary schedules cover $N=20,\ldots,24$; the listed instruction and standalone IT circuits use $N=23$ or $24$.
+> **Parameter rows:** The schedules below use `Sec100` under `EthproofsSoundnessCalc`. $\mathbf{L}=(L_0,L_1,\ldots)$ lists base then intermediate expansion factors. $\mathbf{k},\mathbf{t},\mathbf{b}$ list folds, query counts and query-PoW bits per round. The delegation row has one value per committed polynomial in each base leaf. Its first round commits to the batched polynomial before any folding. For separate commitments, instruction and standalone IT circuits use the ordinary rows for $N=23$ or $24$. The batching thresholds cover up to $\ell=128$ committed polynomials for ordinary and compression proofs and $\ell=512$ for delegation proofs.
 >
-> | Parameter row | $N$ | $\mathbf{k}$ | $\mathbf{L}$ | $\mathbf{t}$ | $\mathbf{b}$ |
-> |---|---|---|---|---|---|
-> | Ordinary | 20 | (1,5,5,4,4) | (2,256,4096,8192,16384) | (89,12,8,7,7) | (26,20,20,25,19) |
-> | Ordinary | 21 | (1,5,5,5,4) | (2,64,2048,8192,16384) | (89,15,9,7,7) | (26,25,18,25,19) |
-> | Ordinary | 22 | (1,5,5,5,5) | (2,64,2048,8192,16384) | (89,15,9,7,7) | (26,25,18,25,19) |
-> | Ordinary | 23 | (1,5,5,5,4) | (2,16,512,8192,16384) | (89,23,10,8,7) | (26,24,25,14,19) |
-> | Ordinary | 24 | (1,5,5,5,4,3) | (2,16,512,8192,16384,131072) | (89,23,10,8,7,6) | (26,24,25,14,19,15) |
-> | Delegation | 22 | (0,6,5,5,5) | (2,32,2048,8192,16384) | (89,18,9,7,7) | (26,25,18,25,19) |
-> | `Compression` | 23 | (1,5,5,5,4) | (4,32,1024,32768,1048576) | (45,18,9,6,5) | (25,25,25,25,17) |
-> | `CompressionFinal` | 22 | (1,5,5,5,3) | (16,32,1024,32768,1048576) | (23,18,9,6,5) | (24,25,25,25,17) |
-> | Terminal wrapper | 24 | (1,4,4,4,5) | $(2^8,2^9,2^{12},2^{17},2^{21})$ | (11,10,7,5,4) | (27,25,30,30,30) |
+> | Parameter row | $N$ | $\mathbf{k}$ | $\mathbf{L}$ | $\mathbf{t}$ | $\mathbf{b}$ | $\ell_{\mathrm{batch}}$ |
+> |---|---|---|---|---|---|---|
+> | Ordinary | 23 | (1,5,5,5,4) | (2,8,256,1024,4096) | (179,53,20,16,13) | (26,26,25,24,25) | 10 |
+> | Ordinary | 24 | (1,5,5,5,4,3) | (2,4,256,1024,4096,8192) | (179,79,20,16,13,12) | (26,26,25,24,25,25) | 11 |
+> | Delegation | 22 | (0,6,5,5,5) | (2,8,256,1024,4096) | (179,53,20,16,13) | (26,26,25,24,25) | 11 |
+> | `Compression` | 23 | (1,5,5,5,4) | (8,32,256,1024,4096) | (59,32,20,16,13) | (25,25,25,24,25) | 25 |
+> | Terminal wrapper | 25 | (1,1,4,4,4,4) | (128,256,512,1024,4096,8192) | (22,19,17,15,12,11) | (31,29,28,29,31,31) | 32 |
 >
-> Each intermediate commitment has one OOD sample. For the terminal wrapper, each fold in a round uses that round's folding-PoW threshold from $(10,10,9,10,10)$, and the four OOD draws use $(18,20,26,30)$ bits in order. These thresholds are zero for the BabyBear rows.
+> Each intermediate commitment has one OOD sample. The OOD-PoW thresholds are listed in commitment order. Each fold in a round uses that round's folding-PoW threshold. The decoding column starts with the base round. U denotes unique decoding and numbers denote Johnson multiplicities.
 >
-> Parameter sources: [ordinary schedules](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/prover/src/gkr/prover_config/example_configs/pessimistic_conjecture.rs#L19-L131), [delegation packing and schedule](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/prover/src/gkr/prover_config/example_configs/pessimistic_conjecture.rs#L446-L482), [compression and terminal wrapper schedules](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/prover/src/gkr/prover_config/example_configs/special_configs.rs#L64-L237), [lookup and batching PoW](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/prover/src/gkr/prover_config/pow_bits.rs#L37-L201), [terminal wrapper Merkle hashing](https://github.com/matter-labs/zksync-airbender/blob/8c24e61e90b23da0a0c50fedf3e5e9d98c277c24/prover/src/merkle_trees/keccak256_hash_leafs.rs#L42-L66).
+> | Parameter row | $N$ | Folding-PoW bits | OOD-PoW bits | Decoding |
+> |---|---|---|---|---|
+> | Ordinary | 23 | (0,22,23,23,23) | (9,6,3,0) | (U,8,3,3,3) |
+> | Ordinary | 24 | (1,23,24,24,24,23) | (10,7,4,1,0) | (U,12,3,3,3,3) |
+> | Delegation | 22 | (0,22,22,22,22) | (9,5,2,0) | (U,8,3,3,3) |
+> | `Compression` | 23 | (17,24,23,23,23) | (10,6,3,0) | (3,5,3,3,3) |
+> | Terminal wrapper | 25 | (28,29,31,29,30,29) | (12,12,9,7,4) | (3,3,3,3,3,3) |
+>
+> Parameter sources: [BabyBear schedules, including compression](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/prover/src/gkr/prover_config/example_configs/ethproofs_soundcalc.rs#L435-L604), [terminal wrapper schedule](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/prover/src/gkr/prover_config/example_configs/special_configs.rs#L252-L294), [lookup PoW](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/prover/src/gkr/prover_config/pow_bits.rs#L27-L121), [batching PoW](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/prover/src/gkr/prover_config/example_configs/ethproofs_soundcalc.rs#L203-L253), [terminal wrapper Merkle hashing](https://github.com/matter-labs/zksync-airbender/blob/5b09074d72452a435b9b4b2a31a7a6e5115d4030/prover/src/merkle_trees/keccak256_hash_leafs.rs#L42-L66).
 
 ---
 
@@ -964,8 +969,8 @@ See **Recursion chain** for how one proof feeds into the next.
 >       $$
 >       \mathrm{algorithm}_j\leftarrow
 >       \begin{cases}
->       \text{Algorithm 1a}, & \text{if }\mathrm{commitment\text{-}config}_{j-1}\ne\mathrm{merged\text{-}feeder},\\
->       \text{Algorithm 1b}, & \text{if }\mathrm{verification}_j=\mathrm{terminal}\land\mathrm{commitment\text{-}config}_{j-1}=\mathrm{merged\text{-}feeder}.
+>       \text{Algorithm 1b}, & \text{if }j\ge3\land\mathrm{verification}_j=\mathrm{terminal}\land\mathrm{commitment\text{-}config}_{j-1}=\mathrm{commitment\text{-}config}_{j-2}=\mathrm{commitment\text{-}config}_{j-3}=\mathrm{merged},\\
+>       \text{Algorithm 1a}, & \text{otherwise.}
 >       \end{cases}
 >       $$
 >
@@ -982,8 +987,7 @@ See **Recursion chain** for how one proof feeds into the next.
 >       \mathrm{commitment\text{-}config}_j &\leftarrow
 >       \begin{cases}
 >       \mathrm{separate}, & \text{during ordinary recursion},\\
->       \mathrm{merged}, & \text{for the first two merged-commitment compression steps},\\
->       \mathrm{merged\text{-}feeder}, & \text{for the third merged-commitment compression step,}
+>       \mathrm{merged}, & \text{for all three merged-commitment compression steps,}
 >       \end{cases}\\
 >       \mathrm{opening\text{-}config}_j &\leftarrow \mathrm{full\text{-}paths}\text{ or }\mathrm{pruned\text{-}paths}.
 >       \end{aligned}
@@ -1002,13 +1006,13 @@ See **Recursion chain** for how one proof feeds into the next.
 >       | Unified continuation | unified | continuation | separate | full-paths | Blake2s | delegation calls | $2^{22}$ |
 >       | Unified continuation (for compression) | unified | continuation | separate | pruned-paths | Blake2s | special opcodes | $2^{22}$ |
 >       | Unified compression | unified | continuation | merged | pruned-paths | none | special opcodes | $2^{22}$ |
->       | Unified feeder (for L1) | unified | continuation | merged-feeder | pruned-paths | none | special opcodes | $2^{19}$ |
+>       | Unified feeder (for L1) | unified | continuation | merged | pruned-paths | none | special opcodes | $2^{19}$ |
 >
 >       *On Verifier builds: For the unified BabyBear and L1 paths, Prover starts with Unrolled base and continues recursively in table order, moving from unrolled to unified circuits. If Prover chooses merged-commitment compression, it switches to the unified build that computes BLAKE2s inline, so the build needs no delegation calls. Prover proves that execution with merged memory/witness commitments, a proof format that only Unified compression and Unified feeder accept. Unified compression checks the first two compression proofs in turn. If Prover chooses L1 wrapping, Unified feeder then checks the third and final compression proof, running under a smaller ROM so that its lookup tables fit the wrapper's smaller chunk size.*
 >
 >    3. **Prove the Verifier's execution.** Prover runs the binary selected in step 2.2 with $\pi_{j-1}$ as its input (read using Airbender's non-determinism CSR instruction) and uses the execution trace to construct the circuit witness. Prover proves this execution using the algorithm and configuration from step 2.1 to obtain $\pi_j$.
 >
->       *On compression: For direct BabyBear verification, Prover chooses how far to recurse, weighing the cost of another proving step against the savings in verification work. If Prover chooses merged-commitment compression, it reduces the number of unified instruction chunks from two in the first merged proof to one in the second, keeping $2^{23}$ rows per chunk. For the merged-feeder proof, Prover then halves the chunk size to $2^{22}$ rows so that verifying the proof fits in one Proth120 wrapper chunk. Column packing and the terminal-wrapper WHIR schedule from Algorithm 10 keep Ethereum calldata for $\pi_T$ small.*
+>       *On compression: For direct BabyBear verification, Prover chooses how far to recurse, weighing the cost of another proving step against the savings in verification work. If Prover chooses merged-commitment compression, it reduces the number of unified instruction chunks from three in the first merged proof to two in the second and one in the third, keeping $2^{23}$ rows per chunk. For L1 wrapping, this reduces the size of the final compression proof so that verifying it with Unified feeder fits in one Proth120 wrapper chunk of $2^{22}$ rows. Column packing and the terminal-wrapper WHIR schedule from Algorithm 10 keep Ethereum calldata for $\pi_T$ small.*
 >
 > 3. **Terminal verification.** Prover outputs $\pi_T$ and sends it to Verifier for terminal verification. Verifier derives the expected program-history digest, then checks $\pi_T$ with Algorithm 1a for BabyBear or Algorithm 1b for L1 wrapping:
 >

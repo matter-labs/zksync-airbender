@@ -318,16 +318,19 @@
 
 - **Column Packing** groups trace columns into fewer, larger committed polynomials. WHIR queries then carry fewer polynomial evaluations, which can reduce proof size and verification work, particularly valuable for L1. The larger polynomial domains can increase the Prover’s commitment-generation work.
 
-- **Security Parameters** for Airbender v3 currently target 100 bits of computational security using a capacity-based estimate of WHIR query security, with a 20% query-count margin and round-specific proof of work. Proof of work increases the computational cost of searching for favourable Fiat–Shamir challenges, allowing the query schedule to trade additional prover computation for fewer authenticated queries. This is a conjecture-based parameter choice, the original conjecture having been broken in 2025 by _"On the Distribution of the Distances of Random Words"_ (https://eprint.iacr.org/2025/2010) and _"On Reed–Solomon Proximity Gaps Conjectures"_ (https://eprint.iacr.org/2025/2046) and _"On Proximity Gaps for Reed–Solomon Codes"_ (https://eprint.iacr.org/2025/2055), and the margin is applied to the query count:
+- **Security Parameters** for Airbender v3 currently target 100 bits of computational security. We use [SoundCalc](https://github.com/ethereum/soundcalc/blob/2af5e7d/soundcalc/pcs/whir.py) with the proven bounds from _"On Proximity Gaps for Reed–Solomon Codes"_ (https://eprint.iacr.org/2025/2055) to determine how many queries we need in each round of WHIR. Proof of work makes it more expensive for the Prover to search for favourable Fiat–Shamir challenges, allowing us to trade additional Prover computation for fewer authenticated queries. For a Reed–Solomon code rate $\rho$, the number of queries per round is given by
 
   $$
-  t_{\mathrm{Airbender}}
-  \approx
-  1.2\,
-  \frac{100-{bits}_{\mathrm{PoW}}}{\log_2(1/\rho)}.
+  t_{\mathrm{Airbender}} =
+  \begin{cases}
+  \left\lceil\dfrac{100-\mathrm{bits}_{\mathrm{PoW}}}{\log_2\!\left(2/(1+\rho)\right)}\right\rceil, & \text{for unique decoding},\\[1em]
+  \left\lceil\dfrac{100-\mathrm{bits}_{\mathrm{PoW}}}{\log_2\!\left(1/\bigl(\sqrt{\rho}(1+1/(2m))\bigr)\right)}\right\rceil, & \text{for Johnson list decoding},
+  \end{cases}
   $$
 
-  Non-conjecture based parameter choices for up to 128-bits of security, as well as formal verification of our implementations, are planned for the future.
+  where $m$ is the Johnson multiplicity selected for each round (Appendix, Algorithm 10).
+
+  Parameter choices for up to 128 bits of security and formal verification of our implementations are planned for the future.
 
 
 - A **Fiat-Shamir Transcript** is used to make the proof system non-interactive. Both the Prover and Verifier compute these challenges deterministically, absorbing the relevant Prover messages before deriving each challenge. Every round of message-pair between the Prover and Verifier in the standard interactive GKR protocol follows a two step approach. Using the previous round's "transcript seed" as its starting hash state, reduced 7-round Blake2s hashes the Prover message as a sequence of 32-bit values to obtain a new 256-bit "transcript seed". As such, the transcript state is always represented by a single 256-bit hash output or "seed" which links to prior messages. Once the Prover messages have been absorbed this way, the Verifier's randomly chosen challenges are simulated via Fiat-Shamir: the current transcript "seed" is split into two groups of four 32-bit values, each reduced into the coefficients of an extension-field challenge. If more challenges are required, the seed itself is hashed again using reduced-round Blake2s, yielding another pair of challenges, and so on until enough challenges are generated. For proofs published directly to L1 Ethereum, we instead use a Keccak256-based transcript that absorbs 128-bit big-endian field element representations and derives challenges in the Proth120 prime field.
@@ -337,4 +340,4 @@
 
 - **L1 Wrapping** first produces a final recursive proof over the BabyBear field, called the feeder proof because it is supplied to the Verifier whose execution is then proved by the Proth120 wrapper. The feeder is configured to make that verification cheaper: its precommitment includes both memory and remaining-witness columns, and its proof parameters favour fewer WHIR queries at greater Prover cost. The wrapper uses a Proth120 unified circuit with packed commitments and a Keccak256 transcript. The terminal proof is checked by the EVM Verifier. The application or registry must check the reported program-history digest against the expected value before accepting the application output. A registry must also check that the report came from an approved EVM verifier contract.
 
-@import "10alpha protocol_appendix (no sound).md"
+@import "10 protocol_appendix.md"
