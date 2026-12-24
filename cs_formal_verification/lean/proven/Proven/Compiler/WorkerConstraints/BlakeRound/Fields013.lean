@@ -22,7 +22,8 @@ theorem fields104 (physical : GKRAddress → F) (logical : Nat → F)
   simp only [linear, ← Array.foldl_toList, List.foldl_cons, List.foldl_nil, Import.expression, Import.sum, Import.product, Import.constant, Expression.eval, Verification.environment]
   rw [p279, p290, p295]
   simp only [coefficient_value]
-  norm_num [Artifact.signedCoefficient, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
+  norm_num [Artifact.signedCoefficient, CircuitField.signedScalar, CircuitField.canonical,
+    CircuitField.montgomeryInverse, CircuitField.babyBear, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
 
 /-- Source membership is equivalent to the actual placed native tuple membership. -/
 theorem refinement104 (physical : GKRAddress → F) (logical : Nat → F)
@@ -48,7 +49,8 @@ theorem fields105 (physical : GKRAddress → F) (logical : Nat → F)
   simp only [linear, ← Array.foldl_toList, List.foldl_cons, List.foldl_nil, Import.expression, Import.sum, Import.product, Import.constant, Expression.eval, Verification.environment]
   rw [p300, p296, p297, p302]
   simp only [coefficient_value]
-  norm_num [Artifact.signedCoefficient, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
+  norm_num [Artifact.signedCoefficient, CircuitField.signedScalar, CircuitField.canonical,
+    CircuitField.montgomeryInverse, CircuitField.babyBear, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
 
 /-- Source membership is equivalent to the actual placed native tuple membership. -/
 theorem refinement105 (physical : GKRAddress → F) (logical : Nat → F)
@@ -82,7 +84,8 @@ theorem fields106 (physical : GKRAddress → F) (logical : Nat → F)
   simp only [linear, ← Array.foldl_toList, List.foldl_cons, List.foldl_nil, Import.expression, Import.sum, Import.product, Import.constant, Expression.eval, Verification.environment]
   rw [p194, p300, p159, p175, p228, p296, p297, p303]
   simp only [coefficient_value]
-  norm_num [Artifact.signedCoefficient, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
+  norm_num [Artifact.signedCoefficient, CircuitField.signedScalar, CircuitField.canonical,
+    CircuitField.montgomeryInverse, CircuitField.babyBear, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
 
 /-- Source membership is equivalent to the actual placed native tuple membership. -/
 theorem refinement106 (physical : GKRAddress → F) (logical : Nat → F)
@@ -108,7 +111,8 @@ theorem fields107 (physical : GKRAddress → F) (logical : Nat → F)
   simp only [linear, ← Array.foldl_toList, List.foldl_cons, List.foldl_nil, Import.expression, Import.sum, Import.product, Import.constant, Expression.eval, Verification.environment]
   rw [p301, p298, p299, p304]
   simp only [coefficient_value]
-  norm_num [Artifact.signedCoefficient, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
+  norm_num [Artifact.signedCoefficient, CircuitField.signedScalar, CircuitField.canonical,
+    CircuitField.montgomeryInverse, CircuitField.babyBear, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
 
 /-- Source membership is equivalent to the actual placed native tuple membership. -/
 theorem refinement107 (physical : GKRAddress → F) (logical : Nat → F)
@@ -144,7 +148,8 @@ theorem fields108 (physical : GKRAddress → F) (logical : Nat → F)
   simp only [linear, ← Array.foldl_toList, List.foldl_cons, List.foldl_nil, Import.expression, Import.sum, Import.product, Import.constant, Expression.eval, Verification.environment]
   rw [p195, p301, p161, p177, p229, p297, p298, p299, p305]
   simp only [coefficient_value]
-  norm_num [Artifact.signedCoefficient, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
+  norm_num [Artifact.signedCoefficient, CircuitField.signedScalar, CircuitField.canonical,
+    CircuitField.montgomeryInverse, CircuitField.babyBear, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
 
 /-- Source membership is equivalent to the actual placed native tuple membership. -/
 theorem refinement108 (physical : GKRAddress → F) (logical : Nat → F)
@@ -168,7 +173,8 @@ theorem fields109 (physical : GKRAddress → F) (logical : Nat → F)
   simp only [linear, ← Array.foldl_toList, List.foldl_cons, List.foldl_nil, Import.expression, Import.sum, Import.product, Import.constant, Expression.eval, Verification.environment]
   rw [p313, p307, p316]
   simp only [coefficient_value]
-  norm_num [Artifact.signedCoefficient, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
+  norm_num [Artifact.signedCoefficient, CircuitField.signedScalar, CircuitField.canonical,
+    CircuitField.montgomeryInverse, CircuitField.babyBear, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
 
 /-- Source membership is equivalent to the actual placed native tuple membership. -/
 theorem refinement109 (physical : GKRAddress → F) (logical : Nat → F)
@@ -192,7 +198,8 @@ theorem fields110 (physical : GKRAddress → F) (logical : Nat → F)
   simp only [linear, ← Array.foldl_toList, List.foldl_cons, List.foldl_nil, Import.expression, Import.sum, Import.product, Import.constant, Expression.eval, Verification.environment]
   rw [p315, p310, p317]
   simp only [coefficient_value]
-  norm_num [Artifact.signedCoefficient, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
+  norm_num [Artifact.signedCoefficient, CircuitField.signedScalar, CircuitField.canonical,
+    CircuitField.montgomeryInverse, CircuitField.babyBear, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
 
 /-- Source membership is equivalent to the actual placed native tuple membership. -/
 theorem refinement110 (physical : GKRAddress → F) (logical : Nat → F)
@@ -234,7 +241,8 @@ theorem fields111 (physical : GKRAddress → F) (logical : Nat → F)
   simp only [linear, ← Array.foldl_toList, List.foldl_cons, List.foldl_nil, Import.expression, Import.sum, Import.product, Import.constant, Expression.eval, Verification.environment]
   rw [p175, p312, p313, p314, p188, p304, p305, p306, p307, p308, p309, p318]
   simp only [coefficient_value]
-  norm_num [Artifact.signedCoefficient, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
+  norm_num [Artifact.signedCoefficient, CircuitField.signedScalar, CircuitField.canonical,
+    CircuitField.montgomeryInverse, CircuitField.babyBear, Coefficient.canonical, Fp.ofNat, montgomeryInverse, babyBearModulus]
 
 /-- Source membership is equivalent to the actual placed native tuple membership. -/
 theorem refinement111 (physical : GKRAddress → F) (logical : Nat → F)

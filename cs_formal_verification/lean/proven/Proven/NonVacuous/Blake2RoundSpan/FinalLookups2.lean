@@ -35,11 +35,11 @@ private theorem final_lookup_147 {L : List (Lookup (ZMod p))}
   subst hp
   final_bounds_low valid 2 0 0 2
   refine contains_xor hL (Blake2Round.importedConstraints.lookup_147 _ (query_lt (by decide))) index (Or.inr (Or.inr ⟨rfl, rfl⟩))
-    (chunkXor_cast (w := 9) (m := (x.state 2).lo / 128) (n := (x.diagCall 0).c2lo / 128) (k := x.finalSlot 2 0 2) (by final_unfold) (by final_unfold) (by final_unfold) (by decide)
+    (chunkXor_cast (w := 9) (m := (x.chaining 2).lo / 128) (n := (x.diagCall 0).c2lo / 128) (k := x.finalSlot 2 0 2) (by final_unfold) (by final_unfold) (by final_unfold) (by decide)
       (by final_unfold)) ?_ ?_ ?_ ?_ ?_ ?_
   · honest_entry
   · honest_entry
-    field_identity (-15728640) (show (x.state 2).lo = x.finalSlot 2 0 0 + 128 * ((x.state 2).lo / 128) by final_unfold)
+    field_identity (-15728640) (show (x.chaining 2).lo = x.finalSlot 2 0 0 + 128 * ((x.chaining 2).lo / 128) by final_unfold)
   · honest_entry
     field_identity (-15728640) (show (x.diagCall 0).c2lo = (x.diagCall 0).c2lo % 128 + 128 * ((x.diagCall 0).c2lo / 128) by final_unfold)
   · honest_entry
@@ -99,11 +99,11 @@ private theorem final_lookup_151 {L : List (Lookup (ZMod p))}
   subst hp
   final_bounds_low valid 2 1 0 2
   refine contains_xor hL (Blake2Round.importedConstraints.lookup_151 _ (query_lt (by decide))) index (Or.inr (Or.inr ⟨rfl, rfl⟩))
-    (chunkXor_cast (w := 9) (m := (x.state 2).hi / 128) (n := (x.diagCall 0).c2hi / 128) (k := x.finalSlot 2 1 2) (by final_unfold) (by final_unfold) (by final_unfold) (by decide)
+    (chunkXor_cast (w := 9) (m := (x.chaining 2).hi / 128) (n := (x.diagCall 0).c2hi / 128) (k := x.finalSlot 2 1 2) (by final_unfold) (by final_unfold) (by final_unfold) (by decide)
       (by final_unfold)) ?_ ?_ ?_ ?_ ?_ ?_
   · honest_entry
   · honest_entry
-    field_identity (-15728640) (show (x.state 2).hi = x.finalSlot 2 1 0 + 128 * ((x.state 2).hi / 128) by final_unfold)
+    field_identity (-15728640) (show (x.chaining 2).hi = x.finalSlot 2 1 0 + 128 * ((x.chaining 2).hi / 128) by final_unfold)
   · honest_entry
     field_identity (-15728640) (show (x.diagCall 0).c2hi = (x.diagCall 0).c2hi % 128 + 128 * ((x.diagCall 0).c2hi / 128) by final_unfold)
   · honest_entry

@@ -2,6 +2,7 @@ module
 public import Proven.NonVacuous.Blake2RoundSpan.FinalEval
 public import Proven.NonVacuous.ClockCompleteness
 public import Proven.Blake2Round.OpIndex
+public import Proven.NonVacuous.Blake2RoundSpan.ModeValues
 
 @[expose] public section
 
@@ -52,14 +53,19 @@ scoped macro "honest_value" : tactic => `(tactic| (
 
 /-- An equation that depends only on whether the round is the first one. -/
 scoped macro "first_round_cases " x:term:max : tactic => `(tactic| (
-  by_cases first : ($x).round.val = 0 <;>
-    (try simp only [Airbender.NonVacuous.Blake2RoundSpan.RowInput.lane, first, Nat.left_eq_add, ↓reduceIte,
-      Nat.reduceAdd, Nat.reduceSub, Nat.reduceLT, Nat.reduceEqDiff, or_self, or_false, false_or,
-      Airbender.NonVacuous.Blake2RoundSpan.RowInput.ivWord_0, Airbender.NonVacuous.Blake2RoundSpan.RowInput.ivWord_1,
-      Airbender.NonVacuous.Blake2RoundSpan.RowInput.ivWord_2, Airbender.NonVacuous.Blake2RoundSpan.RowInput.ivWord_3,
-      Airbender.NonVacuous.Blake2RoundSpan.RowInput.ivWord_5,
-      Airbender.NonVacuous.Blake2RoundSpan.RowInput.ivWord_7]) <;>
-    push_cast <;> ring))
+  rcases ($x).compression_cases with compression | compression
+  all_goals
+    rcases ($x).right_cases with side | side
+    all_goals
+      by_cases first : ($x).round.val = 0
+      all_goals
+        simp (disch := decide) [Airbender.NonVacuous.Blake2RoundSpan.RowInput.chaining_value,
+          Airbender.NonVacuous.Blake2RoundSpan.RowInput.lane_value,
+          Airbender.NonVacuous.Blake2RoundSpan.RowInput.modeProduct,
+          Airbender.Blake2Round.Preparation.Proofs.configured_limbs,
+          Airbender.Blake2Round.Preparation.Proofs.compression_limbs,
+          Airbender.Blake2Round.Preparation.Proofs.iv_limbs, compression, side, first]
+        <;> push_cast <;> ring))
 
 /-- An equation that depends only on whether the round is the final one. -/
 scoped macro "final_cases " x:term:max : tactic => `(tactic| (
@@ -69,14 +75,20 @@ scoped macro "final_cases " x:term:max : tactic => `(tactic| (
 /-- An equation of the control word: by cases on the round. -/
 scoped macro "round_cases " x:ident : tactic => `(tactic| (
   try simp only [Airbender.NonVacuous.Blake2RoundSpan.RowInput.control,
-    Airbender.NonVacuous.Blake2RoundSpan.RowInput.final]
-  obtain ⟨⟨r, bound⟩, _, _, _, _, _, _, _⟩ := $x
+    Airbender.NonVacuous.Blake2RoundSpan.RowInput.final,
+    Airbender.NonVacuous.Blake2RoundSpan.RowInput.reducedBit,
+    Airbender.NonVacuous.Blake2RoundSpan.RowInput.rightBit,
+    Airbender.NonVacuous.Blake2RoundSpan.RowInput.compressionBit]
+  obtain ⟨⟨r, bound⟩, _, _, _, _, _, _, _, ⟨f, flagsBound⟩⟩ := $x
   simp only
-  interval_cases r <;> norm_num))
+  interval_cases r <;> interval_cases f <;> norm_num))
 
 /-- A Boolean honest column: its unfolded value is 0 or 1. -/
 scoped macro "bit_value" : tactic => `(tactic| (
   honest_value
+  try simp only [Airbender.NonVacuous.Blake2RoundSpan.RowInput.reducedBit,
+    Airbender.NonVacuous.Blake2RoundSpan.RowInput.rightBit,
+    Airbender.NonVacuous.Blake2RoundSpan.RowInput.compressionBit]
   first | omega | (split <;> omega) | simp))
 
 end Airbender.NonVacuous.Blake2RoundSpan

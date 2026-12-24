@@ -40,6 +40,12 @@ def tactic(k):
   body='''  simp only [Expression.eval, Verification.environment, RowInput.assignment]
   honest_value
 '''
+  if 54<=k<=73:
+    r=(k-54)%10; side=1 if k<64 else 2
+    return f'''  have product := (assignment_products (p := p) x (r := {r}) (by decide)).{side}
+  simp only [Expression.eval, Verification.environment]
+  push_cast
+  linear_combination -product'''
   if k in (1,2,3,107): return body+'  round_cases x'
   if 108<=k<=123: return body+'  final_cases x'
   return body+'  first_round_cases x'
@@ -47,7 +53,7 @@ GROUPS={'Control':[0,1,2,3,106,107],'Products':list(range(52,74)),'Chaining':lis
   'Lanes':list(range(28,52)),'Writeback':list(range(108,137)),'Carries':list(range(137,161)),
   'FinalBits':list(range(161,177)),'BorrowsLow':list(range(177,198)),'BorrowsHigh':list(range(198,220))}
 DOC={'Control':'the execute flag, the control word read and written, and its final and first-round flags',
- 'Products':'the two mode flags and the twenty round-by-mode products, all zero in the plain mode',
+ 'Products':'the two mode flags and the twenty round-by-mode products, for every compression and side mode',
  'Chaining':'the first 24 preparation equations: the chaining words and prepared lanes 0 to 5 (the first round reads the chaining state)',
  'Lanes':'the last 24 preparation equations: prepared lanes 6 to 15 (the first round reads the chaining state and the IV)',
  'Writeback':'the 16 final write-back equations and the 13 control bits',

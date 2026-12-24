@@ -1,5 +1,6 @@
 module
 public import Proven.NonVacuous.Blake2RoundSpan.Columns
+public import Proven.Blake2Round.PreparationBounds
 public import Proven.NonVacuous.Blake2RoundSpan.GHonest
 
 @[expose] public section
@@ -28,15 +29,29 @@ theorem ivWord_bounded : ∀ i < 8, (ivWord i).lo < 65536 ∧ (ivWord i).hi < 65
 variable {x : RowInput} (valid : x.Valid)
 include valid
 
+theorem Valid.prepared :
+    (∀ i : Fin 8, x.prepared.chaining[i].Bounded) ∧
+    (∀ i : Fin 16, x.prepared.extended[i].Bounded) ∧
+    (∀ i : Fin 16, x.prepared.message[i].Bounded) := by
+  apply Blake2Round.Preparation.Proofs.output_bounded
+  · intro i
+    simpa only [preparationInput, Fin.getElem_fin, Vector.getElem_ofFn] using valid.state i.val i.isLt
+  · intro i
+    simpa only [preparationInput, Fin.getElem_fin, Vector.getElem_ofFn] using valid.extended i.val i.isLt
+  · intro i
+    simpa only [preparationInput, Fin.getElem_fin, Vector.getElem_ofFn] using valid.message i.val i.isLt
+
+theorem Valid.chaining {i : Nat} (bound : i < 8) : (x.chaining i).Bounded := by
+  unfold RowInput.chaining
+  rw [dite_eq_left bound]
+  exact valid.prepared.1 ⟨i,bound⟩
+
 theorem Valid.lane {L : Nat} (hL : L < 16) : (x.lane L).Bounded := by
   unfold RowInput.lane
-  split_ifs with first small edge
-  · exact valid.state L small
-  · exact valid.extended L hL
-  · simp only [Word.Bounded, limbBase]; exact ivWord_bounded (L - 8) (by omega)
-  · exact valid.extended L hL
+  rw [dite_eq_left hL]
+  exact valid.prepared.2.1 ⟨L,hL⟩
 
-theorem Valid.sched (j : Nat) : (x.sched j).Bounded := valid.message _ (Fin.isLt _)
+theorem Valid.sched (j : Nat) : (x.sched j).Bounded := valid.prepared.2.2 _
 
 theorem Valid.colCall {k : Nat} (hk : k < 4) : GValid (x.colCall k) :=
   ⟨valid.lane (by omega), valid.lane (by omega), valid.lane (by omega), valid.lane (by omega), valid.sched _,

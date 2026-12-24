@@ -16,6 +16,8 @@ Cached CPU and worker certificates supply the native machine targets. Each certi
 binds native gates, placement and exact lookup arguments. Only the constraint-description
 targets retain `WorkersAccepted`.
 
+The Proth120 L1 wrap uses the cached unified reduced circuit, a 512 KiB ROM and 2²¹ rows. It shares a field-parametric unified instruction proof with BabyBear. Each layout supplies its imported equations and ROM geometry. The modular instructions operate on the guest BabyBear field in both cases. The [wrap review guide](lean/human/Human/Circuits/UnifiedReduced/README.md#proth120-l1-wrap) identifies the physical-row and execution claims.
+
 **Check everything:** `./verify.sh` (prepares the pinned Clean, builds the spec and all proofs, checks that the spec
 does not import the proofs, runs the regressions and the axiom audits, checks every module's [build budget](#build-budget),
 checks that our code builds [without warnings](#no-warnings), checks the review guides).
@@ -75,8 +77,8 @@ The [Review guide](lean/human/Human/README.md) has two routes:
 [whole-trace review](lean/human/Human/Trace/README.md).
 Directory READMEs explain the relevant references, mappings, assumptions and scope.
 
-[Properties](lean/human/Human/Helpers/Properties.lean) defines soundness,
-completeness and the observable circuit relation. Shared helpers are grouped by
+[Properties](lean/human/Human/Helpers/Properties.lean) defines soundness and the observable circuit relation;
+[Completeness](lean/human/Human/Helpers/Completeness.lean) defines the reverse witness-existence property. Shared helpers are grouped by
 [topic](lean/human/Human/Helpers/README.md); properties do not require decoder or
 memory-history review. Supporting calculations remain in `proven/`. The [import guide](lean/human/Human/Import/README.md)
 lists trusted circuit transcription and setup emission. The parser, decoder and placement claims

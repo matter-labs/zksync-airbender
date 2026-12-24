@@ -20,8 +20,8 @@ theorem Valid.finalSlot_bounds {x : RowInput} (valid : x.Valid) {i h : Nat} (hi 
       x.finalSlot i h 3 ≤ 1 ∧ x.finalSlot i h 4 < 128 ∧ x.finalSlot i h 5 < 512) ∧
     (4 ≤ i → x.finalSlot i h 0 < 512 ∧ x.finalSlot i h 1 < 512 ∧ x.finalSlot i h 2 < 128 ∧
       x.finalSlot i h 3 ≤ 1 ∧ x.finalSlot i h 4 < 256 ∧ x.finalSlot i h 5 < 256) := by
-  have C : limb (x.state i) h < 65536 := by
-    have := valid.state i hi
+  have C : limb (x.chaining i) h < 65536 := by
+    have := valid.chaining hi
     simp only [Word.Bounded, limbBase] at this
     unfold limb
     split_ifs <;> omega
@@ -32,7 +32,7 @@ theorem Valid.finalSlot_bounds {x : RowInput} (valid : x.Valid) {i h : Nat} (hi 
     have o2 := (valid.diagCall (k := i) low).outputs
     unfold finalSlot
     simp only [low, ↓reduceIte, Nat.reduceEqDiff]
-    generalize limb (x.state i) h = c at C
+    generalize limb (x.chaining i) h = c at C
     generalize hE1 : (if h = 0 then (x.diagCall ((i + 2) % 4)).c2lo else (x.diagCall ((i + 2) % 4)).c2hi) = E1
     generalize hE2 : (if h = 0 then (x.diagCall i).a2lo else (x.diagCall i).a2hi) = E2
     have e1 : E1 < 65536 := by rw [← hE1]; split_ifs <;> omega
@@ -45,7 +45,7 @@ theorem Valid.finalSlot_bounds {x : RowInput} (valid : x.Valid) {i h : Nat} (hi 
     have g2 := (valid.diagCall (k := (i + 1) % 4) (by omega)).xors
     unfold finalSlot
     simp only [show ¬ i < 4 by omega, ↓reduceIte, Nat.reduceEqDiff]
-    generalize limb (x.state i) h = c at C
+    generalize limb (x.chaining i) h = c at C
     generalize hl1 : (if h = 0 then (x.diagCall ((i + 3) % 4)).xf1 else (x.diagCall ((i + 3) % 4)).xf3) = l1
     generalize hh1 : (if h = 0 then (x.diagCall ((i + 3) % 4)).xf2 else (x.diagCall ((i + 3) % 4)).xf0) = h1
     generalize hl2 : (if h = 0 then (x.diagCall ((i + 1) % 4)).xe1 else (x.diagCall ((i + 1) % 4)).xe3) = l2
@@ -89,7 +89,7 @@ scoped macro "final_unfold" : tactic => `(tactic| first | omega | (
 scoped macro "final_bounds_low " valid:term:max i:num h:num a:num b:num : tactic => `(tactic| (
   have slots := (Airbender.NonVacuous.Blake2RoundSpan.RowInput.Valid.finalSlot_bounds $valid (i := $i) (h := $h)
     (by decide)).1 (by decide)
-  have state := ($valid).state $i (by decide)
+  have state := ($valid).chaining (i := $i) (by decide)
   simp only [Airbender.Arithmetic.Word.Bounded, Airbender.Arithmetic.limbBase] at state
   have outputsA := (($valid).diagCall (k := $a) (by decide)).outputs
   have outputsB := (($valid).diagCall (k := $b) (by decide)).outputs))
@@ -99,7 +99,7 @@ scoped macro "final_bounds_low " valid:term:max i:num h:num a:num b:num : tactic
 scoped macro "final_bounds_high " valid:term:max i:num h:num a:num b:num : tactic => `(tactic| (
   have slots := (Airbender.NonVacuous.Blake2RoundSpan.RowInput.Valid.finalSlot_bounds $valid (i := $i) (h := $h)
     (by decide)).2 (by decide)
-  have state := ($valid).state $i (by decide)
+  have state := ($valid).chaining (i := $i) (by decide)
   simp only [Airbender.Arithmetic.Word.Bounded, Airbender.Arithmetic.limbBase] at state
   have xorsA := (($valid).diagCall (k := $a) (by decide)).xors
   have xorsB := (($valid).diagCall (k := $b) (by decide)).xors))
