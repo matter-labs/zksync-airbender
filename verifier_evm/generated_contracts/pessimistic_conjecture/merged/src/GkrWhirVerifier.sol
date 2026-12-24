@@ -302,6 +302,7 @@ contract GkrWhirVerifier {
             w := or(shl(128, and(shr(FE_BITS, x), FE_MASK)), and(x, FE_MASK))
         }
         function decode_run(cd, n, dst) {
+            // Copies the lanes only: the caller (decode_next_run) checks the run's pad bits.
             // Four pairs = 984 bits = 123 bytes (8 fields); shr(3,n) counts 8-field blocks.
             // Pair k starts at byte floor(246*k/8): 0/30/61/92; align by 10-(246*k & 7): 10/4/6/8.
             // Destination offsets 0/32/64/96 hold four packed pairs; advance by 128 bytes.
@@ -319,19 +320,13 @@ contract GkrWhirVerifier {
                 mstore(dst, fe_pair_lanes(shr(sub(10, and(bit, 7)), calldataload(add(cd, shr(3, bit))))))
                 dst := add(dst, 32)
             }
-            check_run_pad(cd, bit)
-        }
-        // The pad bits after `bits` run bits at cd must be zero. Mask 7 computes pad modulo 8;
-        // (bits+pad-1)>>3 locates the final byte, and (1<<pad)-1 selects its unused low bits.
-        function check_run_pad(cd, bits) {
-            let pad := and(sub(0, bits), 7)
-            if and(byte(0, calldataload(add(cd, shr(3, sub(add(bits, pad), 1))))), sub(shl(pad, 1), 1)) { revert(0, 0) }
         }
         // decode_run over the run at (cd, image): the next calldata and image offsets.
-        // (bits+7)>>3 rounds to bytes; shl(4,n) allocates n * 16-byte u128 lanes.
+        // run_end gives the run's byte end and checks that its pad bits are zero, as it does
+        // for every other run; shl(4,n) allocates n * 16-byte u128 lanes.
         function decode_next_run(cd, image, n) -> next_cd, next_image {
             decode_run(cd, n, add(IMAGE_PTR(), image))
-            next_cd := add(cd, shr(3, add(mul(FE_BITS, n), 7)))
+            next_cd := run_end(cd, n)
             next_image := add(image, shl(4, n))
         }
         // Factored-round run of k (b, c) pairs: the round functions read the pairs from calldata
@@ -2025,9 +2020,13 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
         // Interpolate-halve n elements at sc: sc[j] = sc[2j] + (sc[2j+1]-sc[2j])·r.
         // Two adjacent 32-byte elements per pair give a 64-byte source stride; n/2 pairs remain.
         function whir_foldhalf(sc, n, r) {
-            // sumcheck_circuit_layer0 checks the input lanes < P before emit_gkr_mark calls here.
-            // whir_fold_pack supplies zero padding; earlier whir_foldhalf outputs use addmod.
-            // Thus sub(Pm, a) is valid. Packing coordinates are reduced by emit_gkr_mark's mod.
+            // `sub(Pm, a)` has no `mod` of a first: the inputs are canonical by induction, so the
+            // plain subtraction is correct. sumcheck_circuit_layer0 checks the input lanes < P
+            // before emit_gkr_mark calls here, whir_fold_pack supplies zero padding, and earlier
+            // whir_foldhalf outputs come from addmod. Packing coordinates are reduced by
+            // emit_gkr_mark's mod. Reducing here again would cost bytecode, and the contract is
+            // close to the size limit, and gas. The WHIR half states the same invariant for its
+            // own routines.
             let Pm := mload(P_PTR)
             for { let j := 0 } lt(j, div(n, 2)) { j := add(j, 1) } {
                 let a := mload(add(sc, mul(64, j)))
@@ -2154,6 +2153,15 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             }
         }
 
+        // CANONICAL-FORM INVARIANT of the WHIR routine. Negation is the plain `sub(P, x)`, with no
+        // `mod` of x first, which is correct only for x <= P. That holds by induction: every
+        // field element that enters the routine is canonical (calldata lanes are range-checked
+        // by cd_fe_pair, challenges are reduced by draw1, the GKR half hands over reduced values,
+        // and the generated constants are canonical), and every value the routine stores is one
+        // of those inputs or the output of an addmod or a mulmod, so it is canonical again. A new
+        // writer of a field buffer must keep this: store only reduced values. We do not reduce
+        // before subtracting because the contract is close to the bytecode size limit, and to
+        // save gas.
         // Revert unless equal.
         function sink2(a, b) { if iszero(eq(a, b)) { revert(0, 0) } }
         function draw1() -> r {
@@ -2186,7 +2194,11 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
             if or(iszero(lt(a, P)), iszero(lt(b, P))) { revert(0, 0) }
             w := or(shl(128, a), b)
         }
-        // Round bits to bytes with (bits+7)>>3; mask 7 gives the low three padding bits.
+        // The byte end of the run of n field elements at cd, and the one padding check of both
+        // halves: every run of the calldata, of the GKR section (decode_calldata) and of the WHIR
+        // stream, ends here. Round bits to bytes with (bits+7)>>3; mask 7 gives the padding bits
+        // modulo 8, and (1 << pad) - 1 selects them in the run's last byte, where they must be
+        // zero. A run that ends on a byte boundary has no padding and no byte to check.
         function run_end(cd, n) -> next_cd {
             let bits := mul(FE_BITS, n)
             next_cd := add(cd, shr(3, add(bits, 7)))
@@ -2289,6 +2301,10 @@ function gate_maskintoidentityproduct(alpha, acc, input_idx, mask_idx) -> next_a
                 pw := mulmod(pw, sgi, P)
             }
         }
+        // Fold one coset of 2^fold leaf values in FBUF by the fold challenges. `sub(P, b)` relies
+        // on the canonical-form invariant stated at the top of the routine: the inputs are reduced
+        // by induction, so the plain subtraction is enough, and it is cheaper in bytecode and gas
+        // than `sub(P, mod(b, P))`.
         function fold_coset(fold, base_root_inv) -> folded {
             // forge-lint: disable-next-line(incorrect-shift) — `shl(n, 1)` is `1 << n` (2^n), args are correct
             let n := shl(fold, 1)

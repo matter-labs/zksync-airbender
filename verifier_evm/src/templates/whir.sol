@@ -102,6 +102,15 @@ contract WhirVerifier {
 
     fallback() external {
         assembly {
+        // CANONICAL-FORM INVARIANT of the WHIR routine. Negation is the plain `sub(P, x)`, with no
+        // `mod` of x first, which is correct only for x <= P. That holds by induction: every
+        // field element that enters the routine is canonical (calldata lanes are range-checked
+        // by cd_fe_pair, challenges are reduced by draw1, the GKR half hands over reduced values,
+        // and the generated constants are canonical), and every value the routine stores is one
+        // of those inputs or the output of an addmod or a mulmod, so it is canonical again. A new
+        // writer of a field buffer must keep this: store only reduced values. We do not reduce
+        // before subtracting because the contract is close to the bytecode size limit, and to
+        // save gas.
         // Revert unless equal.
         function sink2(a, b) { if iszero(eq(a, b)) { revert(0, 0) } }
         function draw1() -> r {
@@ -134,7 +143,11 @@ contract WhirVerifier {
             if or(iszero(lt(a, P)), iszero(lt(b, P))) { revert(0, 0) }
             w := or(shl(128, a), b)
         }
-        // Round bits to bytes with (bits+7)>>3; mask 7 gives the low three padding bits.
+        // The byte end of the run of n field elements at cd, and the one padding check of both
+        // halves: every run of the calldata, of the GKR section (decode_calldata) and of the WHIR
+        // stream, ends here. Round bits to bytes with (bits+7)>>3; mask 7 gives the padding bits
+        // modulo 8, and (1 << pad) - 1 selects them in the run's last byte, where they must be
+        // zero. A run that ends on a byte boundary has no padding and no byte to check.
         function run_end(cd, n) -> next_cd {
             let bits := mul(FE_BITS, n)
             next_cd := add(cd, shr(3, add(bits, 7)))
@@ -237,6 +250,10 @@ contract WhirVerifier {
                 pw := mulmod(pw, sgi, P)
             }
         }
+        // Fold one coset of 2^fold leaf values in FBUF by the fold challenges. `sub(P, b)` relies
+        // on the canonical-form invariant stated at the top of the routine: the inputs are reduced
+        // by induction, so the plain subtraction is enough, and it is cheaper in bytecode and gas
+        // than `sub(P, mod(b, P))`.
         function fold_coset(fold, base_root_inv) -> folded {
             // forge-lint: disable-next-line(incorrect-shift) — `shl(n, 1)` is `1 << n` (2^n), args are correct
             let n := shl(fold, 1)
