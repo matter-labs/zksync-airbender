@@ -296,3 +296,14 @@ pub fn parse_field_els_as_u32_from_u16_limbs_checked(input: [Mersenne31Field; 2]
 
     low | (high << 16)
 }
+
+#[cfg(all(test, not(feature = "worst_case_config_generation")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_delegation_pow_bits_match_security_models() {
+        assert_eq!(SecurityModel::Security80.memory_delegation_pow_bits(), 0);
+        assert_eq!(SecurityModel::Security100.memory_delegation_pow_bits(), 17);
+    }
+}
