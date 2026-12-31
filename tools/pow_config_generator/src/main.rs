@@ -14,8 +14,12 @@ fn main() {
     println!("Running PoW Config Generator");
 
     let challenge_field_size = verifier_common::MERSENNE31QUARTIC_SIZE_LOG2;
-    let max_number_of_cycles =
-        verifier_common::cs::one_row_compiler::MAX_NUMBER_OF_CYCLES.leading_zeros() as usize;
+    let max_cycles = verifier_common::cs::one_row_compiler::MAX_NUMBER_OF_CYCLES;
+    assert!(
+        max_cycles.is_power_of_two(),
+        "MAX_NUMBER_OF_CYCLES must be a power of two"
+    );
+    let max_number_of_cycles_log2 = max_cycles.ilog2() as usize;
 
     let pow_bits_for_queries_for_80 = verifier_common::security_80::POW_BITS;
     let pow_bits_for_queries_for_100 = verifier_common::security_100::POW_BITS;
@@ -388,7 +392,7 @@ fn main() {
     ] = [80, 100].map(|security_bits| {
         pow_bits_for_memory_and_delegation(
             security_bits,
-            max_number_of_cycles,
+            max_number_of_cycles_log2,
             challenge_field_size,
         )
     });
@@ -724,4 +728,28 @@ fn format_rust_code(code: &str) -> Result<String, String> {
 
     // Convert the output to a String
     String::from_utf8(output.stdout).map_err(|e| format!("Invalid UTF-8 in rustfmt output: {}", e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_and_delegation_pow_uses_log2_max_cycles() {
+        let max_cycles = verifier_common::cs::one_row_compiler::MAX_NUMBER_OF_CYCLES;
+        assert!(max_cycles.is_power_of_two());
+
+        let max_cycles_log2 = max_cycles.ilog2() as usize;
+        assert_eq!(max_cycles_log2, 36);
+
+        let field_size_log2 = verifier_common::MERSENNE31QUARTIC_SIZE_LOG2;
+        assert_eq!(
+            pow_bits_for_memory_and_delegation(80, max_cycles_log2, field_size_log2),
+            0
+        );
+        assert_eq!(
+            pow_bits_for_memory_and_delegation(100, max_cycles_log2, field_size_log2),
+            17
+        );
+    }
 }
